@@ -125,7 +125,11 @@ describe("devSignIn with no terminal", () => {
 
   it("a project that sends no code says so", async () => {
     const { auth } = fakeAuth({ requestMagicLink: async () => ({ message: "sent" }) });
-    await assert.rejects(devSignIn({ ...base, auth }), (err: { code?: string }) => err.code === "DEV_LOGIN_CODE_UNAVAILABLE");
+    await assert.rejects(devSignIn({ ...base, auth }), (err: { code?: string; hint?: string }) =>
+      err.code === "DEV_LOGIN_CODE_UNAVAILABLE" &&
+      /no active mailbox/.test(err.hint ?? "") &&
+      (err.hint ?? "").includes(`run402 email create <slug> --project ${PROJECT}`) &&
+      !/link only/.test(err.hint ?? ""));
   });
 });
 

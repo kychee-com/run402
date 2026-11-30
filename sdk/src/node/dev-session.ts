@@ -253,7 +253,11 @@ export async function devSignIn(opts: DevSignInOptions): Promise<DevSignInResult
     if (!sent.challengeId) {
       throw new LocalError(`The project did not send a sign-in code to ${email}.`, CONTEXT, {
         code: "DEV_LOGIN_CODE_UNAVAILABLE",
-        hint: "The project's auth answers email sign-in with a link only. Emailed codes are what `run402 dev --login` signs in with.",
+        // The gateway accepts every request the same way, sent or not, so that an
+        // address cannot be probed; no challenge means it could not send.
+        hint:
+          `The gateway accepted the request and sent nothing. The usual cause is that ${projectId} has no active mailbox to send sign-in mail from: ` +
+          `check with \`run402 email mailboxes --project ${projectId}\` and make one with \`run402 email create <slug> --project ${projectId}\`, then run the command again.`,
       });
     }
     challengeId = sent.challengeId;
