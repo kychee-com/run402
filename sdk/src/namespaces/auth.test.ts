@@ -496,6 +496,34 @@ describe("auth.requestMagicLink", () => {
   });
 });
 
+describe("auth.refreshSession / auth.endSession", () => {
+  it("spends the refresh token once with the anon key and returns the next session", async () => {
+    const response = { access_token: "a2", refresh_token: "r2", token_type: "bearer", expires_in: 3600, user: { id: "u1", email: "user@example.com" } };
+    const { fetch, calls } = mockFetch(() => jsonResponse(response));
+    const sdk = makeSdk(makeCreds(), fetch);
+    assert.deepEqual(await sdk.auth.refreshSession("prj_known", "r1"), response);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.url, "https://api.example.test/auth/v1/token?grant_type=refresh_token");
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { refresh_token: "r1" });
+  });
+
+  it("ends the session at the logout route", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({ status: "ok" }));
+    const sdk = makeSdk(makeCreds(), fetch);
+    await sdk.auth.endSession("prj_known", "r1");
+    assert.equal(calls[0]!.url, "https://api.example.test/auth/v1/logout");
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { refresh_token: "r1" });
+  });
+
+  it("refuses an empty token before any request", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+    const sdk = makeSdk(makeCreds(), fetch);
+    await assert.rejects(sdk.auth.refreshSession("prj_known", ""), LocalError);
+    await assert.rejects(sdk.auth.endSession("prj_known", ""), LocalError);
+    assert.equal(calls.length, 0);
+  });
+});
+
 describe("auth.verifyEmailCode", () => {
   it("exchanges a challenge handle and six-digit code without retrying", async () => {
     const challengeId = "123e4567-e89b-42d3-a456-426614174000";

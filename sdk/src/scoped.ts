@@ -732,6 +732,12 @@ class ScopedAuth {
   verifyEmailCode(opts: EmailCodeVerifyOptions): Promise<MagicLinkVerifyResult> {
     return this.parent.auth.verifyEmailCode(this.projectId, opts);
   }
+  refreshSession(refreshToken: string): Promise<AuthSessionResult> {
+    return this.parent.auth.refreshSession(this.projectId, refreshToken);
+  }
+  endSession(refreshToken: string): Promise<void> {
+    return this.parent.auth.endSession(this.projectId, refreshToken);
+  }
   createUser(opts: CreateAuthUserOptions): Promise<AuthUserAdminResult> {
     return this.parent.auth.createUser(this.projectId, opts);
   }

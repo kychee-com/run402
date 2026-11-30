@@ -1,5 +1,6 @@
 /**
- * Astro middleware entry for `run402 dev --as <label>` (see dev-session.ts).
+ * Astro middleware entry for `run402 dev --as <label>` (see dev-session.ts)
+ * and `run402 dev --login <email>` (see dev-sign-in.ts).
  *
  * Registered by the adapter only under `astro dev`. The `import.meta.env.DEV`
  * check is a second fence: Vite sets it to `false` in every build, so even a
@@ -14,17 +15,40 @@ import {
   parseDevTestSession,
   type RunWithContext,
 } from "./dev-session.js";
+import { createSignInSource, DEV_SESSION_FILE_ENV, signInSession } from "./dev-sign-in.js";
 
 const isDev = (import.meta as { env?: { DEV?: boolean } }).env?.DEV === true;
 const raw = process.env[DEV_TEST_SESSION_ENV];
+const file = process.env[DEV_SESSION_FILE_ENV];
+const run = runWithContext as unknown as RunWithContext;
 
-const handle =
-  isDev && raw
-    ? createDevSessionHandler({
-        session: parseDevTestSession(raw),
-        runWithContext: runWithContext as unknown as RunWithContext,
-      })
-    : null;
+function signedIn(path: string) {
+  const source = createSignInSource({ path, anonKey: process.env.RUN402_ANON_KEY ?? "" });
+  let again: string | undefined;
+  return createDevSessionHandler({
+    runWithContext: run,
+    get signInAgain() {
+      return again;
+    },
+    source: async () => {
+      const signIn = await source.current();
+      if (!signIn) return null;
+      again = `run402 dev --login ${signIn.user.email} --${signIn.target}`;
+      return {
+        session: signInSession(signIn),
+        headers: { user: signIn.user.email, target: signIn.target },
+      };
+    },
+  });
+}
+
+const handle = !isDev
+  ? null
+  : file
+    ? signedIn(file)
+    : raw
+      ? createDevSessionHandler({ session: parseDevTestSession(raw), runWithContext: run })
+      : null;
 
 export function onRequest(
   context: { request: Request },

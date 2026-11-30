@@ -216,11 +216,16 @@ export function createRun402Adapter(options: CreateRun402AdapterOptions = {}): A
       "astro:config:setup": ({ config, addRenderer, updateConfig, addMiddleware, command, logger }) => {
         logger.info("Run402 adapter active (output=" + (config.output ?? "static") + ")");
 
-        // `run402 dev --as <label>`: serve every request signed in as the
-        // test user it minted. `astro dev` only, so no build contains it.
+        // `run402 dev --as <label>` / `--login <email>`: serve every request
+        // signed in as the test user it minted, or as the user who signed
+        // in. `astro dev` only, so no build contains it.
         if (shouldInstallDevSession(command, process.env)) {
           addMiddleware({ entrypoint: devSessionMiddlewareEntrypoint, order: "pre" });
-          logger.info("Run402 dev: requests run signed in as the `run402 dev --as` test user");
+          logger.info(
+            process.env.RUN402_DEV_SESSION_FILE
+              ? "Run402 dev: requests run signed in as the `run402 dev --login` user"
+              : "Run402 dev: requests run signed in as the `run402 dev --as` test user",
+          );
         }
 
         // Tell Astro to use a server build. The actual adapter

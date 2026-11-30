@@ -2838,6 +2838,8 @@ requestMagicLink(projectId, opts:
 ): Promise<MagicLinkRequestResult> // { message, warnings?, challengeId? }; locale: en | he (rtl) | ru, else English; a redirectUrl on a custom domain names the app by that domain
 verifyMagicLink(projectId, token): Promise<MagicLinkVerifyResult> // { access_token, refresh_token, ... }
 verifyEmailCode(projectId, { challengeId, code }): Promise<MagicLinkVerifyResult>
+refreshSession(projectId, refreshToken): Promise<AuthSessionResult> // a user's refresh token for the next access + refresh tokens; single-use, store the returned one
+endSession(projectId, refreshToken): Promise<void> // the refresh token stops working; safe to repeat
 createUser(projectId, opts: { email, isAdmin?, sendInvite?, redirectUrl?, clientState? }): Promise<AuthUserAdminResult>
 inviteUser(projectId, opts: { email, isAdmin?, redirectUrl, clientState? }): Promise<AuthUserAdminResult>
 getUser(projectId, opts: { email }): Promise<AuthUserRecord> // { id, email, is_admin, is_test, email_verified_at, created_at }; read-only

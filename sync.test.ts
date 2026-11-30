@@ -2299,6 +2299,11 @@ describe("SDK surface alignment", () => {
       // the existing auth:verify CLI/OpenClaw command, whose canonical SURFACE
       // mapping remains verifyMagicLink.
       "auth.verifyEmailCode",
+      // The stored sign-in of `run402 dev --login`: the dev command signs in
+      // through requestMagicLink + verifyEmailCode, refreshes and ends the
+      // session through these two. One CLI verb (`dev`), no second row.
+      "auth.refreshSession",
+      "auth.endSession",
       // SDK action runner exposes the generic dispatcher alongside the typed
       // `actions.up` convenience mapped to the CLI `up` capability.
       "actions.run",

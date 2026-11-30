@@ -11,7 +11,12 @@
  *      SDK's `auth.createTestSession`) and hand it to the child in
  *      RUN402_DEV_TEST_SESSION; the @run402/astro adapter then runs
  *      every request signed in as that test user, under `astro dev` only.
- *   4. Spawn `astro dev` as a child process inheriting the env.
+ *   4. With `--login <email>`, sign in as a real project user through the
+ *      project's own emailed code (never the service key), keep the session
+ *      under the CLI's config directory, and hand the child its path in
+ *      RUN402_DEV_SESSION_FILE; the adapter refreshes it itself. `--login`
+ *      names where local code writes: `--live` or `--branch`.
+ *   5. Spawn `astro dev` as a child process inheriting the env.
  *
  * Beyond that, `run402 dev` is a thin wrapper that ensures the env shape
  * is right and the Astro dev server starts with Run402 credentials in
@@ -25,6 +30,14 @@ import { resolve } from "node:path";
 import { fail, reportLocalOrSdkError } from "./sdk-errors.mjs";
 import { apiBase } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
+import {
+  DEV_SESSION_FILE_ENV,
+  DevSignInError,
+  devSignIn,
+  devSignOut,
+  loginCommand,
+  resolveDevBranch,
+} from "./dev-sign-in.mjs";
 
 /** The variable the @run402/astro adapter reads under `astro dev`. */
 export const DEV_TEST_SESSION_ENV = "RUN402_DEV_TEST_SESSION";
@@ -33,6 +46,9 @@ const HELP = `run402 dev — Run Astro dev with Run402 context
 
 Usage:
   run402 dev [--port <n>] [--host <h>] [--project <project_id>] [--as <label>]
+  run402 dev --login <email> (--live | --branch [<branch_project_id>]) [--code <code>]
+  run402 dev --branch [<branch_project_id>] [--as <label>]
+  run402 dev --logout [<email>]
 
 Options:
   --port <n>        Astro dev port (default 4321)
@@ -41,6 +57,20 @@ Options:
   --as <label>      Preview signed in as the test user <label>@<project_id>.test.invalid
                     (a watermarked test user, never a real member; needs RUN402_ANON_KEY
                     and the project's test mode, on by default for prototype)
+  --login <email>   Preview signed in as that real project user. You sign in yourself:
+                    a code is emailed to the address and you enter it (nothing is minted
+                    with the service key). The session is kept under the run402 config
+                    directory, refreshed by the dev server, and reused on the next run.
+                    Needs a target: --live or --branch.
+  --code <code>     The emailed code, when no terminal is attached: the first
+                    'run402 dev --login' sends the code and exits; run it again with --code.
+  --live            With --login: local code reads and writes the LIVE project.
+  --branch [<id>]   Run against a branch of the project instead of the live one: the
+                    branch named 'dev' (created from a fresh capture when absent, renewed
+                    near expiry), or the branch you name. A branch has its own copy of the
+                    users, and reroutes email, sign-in codes included, to the organization
+                    owner's address.
+  --logout [<email>] End the stored sign-ins of this project (one address, or all) and exit.
 
 The command:
   1. Loads .env.local from the current directory (if present)
@@ -49,7 +79,10 @@ The command:
      (server-side only: the browser never holds the token or the service key),
      and prints the test user's id for your role table (any user's id:
      run402 auth users get --email <addr>)
-  4. Stops an Astro dev server already running for this project (it keeps
+  4. With --login, signs in (or reuses the stored sign-in) and passes the dev server
+     the path of the session file, never a token; prints who is signed in and whether
+     local code writes to LIVE or to a branch
+  5. Stops an Astro dev server already running for this project (it keeps
      the environment it started with), then spawns 'astro dev' with the env
      inherited. Under an AI agent Astro runs it in the background: stop it
      with 'npx astro dev stop'
@@ -111,9 +144,91 @@ export async function run(sub, args = []) {
 
   process.env.RUN402_PROJECT_ID = projectId;
 
-  // Only `--as` may hand the dev server a session; never one inherited from the shell.
+  // Only `--as` / `--login` may hand the dev server a session; never one inherited from the shell.
   delete process.env[DEV_TEST_SESSION_ENV];
+  delete process.env[DEV_SESSION_FILE_ENV];
   const asIndex = all.indexOf("--as");
+  const flags = devFlags(all);
+
+  if (flags.logout) {
+    // The project in .env.local signs out with its own keys; a branch of it with the keys this machine's keystore holds.
+    const ended = await devSignOut({
+      sdkFor: (id) => (id === projectId ? keyedSdk(projectId) : getSdk()),
+      projectId,
+      email: flags.logout === true ? undefined : flags.logout,
+    });
+    console.log(JSON.stringify({ project_id: projectId, signed_out: ended }, null, 2));
+    return;
+  }
+
+  let target = null;
+  let liveProjectId = projectId;
+  let branch = null;
+  if (flags.branch) {
+    try {
+      branch = await resolveDevBranch({
+        sdk: getSdk(),
+        parentProjectId: projectId,
+        branchProjectId: flags.branch === true ? undefined : flags.branch,
+        say: (line) => console.log(line),
+      });
+    } catch (err) {
+      if (err instanceof DevSignInError) fail(err.fields);
+      reportLocalOrSdkError(err);
+    }
+    // The dev server and every SDK call in it now talk to the branch.
+    liveProjectId = branch.branch_project_id;
+    process.env.RUN402_PROJECT_ID = branch.branch_project_id;
+    process.env.RUN402_ANON_KEY = branch.keys.anon_key;
+    process.env.RUN402_SERVICE_KEY = branch.keys.service_key;
+    target = "branch";
+  } else if (flags.live) {
+    target = "live";
+  }
+
+  let signIn = null;
+  if (flags.login) {
+    if (!process.env.RUN402_ANON_KEY) {
+      fail({
+        code: "BAD_USAGE",
+        message: "Missing RUN402_ANON_KEY.",
+        hint: "run402 dev --login signs in with the project's anon key. Add it to .env.local; print the project's keys with 'run402 credentials project-keys export --project <project_id> --reveal'.",
+      });
+    }
+    try {
+      const result = await devSignIn({
+        sdk: keyedSdk(liveProjectId),
+        projectId: liveProjectId,
+        parentProjectId: branch ? projectId : undefined,
+        apiBase: apiBase(),
+        email: flags.login,
+        target,
+        branchProjectId: flags.branch === true ? undefined : flags.branch || undefined,
+        code: flags.code,
+        prompt: !flags.code && process.stdin.isTTY && process.stdout.isTTY ? askLine : undefined,
+      });
+      if (result.status === "code_sent") {
+        console.log(JSON.stringify({
+          project_id: liveProjectId,
+          email: result.email,
+          target,
+          code_sent: true,
+          signed_in: false,
+          message: branch && branch.email_mode !== "off"
+            ? `A sign-in code for ${result.email} was sent. This is a branch: its email is rerouted to the organization owner's address.`
+            : `A sign-in code was sent to ${result.email}.`,
+          next_actions: [{ type: "authenticate", command: result.command, why: "Completes the sign-in with the emailed code and starts the dev server." }],
+        }, null, 2));
+        return;
+      }
+      signIn = result;
+    } catch (err) {
+      if (err instanceof DevSignInError) fail(err.fields);
+      reportLocalOrSdkError(err);
+    }
+    process.env[DEV_SESSION_FILE_ENV] = signIn.path;
+  }
+
   let signedInAs = null;
   if (asIndex !== -1) {
     const label = all[asIndex + 1];
@@ -132,7 +247,8 @@ export async function run(sub, args = []) {
     }
     try {
       signedInAs = await mintDevTestSession({
-        projectId,
+        // With --branch the keys in the environment are the branch's, and so is the test user.
+        projectId: liveProjectId,
         label,
         keys: { anon_key: process.env.RUN402_ANON_KEY, service_key: process.env.RUN402_SERVICE_KEY },
       });
@@ -151,7 +267,7 @@ export async function run(sub, args = []) {
     process.env[DEV_TEST_SESSION_ENV] = JSON.stringify(signedInAs);
   }
 
-  for (const line of devBanner({ host, port, projectId, apiBase: apiBase(), envLoaded: existsSync(envFile), signedInAs })) {
+  for (const line of devBanner({ host, port, projectId: liveProjectId, apiBase: apiBase(), envLoaded: existsSync(envFile), signedInAs, signIn, branch })) {
     console.log(line);
   }
   // A dev server Astro already runs for this project keeps the environment it
@@ -193,7 +309,7 @@ export async function run(sub, args = []) {
  * user's id rides beside its email with a role-row hint, because an app's
  * role table is keyed by user id and nothing else shows it.
  */
-export function devBanner({ host, port, projectId, apiBase, envLoaded, signedInAs }) {
+export function devBanner({ host, port, projectId, apiBase, envLoaded, signedInAs, signIn, branch }) {
   const lines = [
     `run402 dev — Astro on http://${host}:${port}`,
     `  project:  ${projectId}`,
@@ -207,6 +323,21 @@ export function devBanner({ host, port, projectId, apiBase, envLoaded, signedInA
       `  user id:  ${id}`,
       `  give it a role: run402 projects sql "INSERT INTO <role_table> (user_id, role) VALUES ('${id}', '<role>')"`,
     );
+  }
+  if (signIn) {
+    const { id, email } = signIn.session.user;
+    lines.push(
+      `  signed in as: ${email} (real user${signIn.reused ? ", stored sign-in" : ""})`,
+      `  user id:  ${id}`,
+    );
+  }
+  if (branch) {
+    lines.push(`  writes to: branch of ${branch.parent_project_id} (${branch.branch_project_id}, expires ${branch.expires_at})`);
+    if (signIn && branch.email_mode !== "off") {
+      lines.push("  branch email: rerouted to the organization owner's address, sign-in codes included");
+    }
+  } else if (signIn) {
+    lines.push(`  writes to: LIVE ${projectId}`);
   }
   return lines;
 }
@@ -280,6 +411,69 @@ export function restartRunningDevServer(cwd, { run = (cmd, args) => spawnSync(cm
     });
   }
   return running;
+}
+
+/** An SDK client that holds only the keys the dev server runs on, for the project's own auth routes. */
+function keyedSdk(projectId) {
+  const keys = { anon_key: process.env.RUN402_ANON_KEY, service_key: process.env.RUN402_SERVICE_KEY };
+  return getSdk({
+    credentials: {
+      getAuth: async () => null,
+      getProjectCredentials: async (id) => (id === projectId ? keys : null),
+    },
+  });
+}
+
+async function askLine(question) {
+  const { createInterface } = await import("node:readline/promises");
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await rl.question(question);
+  } finally {
+    rl.close();
+  }
+}
+
+/**
+ * The identity and target flags, checked together before anything is sent:
+ * `--login` needs exactly one of `--live` / `--branch`, and never rides with `--as`.
+ */
+export function devFlags(all) {
+  const optional = (flag, looksLikeValue) => {
+    const i = all.indexOf(flag);
+    if (i === -1) return null;
+    const next = all[i + 1];
+    return next && !next.startsWith("--") && looksLikeValue(next) ? next : true;
+  };
+  const login = pickFlagValue(all, "--login");
+  const code = pickFlagValue(all, "--code");
+  const live = all.includes("--live");
+  const branch = optional("--branch", (v) => v.startsWith("prj_"));
+  const logout = optional("--logout", (v) => v.includes("@"));
+  const usage = (message, next) => fail({
+    code: "BAD_USAGE",
+    message,
+    ...(next ? { next_actions: next.map((command) => ({ type: "edit_request", command, why: "A complete form of this command." })) } : {}),
+  });
+  if (all.includes("--login")) {
+    if (!login || login.startsWith("--") || !login.includes("@")) {
+      usage("--login needs the email of a project user, e.g. `run402 dev --login you@example.com --live`.");
+    }
+    if (all.includes("--as")) usage("--login and --as are two identities: a real user and a test user. Pass one.");
+    if (live === Boolean(branch)) {
+      usage(
+        live
+          ? "--live and --branch are two targets. Pass one."
+          : "--login needs a target: --live writes to the live project, --branch to a branch of it.",
+        [loginCommand({ email: login, target: "live" }), loginCommand({ email: login, target: "branch" })],
+      );
+    }
+  } else {
+    if (code) usage("--code completes a sign-in: pass it with --login <email>.");
+    if (live && branch) usage("--live and --branch are two targets. Pass one.");
+  }
+  if (all.includes("--code") && (!code || !/^\d{6}$/.test(code))) usage("--code is the six-digit code from the email.");
+  return { login: all.includes("--login") ? login : null, code: code ?? null, live, branch, logout };
 }
 
 function pickFlagValue(args, flag) {

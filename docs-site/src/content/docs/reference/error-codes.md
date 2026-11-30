@@ -554,6 +554,22 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="DESIRED_RECIPIENTS_NOT_RECONCILED"></a>
 [`DESIRED_RECIPIENTS_NOT_RECONCILED`](/errors/gateway/#DESIRED_RECIPIENTS_NOT_RECONCILED)
 
+<a id="dev_branch_keys_missing"></a>
+<a id="DEV_BRANCH_KEYS_MISSING"></a>
+[`DEV_BRANCH_KEYS_MISSING`](/errors/client/#DEV_BRANCH_KEYS_MISSING)
+
+<a id="dev_branch_not_found"></a>
+<a id="DEV_BRANCH_NOT_FOUND"></a>
+[`DEV_BRANCH_NOT_FOUND`](/errors/client/#DEV_BRANCH_NOT_FOUND)
+
+<a id="dev_login_code_unavailable"></a>
+<a id="DEV_LOGIN_CODE_UNAVAILABLE"></a>
+[`DEV_LOGIN_CODE_UNAVAILABLE`](/errors/client/#DEV_LOGIN_CODE_UNAVAILABLE)
+
+<a id="dev_login_no_pending_code"></a>
+<a id="DEV_LOGIN_NO_PENDING_CODE"></a>
+[`DEV_LOGIN_NO_PENDING_CODE`](/errors/client/#DEV_LOGIN_NO_PENDING_CODE)
+
 <a id="dev_server_restart_failed"></a>
 <a id="DEV_SERVER_RESTART_FAILED"></a>
 [`DEV_SERVER_RESTART_FAILED`](/errors/client/#DEV_SERVER_RESTART_FAILED)

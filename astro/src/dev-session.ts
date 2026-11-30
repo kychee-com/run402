@@ -28,6 +28,11 @@ export interface DevTestSession {
   access_token: string;
   /** The earlier of the bearer's and the session's expiry, ISO-8601. */
   expires_at: string;
+  /**
+   * Absent for what `run402 dev --as` mints, which is always a test user. A
+   * `run402 dev --login` session states what its own token says.
+   */
+  is_test?: boolean;
 }
 
 /** The context shape `runWithContext` from `@run402/functions` accepts. */
@@ -42,7 +47,7 @@ export interface DevRequestContext {
   actor: {
     id: string;
     email: string;
-    isTest: true;
+    isTest: boolean;
     emailVerified: boolean;
     authTime: number;
     amr: string[];
@@ -55,9 +60,13 @@ export interface DevRequestContext {
 
 export type RunWithContext = <T>(context: DevRequestContext, callback: () => Promise<T> | T) => Promise<T> | T;
 
-/** True only for `astro dev` with a dev test session handed over. */
+/** The variable `run402 dev --login` sets instead: a path to the stored sign-in (see dev-sign-in.ts). */
+const DEV_SESSION_FILE_ENV = "RUN402_DEV_SESSION_FILE";
+
+/** True only for `astro dev` with a dev session handed over: a minted test session, or a stored sign-in's path. */
 export function shouldInstallDevSession(command: string, env: NodeJS.ProcessEnv): boolean {
-  return command === "dev" && typeof env[DEV_TEST_SESSION_ENV] === "string" && env[DEV_TEST_SESSION_ENV] !== "";
+  const set = (name: string) => typeof env[name] === "string" && env[name] !== "";
+  return command === "dev" && (set(DEV_TEST_SESSION_ENV) || set(DEV_SESSION_FILE_ENV));
 }
 
 /** Parse the handed-over session; throws on a value `run402 dev` did not write. */
@@ -126,7 +135,7 @@ export function devRequestContext(
     actor: {
       id: session.user.id,
       email: session.user.email,
-      isTest: true,
+      isTest: session.is_test !== false,
       emailVerified: session.user.email_verified,
       authTime,
       amr: [...session.session.amr],
@@ -138,13 +147,44 @@ export function devRequestContext(
   };
 }
 
+/** Who the dev server is signed in as and where it writes, stated on every response of a `--login` session. */
+export interface DevIdentityHeaders {
+  user: string;
+  target: "live" | "branch";
+}
+
+/** What one request runs as: the session, and for a `--login` session the headers that say so. */
+export interface DevSessionNow {
+  session: DevTestSession;
+  headers?: DevIdentityHeaders;
+}
+
+function withIdentity(response: Response, identity: DevIdentityHeaders): Response {
+  const stamp = (r: Response) => {
+    r.headers.set("x-run402-dev-user", identity.user);
+    r.headers.set("x-run402-dev-target", identity.target);
+    return r;
+  };
+  try {
+    return stamp(response);
+  } catch {
+    // A redirect or a fetched response has immutable headers.
+    return stamp(new Response(response.body, response));
+  }
+}
+
 /**
  * The middleware body, with its collaborators passed in so it can be tested
- * against the real `runWithContext` without Astro. After expiry it serves
- * anonymously and logs once.
+ * against the real `runWithContext` without Astro. `session` is the fixed
+ * test session `--as` minted; `source` is a `--login` session that keeps
+ * itself fresh and may end. Without a usable session it serves anonymously
+ * and logs once.
  */
 export function createDevSessionHandler(opts: {
-  session: DevTestSession;
+  session?: DevTestSession;
+  source?: () => Promise<DevSessionNow | null>;
+  /** The command that signs in again, named in the one log line. */
+  signInAgain?: string;
   runWithContext: RunWithContext;
   now?: () => number;
   requestId?: () => string;
@@ -153,19 +193,26 @@ export function createDevSessionHandler(opts: {
   const now = opts.now ?? Date.now;
   const requestId = opts.requestId ?? (() => `dev_${crypto.randomUUID()}`);
   const warn = opts.warn ?? ((m: string) => console.warn(m));
+  const fixed = opts.session;
   let warned = false;
   return async (request, next) => {
-    const context = devRequestContext(opts.session, request, now(), requestId());
-    if (!context) {
+    const current: DevSessionNow | null = fixed ? { session: fixed } : opts.source ? await opts.source() : null;
+    const context = current ? devRequestContext(current.session, request, now(), requestId()) : null;
+    if (!current || !context) {
       if (!warned) {
         warned = true;
         warn(
-          `run402 dev: the test session for ${opts.session.user.email} expired; serving anonymously. ` +
-            `Restart \`run402 dev --as ${opts.session.user.label}\` to sign in again.`,
+          fixed
+            ? `run402 dev: the test session for ${fixed.user.email} expired; serving anonymously. ` +
+                `Restart \`run402 dev --as ${fixed.user.label}\` to sign in again.`
+            : "run402 dev: the sign-in can no longer be refreshed; serving anonymously. " +
+                `Sign in again with \`${opts.signInAgain ?? "run402 dev --login <email> --live"}\`.`,
         );
       }
       return next();
     }
-    return opts.runWithContext(context, () => next());
+    warned = false;
+    const response = await opts.runWithContext(context, () => next());
+    return current.headers ? withIdentity(response, current.headers) : response;
   };
 }

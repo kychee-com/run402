@@ -560,6 +560,42 @@ export class Auth {
   }
 
   /**
+   * Exchange a user's refresh token for a new access token and the next
+   * refresh token. Refresh tokens are single-use: store the returned one.
+   * Never auto-retried, because a repeat spends a token that is already gone.
+   */
+  async refreshSession(projectId: string, refreshToken: string): Promise<AuthSessionResult> {
+    gateSecret(this.client, "auth.refreshSession", projectId, refreshToken);
+    assertNonEmptyString(refreshToken, "refreshToken", "refreshing user session");
+    const project = await requireProjectCredentials(this.client, projectId, "refreshing user session");
+    return this.client.request<AuthSessionResult>("/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      headers: {
+        apikey: project.anon_key,
+        Authorization: `Bearer ${project.anon_key}`,
+      },
+      body: { refresh_token: refreshToken },
+      context: "refreshing user session",
+    });
+  }
+
+  /** End a user's token session: the refresh token stops working. Safe to repeat. */
+  async endSession(projectId: string, refreshToken: string): Promise<void> {
+    gateSecret(this.client, "auth.endSession", projectId, refreshToken);
+    assertNonEmptyString(refreshToken, "refreshToken", "ending user session");
+    const project = await requireProjectCredentials(this.client, projectId, "ending user session");
+    await this.client.request<unknown>("/auth/v1/logout", {
+      method: "POST",
+      headers: {
+        apikey: project.anon_key,
+        Authorization: `Bearer ${project.anon_key}`,
+      },
+      body: { refresh_token: refreshToken },
+      context: "ending user session",
+    });
+  }
+
+  /**
    * Set / change / reset the authenticated user's password. The caller's
    * `accessToken` (from `verifyMagicLink` or a prior login) is used as the
    * Bearer credential.
