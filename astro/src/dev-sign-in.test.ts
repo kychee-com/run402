@@ -8,6 +8,7 @@ import { auth, getCurrentContext, runWithContext } from "@run402/functions";
 
 import { createDevSessionHandler, shouldInstallDevSession, type RunWithContext } from "./dev-session.js";
 import {
+  createActorTokenSource,
   createSignInSource,
   DEV_SESSION_FILE_ENV,
   parseDevSignIn,
@@ -233,5 +234,68 @@ describe("refresh", () => {
 
   it("no file is no session", async () => {
     assert.equal(await createSignInSource({ path, anonKey: "anon" }).current(), null);
+  });
+});
+
+describe("the data-plane token", () => {
+  const admin = () => signIn({ access_token: fakeToken({ ...claims, role: "project_admin" }) });
+  const minted = (n: number) => ({ ok: true, status: 200, json: async () => ({ actor_token: `actor-${n}`, token_type: "bearer", expires_in: 60 }) });
+
+  it("is asked of the gateway with the user's access token, and db() forwards it, never the access token", async () => {
+    const seen: Array<{ url: string; headers: Record<string, string> }> = [];
+    const tokens = createActorTokenSource({
+      anonKey: "anon-key",
+      now: () => NOW,
+      fetchImpl: async (url, init) => (seen.push({ url, headers: init.headers }), minted(1)),
+    });
+    const actorToken = await tokens.tokenFor(admin());
+    assert.equal(actorToken, "actor-1");
+    assert.equal(seen[0]!.url, "https://api.example.test/auth/v1/actor-token");
+    assert.equal(seen[0]!.headers.apikey, "anon-key");
+    assert.equal(seen[0]!.headers.authorization, `Bearer ${admin().access_token}`);
+
+    const handle = createDevSessionHandler({
+      runWithContext: realRunWithContext,
+      now: () => NOW,
+      source: async () => ({ session: signInSession(admin(), actorToken!) }),
+    });
+    let forwarded: unknown;
+    await handle(new Request("http://localhost:4321/"), async () => {
+      forwarded = getCurrentContext()?.request.headers["x-run402-actor-token"];
+      return new Response("ok");
+    });
+    assert.equal(forwarded, "actor-1");
+  });
+
+  it("is reused within its minute, asked again near its end, once for concurrent requests, and again after a refresh", async () => {
+    let calls = 0;
+    let at = NOW;
+    const tokens = createActorTokenSource({ anonKey: "anon", now: () => at, fetchImpl: async () => minted(++calls) });
+    assert.deepEqual(await Promise.all([tokens.tokenFor(signIn()), tokens.tokenFor(signIn())]), ["actor-1", "actor-1"]);
+    at = NOW + 40_000;
+    assert.equal(await tokens.tokenFor(signIn()), "actor-1");
+    at = NOW + 50_000;
+    assert.equal(await tokens.tokenFor(signIn()), "actor-2");
+    assert.equal(await tokens.tokenFor(signIn({ access_token: fakeToken({ ...claims, n: 2 }) })), "actor-3");
+    assert.equal(calls, 3);
+  });
+
+  it("a gateway that gives none serves the request anonymously and says why once", async () => {
+    const tokens = createActorTokenSource({ anonKey: "anon", fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }) });
+    assert.equal(await tokens.tokenFor(signIn()), null);
+    const warnings: string[] = [];
+    const handle = createDevSessionHandler({
+      runWithContext: realRunWithContext,
+      source: async () => ({ unavailable: "the gateway gave no data-plane token for tal@example.com (POST /auth/v1/actor-token)" }),
+      warn: (m) => warnings.push(m),
+    });
+    for (let i = 0; i < 2; i++) {
+      await handle(new Request("http://localhost:4321/"), async () => {
+        assert.equal(await auth.user(), null);
+        return new Response("ok");
+      });
+    }
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0]!, /gave no data-plane token.*serving anonymously/);
   });
 });

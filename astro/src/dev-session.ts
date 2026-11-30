@@ -182,7 +182,8 @@ function withIdentity(response: Response, identity: DevIdentityHeaders): Respons
  */
 export function createDevSessionHandler(opts: {
   session?: DevTestSession;
-  source?: () => Promise<DevSessionNow | null>;
+  /** `null`: the sign-in is over. `{ unavailable }`: it stands, but this request cannot run as it; the text is logged once. */
+  source?: () => Promise<DevSessionNow | { unavailable: string } | null>;
   /** The command that signs in again, named in the one log line. */
   signInAgain?: string;
   runWithContext: RunWithContext;
@@ -196,13 +197,17 @@ export function createDevSessionHandler(opts: {
   const fixed = opts.session;
   let warned = false;
   return async (request, next) => {
-    const current: DevSessionNow | null = fixed ? { session: fixed } : opts.source ? await opts.source() : null;
+    const answered = fixed ? { session: fixed } : opts.source ? await opts.source() : null;
+    const unavailable = answered && "unavailable" in answered ? answered.unavailable : null;
+    const current: DevSessionNow | null = answered && !("unavailable" in answered) ? answered : null;
     const context = current ? devRequestContext(current.session, request, now(), requestId()) : null;
     if (!current || !context) {
       if (!warned) {
         warned = true;
         warn(
-          fixed
+          unavailable
+            ? `run402 dev: ${unavailable}; serving anonymously.`
+            : fixed
             ? `run402 dev: the test session for ${fixed.user.email} expired; serving anonymously. ` +
                 `Restart \`run402 dev --as ${fixed.user.label}\` to sign in again.`
             : "run402 dev: the sign-in can no longer be refreshed; serving anonymously. " +

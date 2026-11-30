@@ -86,7 +86,7 @@ export function tokenClaims(accessToken: string): Record<string, unknown> {
  * The stored sign-in in the shape the dev-session handler runs requests with.
  * Whether the user is a test user is what the token says, never assumed.
  */
-export function signInSession(signIn: DevSignIn): DevTestSession {
+export function signInSession(signIn: DevSignIn, actorToken?: string): DevTestSession {
   const claims = tokenClaims(signIn.access_token);
   const amr = Array.isArray(claims.amr) ? claims.amr.filter((m): m is string => typeof m === "string") : [];
   const authTime = typeof claims.auth_time === "number" ? claims.auth_time * 1000 : Date.parse(signIn.signed_in_at);
@@ -103,7 +103,9 @@ export function signInSession(signIn: DevSignIn): DevTestSession {
       amr,
       auth_time: new Date(Number.isNaN(authTime) ? 0 : authTime).toISOString(),
     },
-    access_token: signIn.access_token,
+    // What db() forwards. The caller passes the gateway's actor token; the
+    // sign-in's own access token is the fallback only for tests of this shape.
+    access_token: actorToken ?? signIn.access_token,
     expires_at: signIn.access_expires_at,
     is_test: claims.is_test === true,
   };
@@ -256,6 +258,73 @@ export function createSignInSource(opts: {
         inflight = null;
       });
       return inflight;
+    },
+  };
+}
+
+/** Ask for the next actor token when the cached one has less than this left. */
+const ACTOR_TOKEN_AHEAD_MS = 15_000;
+
+export interface ActorTokenSource {
+  /**
+   * The data-plane token for this sign-in: what the gateway hands a deployed
+   * function for the same user (`POST /auth/v1/actor-token`), role always
+   * `authenticated`. `null` when the gateway did not answer with one.
+   */
+  tokenFor(signIn: DevSignIn): Promise<string | null>;
+}
+
+/**
+ * The sign-in's access token is never forwarded to the data plane: a project
+ * admin's carries the `project_admin` role, which the deployed site never
+ * reads the database as. Each minute the dev server exchanges it for the
+ * token the gateway mints for a deployed function, and forwards that.
+ */
+export function createActorTokenSource(opts: {
+  anonKey: string;
+  fetchImpl?: FetchLike;
+  now?: () => number;
+}): ActorTokenSource {
+  const now = opts.now ?? Date.now;
+  const fetchImpl = opts.fetchImpl ?? (fetch as unknown as FetchLike);
+  let cached: { for: string; token: string; expiresAt: number } | null = null;
+  let inflight: { for: string; promise: Promise<string | null> } | null = null;
+
+  async function exchange(signIn: DevSignIn): Promise<string | null> {
+    let res: Awaited<ReturnType<FetchLike>>;
+    try {
+      res = await fetchImpl(`${signIn.api_base}/auth/v1/actor-token`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          apikey: opts.anonKey,
+          authorization: `Bearer ${signIn.access_token}`,
+        },
+        body: "{}",
+      });
+    } catch {
+      return null;
+    }
+    if (!res.ok) return null;
+    const body = (await res.json()) as { actor_token?: unknown; expires_in?: unknown };
+    if (typeof body.actor_token !== "string") return null;
+    const expiresIn = typeof body.expires_in === "number" ? body.expires_in : 60;
+    cached = { for: signIn.access_token, token: body.actor_token, expiresAt: now() + expiresIn * 1000 };
+    return body.actor_token;
+  }
+
+  return {
+    async tokenFor(signIn) {
+      if (cached && cached.for === signIn.access_token && cached.expiresAt - now() > ACTOR_TOKEN_AHEAD_MS) {
+        return cached.token;
+      }
+      if (!inflight || inflight.for !== signIn.access_token) {
+        const promise = exchange(signIn).finally(() => {
+          if (inflight?.promise === promise) inflight = null;
+        });
+        inflight = { for: signIn.access_token, promise };
+      }
+      return inflight.promise;
     },
   };
 }
