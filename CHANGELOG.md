@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`run402 dev --login` says why no code was sent.** `DEV_LOGIN_CODE_UNAVAILABLE` now names the usual cause (the project has no active mailbox to send sign-in mail from) and the two commands that check and fix it, where it spoke of a link-only setting. A branch now gets a mailbox for each of its parent's, so `--login <email> --branch` can send its code.
 - **The dev sign-in has one implementation, in the SDK.** `@run402/sdk/node` exports the dev-session module behind `run402 dev --login`: `devSignIn`, `devSignOut`, `ensureDevBranch`, `openDevSession`, `createDevSessionSource`, `devSessionPath`. `run402 dev` is a shim over it and hands the Astro dev server the SDK module it runs (`RUN402_DEV_SESSION_MODULE`), so `@run402/astro` 3.4.0 keeps no copy of the session's format and an app needs no `@run402/sdk` of its own. `run402 dev` behaves as before.
 - **`run402 dev --branch` gets its branch in one call.** The gateway finds or creates the `dev` branch and answers its keys (`r.branches.create(projectId, { name, reuse: true })`, result `reused`), so two sessions starting together share one branch and a machine that did not create it needs no stored keys.
 - **`r.auth.actorToken(projectId, accessToken)`** exchanges a user's access token for the 60-second data-plane token the gateway hands a deployed function for that user (role always `authenticated`).
