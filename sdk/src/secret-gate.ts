@@ -351,6 +351,10 @@ export const SECRET_RETURNING_METHODS = {
     command: (projectId: unknown) => `run402 dev --login <email> --live${projectFlag(projectId)}`,
     why: "A user's refresh token is taken and the next one returned with an access token; `run402 dev --login` keeps both in a file only the dev server reads.",
   },
+  "auth.actorToken": {
+    command: (projectId: unknown) => `run402 dev --login <email> --live${projectFlag(projectId)}`,
+    why: "A user's access token is taken and a data-plane token for that user returned; `run402 dev --login` keeps both inside the dev server.",
+  },
   "auth.endSession": {
     command: (projectId: unknown) => `run402 dev --logout <email>${projectFlag(projectId)}`,
     why: "A user's refresh token is a bearer credential.",

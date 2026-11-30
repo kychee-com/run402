@@ -32,12 +32,12 @@ import { apiBase } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
 import {
   DEV_SESSION_FILE_ENV,
-  DevSignInError,
+  DEV_SESSION_MODULE_ENV,
+  devLoginCommand,
   devSignIn,
   devSignOut,
-  loginCommand,
-  resolveDevBranch,
-} from "./dev-sign-in.mjs";
+  ensureDevBranch,
+} from "#sdk/node";
 
 /** The variable the @run402/astro adapter reads under `astro dev`. */
 export const DEV_TEST_SESSION_ENV = "RUN402_DEV_TEST_SESSION";
@@ -147,13 +147,14 @@ export async function run(sub, args = []) {
   // Only `--as` / `--login` may hand the dev server a session; never one inherited from the shell.
   delete process.env[DEV_TEST_SESSION_ENV];
   delete process.env[DEV_SESSION_FILE_ENV];
+  delete process.env[DEV_SESSION_MODULE_ENV];
   const asIndex = all.indexOf("--as");
   const flags = devFlags(all);
 
   if (flags.logout) {
     // The project in .env.local signs out with its own keys; a branch of it with the keys this machine's keystore holds.
     const ended = await devSignOut({
-      sdkFor: (id) => (id === projectId ? keyedSdk(projectId) : getSdk()),
+      authFor: (id) => (id === projectId ? keyedSdk(projectId) : getSdk()).auth,
       projectId,
       email: flags.logout === true ? undefined : flags.logout,
     });
@@ -166,14 +167,14 @@ export async function run(sub, args = []) {
   let branch = null;
   if (flags.branch) {
     try {
-      branch = await resolveDevBranch({
-        sdk: getSdk(),
+      const sdk = getSdk();
+      branch = await ensureDevBranch({
+        branches: sdk.branches,
+        keysFor: (id) => sdk.credentials?.getProjectCredentials?.(id),
         parentProjectId: projectId,
         branchProjectId: flags.branch === true ? undefined : flags.branch,
-        say: (line) => console.log(line),
       });
     } catch (err) {
-      if (err instanceof DevSignInError) fail(err.fields);
       reportLocalOrSdkError(err);
     }
     // The dev server and every SDK call in it now talk to the branch.
@@ -197,7 +198,7 @@ export async function run(sub, args = []) {
     }
     try {
       const result = await devSignIn({
-        sdk: keyedSdk(liveProjectId),
+        auth: keyedSdk(liveProjectId).auth,
         projectId: liveProjectId,
         parentProjectId: branch ? projectId : undefined,
         apiBase: apiBase(),
@@ -223,10 +224,12 @@ export async function run(sub, args = []) {
       }
       signIn = result;
     } catch (err) {
-      if (err instanceof DevSignInError) fail(err.fields);
       reportLocalOrSdkError(err);
     }
+    // The dev server is handed the session file's path and this SDK's own
+    // dev-session module, so the code that reads the file is the code that wrote it.
     process.env[DEV_SESSION_FILE_ENV] = signIn.path;
+    process.env[DEV_SESSION_MODULE_ENV] = import.meta.resolve("#sdk/node");
   }
 
   let signedInAs = null;
@@ -325,7 +328,7 @@ export function devBanner({ host, port, projectId, apiBase, envLoaded, signedInA
     );
   }
   if (signIn) {
-    const { id, email } = signIn.session.user;
+    const { id, email } = signIn.user;
     lines.push(
       `  signed in as: ${email} (real user${signIn.reused ? ", stored sign-in" : ""})`,
       `  user id:  ${id}`,
@@ -465,7 +468,7 @@ export function devFlags(all) {
         live
           ? "--live and --branch are two targets. Pass one."
           : "--login needs a target: --live writes to the live project, --branch to a branch of it.",
-        [loginCommand({ email: login, target: "live" }), loginCommand({ email: login, target: "branch" })],
+        [devLoginCommand({ email: login, target: "live" }), devLoginCommand({ email: login, target: "branch" })],
       );
     }
   } else {

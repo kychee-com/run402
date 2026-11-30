@@ -265,25 +265,25 @@ The client could not complete this operation. Inspect its typed error kind, mess
 
 <h2 id="DEV_BRANCH_KEYS_MISSING">DEV_BRANCH_KEYS_MISSING</h2>
 
-Owner: `public:cli/lib/dev-sign-in.mjs`.
+Owner: `public:sdk/src/node/dev-session.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
 <h2 id="DEV_BRANCH_NOT_FOUND">DEV_BRANCH_NOT_FOUND</h2>
 
-Owner: `public:cli/lib/dev-sign-in.mjs`.
+Owner: `public:sdk/src/node/dev-session.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
 <h2 id="DEV_LOGIN_CODE_UNAVAILABLE">DEV_LOGIN_CODE_UNAVAILABLE</h2>
 
-Owner: `public:cli/lib/dev-sign-in.mjs`.
+Owner: `public:sdk/src/node/dev-session.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
 <h2 id="DEV_LOGIN_NO_PENDING_CODE">DEV_LOGIN_NO_PENDING_CODE</h2>
 
-Owner: `public:cli/lib/dev-sign-in.mjs`.
+Owner: `public:sdk/src/node/dev-session.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 

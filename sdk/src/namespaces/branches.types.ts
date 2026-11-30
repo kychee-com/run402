@@ -35,9 +35,17 @@ export interface ProjectBranchCreateOptions {
   emailMode?: ProjectBranchEmailMode;
   enableCron?: boolean;
   ttlDays?: number;
+  /**
+   * With `name`: answer the active branch of that name when there is one
+   * (renewed when it expires within a day, no new capture), and create it
+   * otherwise. The result says which in `reused`, and carries the keys either way.
+   */
+  reuse?: boolean;
 }
 
 export interface ProjectBranchCreateResult extends ProjectBranchDto {
+  /** Present when `reuse` was asked: true for a branch that already existed. */
+  reused?: boolean;
   operation_id: string;
   materialization_id: string;
   anon_key: string;

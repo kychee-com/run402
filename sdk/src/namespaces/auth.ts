@@ -248,6 +248,15 @@ export interface TestSessionResult {
   next_actions?: NextAction[];
 }
 
+/** The data-plane token the gateway mints for a user: role always `authenticated`, 60 seconds. */
+export interface ActorTokenResult {
+  actor_token: string;
+  token_type: string;
+  /** Seconds until the token expires. */
+  expires_in: number;
+  user_id: string;
+}
+
 export interface AuthSessionResult extends MagicLinkVerifyResult {
   elevation_required?: boolean;
   required_method?: "passkey";
@@ -576,6 +585,27 @@ export class Auth {
       },
       body: { refresh_token: refreshToken },
       context: "refreshing user session",
+    });
+  }
+
+  /**
+   * Exchange a user's access token for the data-plane token the gateway hands
+   * a function on the app's own host: role always `authenticated`, also for a
+   * project admin, valid 60 seconds. Send it as the Bearer on `/rest/v1` to
+   * read the database as the deployed app does for that user.
+   */
+  async actorToken(projectId: string, accessToken: string): Promise<ActorTokenResult> {
+    gateSecret(this.client, "auth.actorToken", projectId, accessToken);
+    assertNonEmptyString(accessToken, "accessToken", "getting user actor token");
+    const project = await requireProjectCredentials(this.client, projectId, "getting user actor token");
+    return this.client.request<ActorTokenResult>("/auth/v1/actor-token", {
+      method: "POST",
+      headers: {
+        apikey: project.anon_key,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: {},
+      context: "getting user actor token",
     });
   }
 

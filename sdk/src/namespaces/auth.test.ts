@@ -507,6 +507,16 @@ describe("auth.refreshSession / auth.endSession", () => {
     assert.deepEqual(JSON.parse(calls[0]!.body as string), { refresh_token: "r1" });
   });
 
+  it("exchanges an access token for the user's data-plane token", async () => {
+    const response = { actor_token: "actor", token_type: "bearer", expires_in: 60, user_id: "u1" };
+    const { fetch, calls } = mockFetch(() => jsonResponse(response));
+    const sdk = makeSdk(makeCreds(), fetch);
+    assert.deepEqual(await sdk.auth.actorToken("prj_known", "access-1"), response);
+    assert.equal(calls[0]!.url, "https://api.example.test/auth/v1/actor-token");
+    assert.equal((calls[0]!.headers as Record<string, string>).Authorization, "Bearer access-1");
+    await assert.rejects(sdk.auth.actorToken("prj_known", ""), LocalError);
+  });
+
   it("ends the session at the logout route", async () => {
     const { fetch, calls } = mockFetch(() => jsonResponse({ status: "ok" }));
     const sdk = makeSdk(makeCreds(), fetch);

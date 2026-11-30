@@ -74,6 +74,7 @@ import type {
   AppleSignInStatus,
   AuthSettings,
   AuthSettingsResult,
+  ActorTokenResult,
   AuthSessionResult,
   AuthUserAdminResult,
   AuthUserRecord,
@@ -734,6 +735,9 @@ class ScopedAuth {
   }
   refreshSession(refreshToken: string): Promise<AuthSessionResult> {
     return this.parent.auth.refreshSession(this.projectId, refreshToken);
+  }
+  actorToken(accessToken: string): Promise<ActorTokenResult> {
+    return this.parent.auth.actorToken(this.projectId, accessToken);
   }
   endSession(refreshToken: string): Promise<void> {
     return this.parent.auth.endSession(this.projectId, refreshToken);

@@ -236,7 +236,8 @@ create(projectId, opts?: {
   emailMode?: "sandbox" | "off",
   enableCron?: boolean,
   ttlDays?: number,
-}): Promise<ProjectBranchCreateResult>
+  reuse?: boolean, // with name: the active branch of that name if there is one (reused: true, no new capture), else a new one
+}): Promise<ProjectBranchCreateResult> // carries anon_key, service_key, and reused when reuse was asked
 list(projectId): Promise<ProjectBranchesListResult>
 renew(projectId, branchProjectId, opts?: { ttlDays?: number }): Promise<ProjectBranchDto>
 delete(projectId, branchProjectId): Promise<void>
@@ -1367,6 +1368,7 @@ verifyMagicLink(projectId, token): Promise<MagicLinkVerifyResult> // { access_to
 verifyEmailCode(projectId, { challengeId, code }): Promise<MagicLinkVerifyResult>
 refreshSession(projectId, refreshToken): Promise<AuthSessionResult> // a user's refresh token for the next access + refresh tokens; single-use, store the returned one
 endSession(projectId, refreshToken): Promise<void> // the refresh token stops working; safe to repeat
+actorToken(projectId, accessToken): Promise<ActorTokenResult> // { actor_token, token_type, expires_in: 60, user_id }: the data-plane token the gateway hands a deployed function for that user, role always authenticated
 createUser(projectId, opts: { email, isAdmin?, sendInvite?, redirectUrl?, clientState? }): Promise<AuthUserAdminResult>
 inviteUser(projectId, opts: { email, isAdmin?, redirectUrl, clientState? }): Promise<AuthUserAdminResult>
 getUser(projectId, opts: { email }): Promise<AuthUserRecord> // { id, email, is_admin, is_test, email_verified_at, created_at }; read-only

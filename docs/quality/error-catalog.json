@@ -1843,7 +1843,7 @@
       "owners": [
         {
           "owner": "public",
-          "source": "cli/lib/dev-sign-in.mjs"
+          "source": "sdk/src/node/dev-session.ts"
         }
       ],
       "topic": "/errors/client/#DEV_BRANCH_KEYS_MISSING"
@@ -1853,7 +1853,7 @@
       "owners": [
         {
           "owner": "public",
-          "source": "cli/lib/dev-sign-in.mjs"
+          "source": "sdk/src/node/dev-session.ts"
         }
       ],
       "topic": "/errors/client/#DEV_BRANCH_NOT_FOUND"
@@ -1863,7 +1863,7 @@
       "owners": [
         {
           "owner": "public",
-          "source": "cli/lib/dev-sign-in.mjs"
+          "source": "sdk/src/node/dev-session.ts"
         }
       ],
       "topic": "/errors/client/#DEV_LOGIN_CODE_UNAVAILABLE"
@@ -1873,7 +1873,7 @@
       "owners": [
         {
           "owner": "public",
-          "source": "cli/lib/dev-sign-in.mjs"
+          "source": "sdk/src/node/dev-session.ts"
         }
       ],
       "topic": "/errors/client/#DEV_LOGIN_NO_PENDING_CODE"

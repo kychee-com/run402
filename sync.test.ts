@@ -2304,6 +2304,7 @@ describe("SDK surface alignment", () => {
       // session through these two. One CLI verb (`dev`), no second row.
       "auth.refreshSession",
       "auth.endSession",
+      "auth.actorToken",
       // SDK action runner exposes the generic dispatcher alongside the typed
       // `actions.up` convenience mapped to the CLI `up` capability.
       "actions.run",

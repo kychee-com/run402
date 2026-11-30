@@ -864,6 +864,31 @@ export type {
 } from "./lightning-x402-lnbtc.js";
 export { DOCTOR_CHECK_NAMES, assertDoctorCheckNames, buildDoctorReport, runDoctor } from "./doctor.js";
 export type { DoctorCheck, DoctorCheckName, DoctorOptions, DoctorReport, DoctorReportCheck, DoctorSeverity } from "./doctor.js";
+export {
+  DEV_BRANCH_NAME,
+  DEV_SESSION_FILE_ENV,
+  DEV_SESSION_MODULE_ENV,
+  createDevSessionSource,
+  devLoginCommand,
+  devSessionPath,
+  devSessionsDir,
+  devSignIn,
+  devSignOut,
+  ensureDevBranch,
+  openDevSession,
+  parseDevSignIn,
+  writeDevSignIn,
+} from "./dev-session.js";
+export type {
+  DevBranch,
+  DevSessionAuth,
+  DevSessionNow,
+  DevSessionSource,
+  DevSignIn,
+  DevSignInOptions,
+  DevSignInResult,
+  DevSignOutEntry,
+} from "./dev-session.js";
 export { repoOwnVaultTarget, resolveVaultTarget } from "./vault-target.js";
 export type { RepoOwnVaultTarget, VaultTarget } from "./vault-target.js";
 export {
