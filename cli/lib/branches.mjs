@@ -15,18 +15,22 @@ import {
 const HELP = `run402 branches — Contained project data branches
 
 Usage:
-  run402 branches create [--project <project_id>] [--from-snapshot <snapshot_id>] [--name <label>] [--email-mode sandbox|off] [--enable-cron] [--ttl-days <n>] [--json]
+  run402 branches create [--project <project_id>] [--from-snapshot <snapshot_id>] [--name <label>] [--email-mode sandbox|off] [--enable-cron] [--copy-secrets | --copy-secret <KEY>...] [--ttl-days <n>] [--json]
   run402 branches list [--project <project_id>] [--json]
   run402 branches renew <branch_project_id> [--project <project_id>] [--ttl-days <n>] [--json]
   run402 branches delete <branch_project_id> [--project <project_id>] [--json]
+
+A branch has none of the project's secrets unless asked: --copy-secrets gives
+it all of them, --copy-secret <KEY> (repeatable) the named ones. The answer's
+carries.secrets lists which it has and which it lacks.
 
 Legacy (still supported): a leading prj_... parent-project positional,
 e.g. run402 branches renew prj_parent prj_branch. --project defaults to the
 active project.
 `;
 
-const FLAG_VALUES = ["--project", "--from-snapshot", "--name", "--email-mode", "--ttl-days"];
-const FLAGS = new Set([...FLAG_VALUES, "--enable-cron", "--json", "--help", "-h"]);
+const FLAG_VALUES = ["--project", "--from-snapshot", "--name", "--email-mode", "--ttl-days", "--copy-secret"];
+const FLAGS = new Set([...FLAG_VALUES, "--enable-cron", "--copy-secrets", "--json", "--help", "-h"]);
 
 export async function run(sub, args = []) {
   const all = [sub, ...args].filter(Boolean);
@@ -52,12 +56,18 @@ async function create(args) {
   if (emailMode !== undefined) assertAllowedValue(emailMode, ["sandbox", "off"], "--email-mode");
   const ttlDaysFlag = flagValue(args, "--ttl-days");
   const ttlDays = ttlDaysFlag === null ? undefined : parseIntegerFlag("--ttl-days", ttlDaysFlag, { min: 1, max: 30 });
+  const named = args.flatMap((arg, i) => (arg === "--copy-secret" && args[i + 1] ? [args[i + 1]] : []));
+  if (named.length > 0 && args.includes("--copy-secrets")) {
+    fail({ code: "BAD_USAGE", message: "--copy-secrets copies every secret; --copy-secret <KEY> copies the named ones. Pass one form." });
+  }
+  const copySecrets = args.includes("--copy-secrets") ? true : named.length > 0 ? named : undefined;
   try {
     const branch = await getSdk().branches.create(projectId, {
       ...(flagValue(args, "--from-snapshot") ? { fromSnapshotId: flagValue(args, "--from-snapshot") } : {}),
       ...(flagValue(args, "--name") ? { name: flagValue(args, "--name") } : {}),
       ...(emailMode ? { emailMode } : {}),
       ...(args.includes("--enable-cron") ? { enableCron: true } : {}),
+      ...(copySecrets !== undefined ? { copySecrets } : {}),
       ...(ttlDays !== undefined ? { ttlDays } : {}),
     });
     console.log(JSON.stringify({ ok: true, branch }, null, 2));

@@ -43,11 +43,12 @@ describe("cli/lib/dev.mjs is a shim over the SDK's dev-session module", () => {
 
 describe("devFlags", () => {
   it("reads each form", () => {
-    assert.deepEqual(devFlags(["--login", "a@b.c", "--live"]), { login: "a@b.c", code: null, live: true, branch: null, logout: null });
-    assert.deepEqual(devFlags(["--login", "a@b.c", "--branch", "prj_x", "--code", "042731"]), { login: "a@b.c", code: "042731", live: false, branch: "prj_x", logout: null });
+    assert.deepEqual(devFlags(["--login", "a@b.c", "--live"]), { login: "a@b.c", code: null, live: true, branch: null, logout: null, copySecrets: false });
+    assert.deepEqual(devFlags(["--login", "a@b.c", "--branch", "prj_x", "--code", "042731"]), { login: "a@b.c", code: "042731", live: false, branch: "prj_x", logout: null, copySecrets: false });
     assert.equal(devFlags(["--branch", "--as", "alice"]).branch, true);
     assert.equal(devFlags(["--logout"]).logout, true);
     assert.equal(devFlags(["--logout", "a@b.c"]).logout, "a@b.c");
+    assert.equal(devFlags(["--branch", "--copy-secrets"]).copySecrets, true);
   });
 });
 
@@ -88,7 +89,7 @@ describe("the banner", () => {
       },
     };
     const lines = devBanner({ ...common, projectId: "prj_branch1", branch });
-    assert.ok(lines.includes("  not on the branch: secrets ANTHROPIC_KEY, STRIPE_KEY"));
+    assert.ok(lines.includes("  not on the branch: secrets ANTHROPIC_KEY, STRIPE_KEY (copy them: run402 dev --branch --copy-secrets)"));
     assert.ok(lines.includes("  not on the branch: app repos family"));
     assert.ok(!lines.some((l) => /mailboxes/.test(l)));
   });

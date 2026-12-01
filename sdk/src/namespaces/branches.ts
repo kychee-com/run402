@@ -20,6 +20,7 @@ export class Branches {
     if (opts.name !== undefined) body.name = opts.name;
     if (opts.emailMode !== undefined) body.email_mode = opts.emailMode;
     if (opts.enableCron !== undefined) body.enable_cron = opts.enableCron;
+    if (opts.copySecrets !== undefined) body.copy_secrets = opts.copySecrets;
     if (opts.ttlDays !== undefined) body.ttl_days = opts.ttlDays;
     if (opts.reuse !== undefined) body.reuse = opts.reuse;
     const result = await this.client.request<ProjectBranchCreateResult>(branchCollectionPath(projectId), {

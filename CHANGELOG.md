@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A branch gets the project's secrets when you ask.** `r.branches.create(projectId, { copySecrets: true | ["KEY"] })`, `run402 branches create --copy-secrets` (or `--copy-secret <KEY>`, repeatable) and `run402 dev --branch --copy-secrets`. The default stays none, so a branch's functions reach no third party unless asked. With `reuse`, only the secrets the branch lacks are added; one it has is left as it is. An unknown key is 400 `BRANCH_SECRET_NOT_FOUND` with the project's keys in `details.secrets`.
 - **A branch says what it carries.** A branch from `r.branches.create` / `list` / `renew` has `carries`: the parent's secret keys, app repo names and mailbox local parts the branch has (`present`) and lacks (`missing`), its user count, and whether scheduled functions are paused. `run402 dev --branch` prints one `not on the branch:` line per kind that is missing.
 - **Read a branch's mail: `run402 auth test-emails`** (`r.auth.listTestEmails(projectId, { to?, limit?, cursor? })`). Lists the project's captured mail, newest first: messages to test-session addresses, and on a branch every message its sandbox rerouted, under the address it was meant for. A sign-in code requested with `run402 dev --login <email> --branch` is read there, and the code-sent answer names the command. Refuses inside MCP `run` (`SECRET_REQUIRES_CLI`).
 - **`run402 dev` says it replaced a running dev server.** The line read as if the new server kept the old environment.

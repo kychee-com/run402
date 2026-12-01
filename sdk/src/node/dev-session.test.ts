@@ -336,6 +336,20 @@ describe("the dev server's session source", () => {
   });
 });
 
+describe("ensureDevBranch and secrets", () => {
+  const answer = { branch_project_id: "prj_b", name: "dev", expires_at: "2026-12-05T10:00:00.000Z", email_mode: "sandbox", anon_key: "a", service_key: "s", reused: true };
+  it("asks for the project's secrets only when told to", async () => {
+    const seen: unknown[] = [];
+    const branches = {
+      create: async (_projectId: string, opts?: unknown) => { seen.push(opts); return answer as never; },
+      list: async () => ({ branches: [] }) as never,
+    };
+    await ensureDevBranch({ branches, parentProjectId: "prj_p" });
+    await ensureDevBranch({ branches, parentProjectId: "prj_p", copySecrets: true });
+    assert.deepEqual(seen, [{ name: "dev", reuse: true }, { name: "dev", reuse: true, copySecrets: true }]);
+  });
+});
+
 describe("ensureDevBranch", () => {
   const PARENT = "prj_parent";
   const row = (over: Record<string, unknown> = {}) => ({

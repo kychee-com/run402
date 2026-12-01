@@ -235,6 +235,7 @@ create(projectId, opts?: {
   name?: string,
   emailMode?: "sandbox" | "off",
   enableCron?: boolean,
+  copySecrets?: true | string[], // the project's secrets, all or by key; default none; on reuse only the ones the branch lacks
   ttlDays?: number,
   reuse?: boolean, // with name: the active branch of that name if there is one (reused: true, no new capture), else a new one
 }): Promise<ProjectBranchCreateResult> // carries anon_key, service_key, and reused when reuse was asked

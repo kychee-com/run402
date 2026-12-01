@@ -71,6 +71,8 @@ Options:
                     users, and reroutes email, sign-in codes included, to the organization's
                     contact address (read it with 'run402 auth test-emails'). The banner
                     names the parent's secrets and app repos the branch lacks.
+  --copy-secrets    With --branch (no id): give the 'dev' branch the project's secrets
+                    it lacks. Its functions then call the same third parties as live.
   --logout [<email>] End the stored sign-ins of this project (one address, or all) and exit.
 
 The command:
@@ -174,6 +176,7 @@ export async function run(sub, args = []) {
         keysFor: (id) => sdk.credentials?.getProjectCredentials?.(id),
         parentProjectId: projectId,
         branchProjectId: flags.branch === true ? undefined : flags.branch,
+        copySecrets: flags.copySecrets,
       });
     } catch (err) {
       reportLocalOrSdkError(err);
@@ -344,7 +347,9 @@ export function devBanner({ host, port, projectId, apiBase, envLoaded, signedInA
     lines.push(`  writes to: branch of ${branch.parent_project_id} (${branch.branch_project_id}, expires ${branch.expires_at})`);
     for (const [label, kind] of [["secrets", "secrets"], ["app repos", "app_repos"], ["mailboxes", "mailboxes"]]) {
       const missing = branch.carries?.[kind]?.missing ?? [];
-      if (missing.length > 0) lines.push(`  not on the branch: ${label} ${missing.join(", ")}`);
+      if (missing.length > 0) {
+        lines.push(`  not on the branch: ${label} ${missing.join(", ")}${kind === "secrets" ? " (copy them: run402 dev --branch --copy-secrets)" : ""}`);
+      }
     }
     if (signIn && branch.email_mode !== "off") {
       lines.push(
@@ -489,7 +494,11 @@ export function devFlags(all) {
     if (live && branch) usage("--live and --branch are two targets. Pass one.");
   }
   if (all.includes("--code") && (!code || !/^\d{6}$/.test(code))) usage("--code is the six-digit code from the email.");
-  return { login: all.includes("--login") ? login : null, code: code ?? null, live, branch, logout };
+  const copySecrets = all.includes("--copy-secrets");
+  if (copySecrets && branch !== true) {
+    usage("--copy-secrets gives the 'dev' branch the project's secrets: pass it with --branch (and no branch id).", ["run402 dev --branch --copy-secrets"]);
+  }
+  return { login: all.includes("--login") ? login : null, code: code ?? null, live, branch, logout, copySecrets };
 }
 
 function pickFlagValue(args, flag) {

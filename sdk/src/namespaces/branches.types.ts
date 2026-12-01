@@ -55,6 +55,12 @@ export interface ProjectBranchCreateOptions {
   name?: string;
   emailMode?: ProjectBranchEmailMode;
   enableCron?: boolean;
+  /**
+   * Give the branch the project's secrets: `true` for all of them, or the key
+   * names. Default none, so a branch's functions reach no third party unless
+   * asked. On `reuse`, a secret the branch already has is left as it is.
+   */
+  copySecrets?: true | string[];
   ttlDays?: number;
   /**
    * With `name`: answer the active branch of that name when there is one

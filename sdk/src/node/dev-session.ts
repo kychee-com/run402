@@ -342,10 +342,16 @@ export async function ensureDevBranch(opts: {
   keysFor?: (projectId: string) => Promise<{ anon_key?: string; service_key?: string } | null | undefined>;
   parentProjectId: string;
   branchProjectId?: string;
+  /** Give the `dev` branch the project's secrets it lacks. Not for a branch named by id. */
+  copySecrets?: boolean;
 }): Promise<DevBranch> {
   const { parentProjectId, branchProjectId } = opts;
   if (!branchProjectId) {
-    const b = await opts.branches.create(parentProjectId, { name: DEV_BRANCH_NAME, reuse: true });
+    const b = await opts.branches.create(parentProjectId, {
+      name: DEV_BRANCH_NAME,
+      reuse: true,
+      ...(opts.copySecrets ? { copySecrets: true as const } : {}),
+    });
     return {
       branch_project_id: b.branch_project_id,
       parent_project_id: parentProjectId,
