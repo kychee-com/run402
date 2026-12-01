@@ -237,29 +237,33 @@ export function scanFileContent(source: string, opts: ScanOptions = {}) {
     }
   }
 
-  // 5) State-changing GET handlers. Heuristic: an Astro `export const GET`
-  //    or a `GET` Web-handler containing db-mutation patterns.
-  const getHandlerRegex = /export\s+(?:async\s+)?(?:const\s+|function\s+)GET\s*[=(]/g;
+  // 5) State-changing GET handlers: an exported GET (`export function GET`,
+  //    `export const GET = …`, typed or wrapped, or a name of a handler
+  //    declared in the file) whose own code runs a DB mutation. A mutation in
+  //    another handler of the same file is that handler's.
   const mutationInGetRegex = /\b(?:db|adminDb)\s*\(\s*\)?[^)]*\)?\s*\.(?:insert|update|delete)\s*\(/g;
   const sqlMutationRegex = /\.sql\s*\(\s*['"`]\s*(?:UPDATE|INSERT|DELETE)\b/gi;
-  if (getHandlerRegex.test(content)) {
+  for (const [from, to] of getHandlerExtents(content)) {
+    const body = content.slice(from, to);
     let match;
-    while ((match = mutationInGetRegex.exec(content)) !== null) {
+    mutationInGetRegex.lastIndex = 0;
+    while ((match = mutationInGetRegex.exec(body)) !== null) {
       findings.push({
         code: "R402_AUTH_STATE_CHANGING_GET",
         severity: SCAN_SEVERITY.ERROR,
         file: filePath,
-        line: lineNumberFor(content, match.index),
+        line: lineNumberFor(content, from + match.index),
         message: "GET handler mutates state. Move the mutation to POST.",
         docs: "https://docs.run402.com/auth/hosted-ui#post-only",
       });
     }
-    while ((match = sqlMutationRegex.exec(content)) !== null) {
+    sqlMutationRegex.lastIndex = 0;
+    while ((match = sqlMutationRegex.exec(body)) !== null) {
       findings.push({
         code: "R402_AUTH_STATE_CHANGING_GET",
         severity: SCAN_SEVERITY.ERROR,
         file: filePath,
-        line: lineNumberFor(content, match.index),
+        line: lineNumberFor(content, from + match.index),
         message: "GET handler runs UPDATE/INSERT/DELETE SQL. Move the mutation to POST.",
         docs: "https://docs.run402.com/auth/hosted-ui#post-only",
       });
@@ -581,6 +585,135 @@ export function blankComments(content: string, opts: { html?: boolean } = {}) {
     }
   }
   return out.join("");
+}
+
+/** Where the code after `start` ends as one expression or declaration: the
+ *  index just past its last character. Brackets, strings and templates are
+ *  balanced; at depth 0 it stops at `;`, at a `,` (when `stopAtComma`), or at
+ *  a closing bracket that was never opened. A body that is a block ends with
+ *  its `}` when what follows is not a continuation. -1 when it never ends. */
+function endOfExpression(content: string, start: number, stopAtComma: boolean) {
+  const n = content.length;
+  let depth = 0;
+  let i = start;
+  const skipString = (quote: string) => {
+    i++;
+    while (i < n && content[i] !== quote) {
+      if (content[i] === "\\") i++;
+      else if (quote !== "`" && content[i] === "\n") break;
+      else if (quote === "`" && content[i] === "$" && content[i + 1] === "{") {
+        // `${ … }` is code again: skip to its matching brace.
+        let inner = 1;
+        i += 2;
+        while (i < n && inner > 0) {
+          const c = content[i];
+          if (c === "'" || c === "\"" || c === "`") { skipString(c); continue; }
+          if (c === "{") inner++;
+          else if (c === "}") inner--;
+          i++;
+        }
+        continue;
+      }
+      i++;
+    }
+    i++;
+  };
+  // A `/` opens a regular expression where a value is expected: after an
+  // operator, an opening bracket, a comma or a keyword, never after a name,
+  // a number or a closing bracket (there it divides).
+  const opensRegex = () => {
+    let k = i - 1;
+    while (k >= start && (content[k] === " " || content[k] === "\t" || content[k] === "\n" || content[k] === "\r")) k--;
+    if (k < start) return true;
+    if (/[(\[{,;:=!&|?+\-*%<>~^]/.test(content[k])) return true;
+    return /(?:^|[^\w$.])(?:return|typeof|case|in|of|void|delete|throw|new|await|yield)$/.test(content.slice(Math.max(start, k - 10), k + 1));
+  };
+  const skipRegex = () => {
+    let k = i + 1;
+    let inClass = false;
+    while (k < n && content[k] !== "\n") {
+      if (content[k] === "\\") k++;
+      else if (content[k] === "[") inClass = true;
+      else if (content[k] === "]") inClass = false;
+      else if (content[k] === "/" && !inClass) { i = k + 1; return true; }
+      k++;
+    }
+    return false; // no closing slash on the line: it was a division after all
+  };
+  while (i < n) {
+    const ch = content[i];
+    if (ch === "'" || ch === "\"" || ch === "`") { skipString(ch); continue; }
+    if (ch === "/" && opensRegex() && skipRegex()) continue;
+    if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if (ch === ")" || ch === "]" || ch === "}") {
+      if (depth === 0) return i;
+      depth--;
+      if (depth === 0 && ch === "}") {
+        // A block or object closed at the top: the expression goes on only
+        // through a call, a member, an operator or a comma.
+        const rest = /^\s*(.)/.exec(content.slice(i + 1, i + 200));
+        if (!rest || !/[.(\[,;?:&|+\-*/%=<>)\]}]/.test(rest[1])) return i + 1;
+      }
+    } else if (depth === 0 && (ch === ";" || (stopAtComma && ch === ","))) return i;
+    i++;
+  }
+  return depth === 0 ? n : -1;
+}
+
+/** The [from, to) ranges of the file that are an exported GET handler's own
+ *  code. `export const GET = name` (alone or in a list, `GET = serve, POST =
+ *  serve`, `export { serve as GET }`) is followed to that name's declaration
+ *  in the file. A handler
+ *  whose end cannot be found is read to the end of the file, as before. */
+function getHandlerExtents(content: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  const push = (from: number, to: number) => out.push([from, to === -1 ? content.length : to]);
+  const declared = (name: string) => {
+    const fn = new RegExp(`(?:^|[\\n;])\\s*(?:export\\s+)?(?:async\\s+)?function\\s*\\*?\\s*${escapeRegex(name)}\\s*\\(`).exec(content);
+    if (fn) {
+      const params = endOfExpression(content, fn.index + fn[0].length, false);
+      const open = params === -1 ? -1 : content.indexOf("{", params);
+      if (open !== -1) return push(open, endOfExpression(content, open, false));
+    }
+    const variable = new RegExp(`(?:^|[\\n;])\\s*(?:export\\s+)?(?:const|let|var)\\s+${escapeRegex(name)}\\s*(?::[^=\\n]+)?=(?!=)`).exec(content);
+    if (variable) push(variable.index + variable[0].length, endOfExpression(content, variable.index + variable[0].length, true));
+  };
+  // export [async] function GET(…) { … }
+  const fnRegex = /export\s+(?:async\s+)?function\s*\*?\s*GET\s*\(/g;
+  let m;
+  while ((m = fnRegex.exec(content)) !== null) {
+    const params = endOfExpression(content, m.index + m[0].length, false);
+    const open = params === -1 ? -1 : content.indexOf("{", params);
+    if (open === -1) push(m.index, -1);
+    else push(open, endOfExpression(content, open, false));
+  }
+  // export const … GET[: Type] = <expression>, with GET anywhere in the list
+  const constRegex = /export\s+(?:const|let|var)\s+/g;
+  while ((m = constRegex.exec(content)) !== null) {
+    let at = m.index + m[0].length;
+    for (;;) {
+      const decl = /^\s*([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=(?!=)/.exec(content.slice(at));
+      if (!decl) break;
+      const from = at + decl[0].length;
+      const to = endOfExpression(content, from, true);
+      if (decl[1] === "GET") {
+        const named = /^\s*([A-Za-z_$][\w$]*)\s*$/.exec(content.slice(from, to === -1 ? content.length : to));
+        if (named) declared(named[1]);
+        else push(from, to);
+      }
+      if (to === -1 || content[to] !== ",") break;
+      at = to + 1;
+    }
+  }
+  // export { GET }, export { serve as GET }
+  const listRegex = /export\s*\{([^}]*)\}(?!\s*from)/g;
+  while ((m = listRegex.exec(content)) !== null) {
+    for (const part of m[1].split(",")) {
+      const named = /^\s*([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?\s*$/.exec(part);
+      if (named && (named[2] ?? named[1]) === "GET") declared(named[1]);
+    }
+  }
+  return out;
 }
 
 function lineNumberFor(content: string, index: number) {

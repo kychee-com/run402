@@ -198,6 +198,108 @@ describe("scanFileContent — state-changing GET handlers", () => {
     assert.ok(f);
   });
 
+  const changing = (src, opts) => scanFileContent(src, opts).filter((x) => x.code === "R402_AUTH_STATE_CHANGING_GET");
+
+  it("flags a typed handler: `export const GET: APIRoute = …` is a GET like any other", () => {
+    const f = changing(`
+      import type { APIRoute } from "astro";
+      export const GET: APIRoute = async () => {
+        await adminDb().sql("UPDATE foo SET x = 1");
+        return new Response("ok");
+      };
+    `);
+    assert.equal(f.length, 1);
+    assert.equal(f[0].line, 4);
+  });
+
+  it("flags a wrapped handler: the mutation is inside `export const GET = wrap(…, async () => { … })`", () => {
+    const f = changing(`
+      export const GET = route({ who: "member" }, async ({ locals }) => {
+        await db().sql(\`DELETE FROM notes WHERE user_id = $1\`, [locals.userId]);
+        return new Response("ok");
+      });
+    `);
+    assert.equal(f.length, 1);
+  });
+
+  it("does NOT fire on a mutation in another handler of the same file", () => {
+    for (const src of [
+      `export const GET = async () => Response.json(await db().sql("SELECT 1"));
+       export const POST = async () => { await db().sql("UPDATE foo SET x = 1"); return new Response("ok"); };`,
+      `export const GET: APIRoute = async () => Response.json({ ok: true });
+       export const DELETE: APIRoute = async () => { await db().from("posts").delete().eq("id", 1); return new Response(null, { status: 204 }); };`,
+      `export const POST = route({ who: "member" }, async () => { await db().sql("INSERT INTO t (a) VALUES (1)"); return new Response("ok"); });
+       export const GET = route({ who: "member" }, async () => Response.json(await db().sql("SELECT a FROM t")));`,
+      `export async function POST() { await db().from("posts").insert({ title: "x" }); return new Response("ok"); }
+       export async function GET() { return Response.json(await db().from("posts").select()); }`,
+    ]) assert.deepEqual(changing(src), [], src);
+  });
+
+  it("does NOT fire on a helper outside the handler that only another handler calls", () => {
+    assert.deepEqual(changing(`
+      const save = async (x) => { await db().sql("UPDATE foo SET x = $1", [x]); };
+      export const GET = async () => Response.json({ hint: "POST here to save" });
+      export const POST = async () => { await save(1); return new Response("ok"); };
+    `), []);
+  });
+
+  it("follows a handler that is a name: `const serve = …; export const GET = serve, POST = serve;`", () => {
+    const f = changing(`
+      const serve = async (ctx) => {
+        await adminDb().sql("UPDATE visits SET n = n + 1");
+        return new Response("ok");
+      };
+      export const GET = serve, POST = serve;
+    `);
+    assert.equal(f.length, 1);
+    assert.equal(f[0].line, 3);
+    assert.deepEqual(changing(`
+      async function read() { return Response.json(await db().sql("SELECT 1")); }
+      async function write() { await db().sql("UPDATE foo SET x = 1"); return new Response("ok"); }
+      export const GET = read;
+      export const POST = write;
+    `), []);
+  });
+
+  it("reads nested braces, strings and templates to the handler's end", () => {
+    const f = changing(`
+      export const GET = async ({ url }) => {
+        const q = { a: { b: "}" }, c: \`\${url.searchParams.get("x") ?? "{"}\` };
+        if (q.a) { await db().sql("DELETE FROM foo WHERE id = $1", [q.c]); }
+        return new Response("ok");
+      };
+      export const POST = async () => { await db().sql("UPDATE foo SET x = 1"); return new Response("ok"); };
+    `);
+    assert.deepEqual(f.map((x) => x.line), [4]);
+  });
+
+  it("reads past a regular expression that holds a quote or a bracket, and still ends where the handler ends", () => {
+    const f = changing(`
+      export const GET = async ({ url }) => {
+        const clean = url.pathname.replace(/["'\`{(]/g, "").split(/[}\\/]/);
+        const half = clean.length / 2;
+        await db().sql("UPDATE visits SET n = n + 1 WHERE path = $1", [clean[0]]);
+        return Response.json({ half });
+      };
+      export const POST = async () => { await db().sql("DELETE FROM visits"); return new Response("ok"); };
+    `);
+    assert.deepEqual(f.map((x) => x.line), [5]);
+  });
+
+  it("follows `export { GET }` and `export { serve as GET }` to the handler", () => {
+    assert.equal(changing(`
+      async function GET(req, opts = make({ a: 1 })) { await db().from("t").insert({ a: 1 }); return new Response("ok"); }
+      async function POST() { return new Response("ok"); }
+      export { GET, POST };
+    `).length, 1);
+    assert.equal(changing(`
+      const serve = async () => { await adminDb().sql("INSERT INTO t (a) VALUES (1)"); return new Response("ok"); };
+      const read = async () => Response.json(await db().sql("SELECT 1"));
+      export { read as GET, serve as POST };
+    `).length, 0);
+    assert.equal(changing(`export { GET } from "./other.js"; const x = async () => { await db().sql("UPDATE t SET a = 1"); };`).length, 0);
+  });
+
   it("does NOT fire on read-only GET handlers", () => {
     const findings = scanFileContent(`
       import { db } from "@run402/functions";
