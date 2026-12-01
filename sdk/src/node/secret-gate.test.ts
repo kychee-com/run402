@@ -113,6 +113,7 @@ const SAMPLE_ARGS: Record<SecretReturningMethod, unknown[]> = {
   "auth.refreshSession": [PROJECT, "user_refresh_token_secret"],
   "auth.endSession": [PROJECT, "user_refresh_token_secret"],
   "auth.actorToken": [PROJECT, "user_access_token_secret"],
+  "auth.listTestEmails": [PROJECT, { to: "ann@example.org", limit: 1 }],
   "auth.createTestSession": [PROJECT, { label: "alice" }],
   "auth.setUserPassword": [PROJECT, { accessToken: "user_access_token_secret", newPassword: "p" }],
   "auth.setPassword": [PROJECT, { accessToken: "user_access_token_secret", newPassword: "p" }],

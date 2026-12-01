@@ -67,8 +67,30 @@ describe("the banner", () => {
     const lines = devBanner({ ...common, projectId: "prj_branch1", signIn: { user, reused: true }, branch });
     assert.ok(lines.includes("  signed in as: tal@example.com (real user, stored sign-in)"));
     assert.ok(lines.includes("  writes to: branch of prj_parent (prj_branch1, expires 2026-12-05T10:00:00.000Z)"));
-    assert.ok(lines.some((l) => /organization owner's address/.test(l)));
+    assert.ok(lines.some((l) => /organization's contact address/.test(l)));
+    assert.ok(lines.includes("  read it with: run402 auth test-emails --project prj_branch1"));
     assert.ok(!lines.some((l) => /LIVE/.test(l)));
+    assert.ok(!lines.some((l) => /not on the branch/.test(l)), "a gateway that says nothing about what the branch carries prints nothing");
+  });
+
+  it("names what the branch does not carry of its parent, and nothing it does", () => {
+    const branch = {
+      parent_project_id: "prj_parent",
+      branch_project_id: "prj_branch1",
+      expires_at: "2026-12-05T10:00:00.000Z",
+      email_mode: "sandbox",
+      carries: {
+        secrets: { present: ["A"], missing: ["ANTHROPIC_KEY", "STRIPE_KEY"] },
+        app_repos: { present: [], missing: ["family"] },
+        mailboxes: { present: ["letters"], missing: [] },
+        users: 4,
+        scheduled_functions: "paused",
+      },
+    };
+    const lines = devBanner({ ...common, projectId: "prj_branch1", branch });
+    assert.ok(lines.includes("  not on the branch: secrets ANTHROPIC_KEY, STRIPE_KEY"));
+    assert.ok(lines.includes("  not on the branch: app repos family"));
+    assert.ok(!lines.some((l) => /mailboxes/.test(l)));
   });
 
   it("a branch without a sign-in still says where local code writes", () => {

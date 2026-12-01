@@ -854,6 +854,7 @@ const SURFACE: Capability[] = [
   // A test session carries a cookie value and a bearer token, so it refuses on
   // the sandbox surface; the `dev` row owns the CLI door (`run402 dev --as <label>`).
   { id: "create_test_session", endpoint: "POST /auth/v1/test-sessions",       cli: null,                 openclaw: null },
+  { id: "list_test_emails",    endpoint: "GET /auth/v1/test-emails",          cli: "auth:test-emails",   openclaw: "auth:test-emails" },
   { id: "auth_scaffold_roles", endpoint: "(local)",                           cli: "auth:scaffold-roles", openclaw: "auth:scaffold-roles" },
 
   // ── Email organizations + org checkout ─────────────────────────────
@@ -1435,6 +1436,7 @@ const SDK_BY_CAPABILITY: Record<string, string | null> = {
   invite_auth_user: "auth.inviteUser",
   get_auth_user: "auth.getUser",
   create_test_session: "auth.createTestSession",
+  list_test_emails: "auth.listTestEmails",
   set_user_password: "auth.setUserPassword",
   auth_settings: "auth.settings",
   auth_apple_key_set: "auth.setAppleKey",

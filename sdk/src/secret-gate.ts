@@ -359,6 +359,10 @@ export const SECRET_RETURNING_METHODS = {
     command: (projectId: unknown) => `run402 dev --logout <email>${projectFlag(projectId)}`,
     why: "A user's refresh token is a bearer credential.",
   },
+  "auth.listTestEmails": {
+    command: (projectId: unknown) => `run402 auth test-emails${projectFlag(projectId)}`,
+    why: "Captured mail holds sign-in codes and links, which are bearer credentials while they last.",
+  },
   "auth.createTestSession": {
     command: (projectId: unknown, opts: unknown) => `run402 dev --as ${arg(obj(opts).label, "<label>")}${projectFlag(projectId)}`,
     why: "A test session carries a session cookie, a bearer token and an MCP access token; `run402 dev --as` hands the cookie and bearer to the local dev server without printing them. To call the app's MCP tools as the test user, mint the session from an `@run402/sdk/node` script or `POST /auth/v1/test-sessions` with the service key, whose `examples.mcp` is a runnable call.",

@@ -68,8 +68,9 @@ Options:
   --branch [<id>]   Run against a branch of the project instead of the live one: the
                     branch named 'dev' (created from a fresh capture when absent, renewed
                     near expiry), or the branch you name. A branch has its own copy of the
-                    users, and reroutes email, sign-in codes included, to the organization
-                    owner's address.
+                    users, and reroutes email, sign-in codes included, to the organization's
+                    contact address (read it with 'run402 auth test-emails'). The banner
+                    names the parent's secrets and app repos the branch lacks.
   --logout [<email>] End the stored sign-ins of this project (one address, or all) and exit.
 
 The command:
@@ -216,9 +217,14 @@ export async function run(sub, args = []) {
           code_sent: true,
           signed_in: false,
           message: branch && branch.email_mode !== "off"
-            ? `A sign-in code for ${result.email} was sent. This is a branch: its email is rerouted to the organization owner's address.`
+            ? `A sign-in code for ${result.email} was sent. This is a branch: its email is rerouted to the organization's contact address, and kept in the branch's captured mail.`
             : `A sign-in code was sent to ${result.email}.`,
-          next_actions: [{ type: "authenticate", command: result.command, why: "Completes the sign-in with the emailed code and starts the dev server." }],
+          next_actions: [
+            ...(branch && branch.email_mode !== "off"
+              ? [{ type: "read_branch_mail", command: `run402 auth test-emails --to ${result.email} --limit 1 --project ${liveProjectId}`, why: "Prints the message the branch meant to send, the code in its body." }]
+              : []),
+            { type: "authenticate", command: result.command, why: "Completes the sign-in with the emailed code and starts the dev server." },
+          ],
         }, null, 2));
         return;
       }
@@ -277,7 +283,7 @@ export async function run(sub, args = []) {
   // started with, so a new `run402 dev` would silently serve the old identity.
   const running = restartRunningDevServer(process.cwd());
   if (running) {
-    console.log(`  restarted: the dev server already running (pid ${running.pid}) kept its old environment`);
+    console.log(`  replaced: the dev server already running for this directory (pid ${running.pid}); Astro runs one per project, and the old one would have kept serving its old identity and target`);
   }
   console.log("");
 
@@ -336,8 +342,15 @@ export function devBanner({ host, port, projectId, apiBase, envLoaded, signedInA
   }
   if (branch) {
     lines.push(`  writes to: branch of ${branch.parent_project_id} (${branch.branch_project_id}, expires ${branch.expires_at})`);
+    for (const [label, kind] of [["secrets", "secrets"], ["app repos", "app_repos"], ["mailboxes", "mailboxes"]]) {
+      const missing = branch.carries?.[kind]?.missing ?? [];
+      if (missing.length > 0) lines.push(`  not on the branch: ${label} ${missing.join(", ")}`);
+    }
     if (signIn && branch.email_mode !== "off") {
-      lines.push("  branch email: rerouted to the organization owner's address, sign-in codes included");
+      lines.push(
+        "  branch email: rerouted to the organization's contact address, sign-in codes included",
+        `  read it with: run402 auth test-emails --project ${branch.branch_project_id}`,
+      );
     }
   } else if (signIn) {
     lines.push(`  writes to: LIVE ${projectId}`);

@@ -41,7 +41,8 @@ import { dirname, join } from "node:path";
 import { getConfigBaseDir } from "../../core-dist/config.js";
 import { LocalError } from "../errors.js";
 import type { ActorTokenResult, AuthSessionResult, EmailCodeVerifyOptions, MagicLinkOptions, MagicLinkRequestResult, MagicLinkVerifyResult } from "../namespaces/auth.js";
-import type { ProjectBranchCreateOptions, ProjectBranchCreateResult, ProjectBranchesListResult } from "../namespaces/branches.types.js";
+import type { ProjectBranchCarries,
+  ProjectBranchCreateOptions, ProjectBranchCreateResult, ProjectBranchesListResult } from "../namespaces/branches.types.js";
 
 /** The variable `run402 dev --login` sets for the dev server: the session file's path, never a token. */
 export const DEV_SESSION_FILE_ENV = "RUN402_DEV_SESSION_FILE";
@@ -321,6 +322,8 @@ export interface DevBranch {
   email_mode: string;
   /** False when an active branch of that name was reused. */
   created: boolean;
+  /** What the branch has of its parent, when the gateway says. */
+  carries?: ProjectBranchCarries;
   keys: { anon_key: string; service_key: string };
 }
 
@@ -350,6 +353,7 @@ export async function ensureDevBranch(opts: {
       expires_at: b.expires_at,
       email_mode: b.email_mode,
       created: b.reused !== true,
+      ...(b.carries ? { carries: b.carries } : {}),
       keys: { anon_key: b.anon_key, service_key: b.service_key },
     };
   }
@@ -375,6 +379,7 @@ export async function ensureDevBranch(opts: {
     expires_at: branch.expires_at,
     email_mode: branch.email_mode,
     created: false,
+    ...(branch.carries ? { carries: branch.carries } : {}),
     keys: { anon_key: keys.anon_key, service_key: keys.service_key },
   };
 }

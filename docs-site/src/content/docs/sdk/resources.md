@@ -1372,6 +1372,7 @@ actorToken(projectId, accessToken): Promise<ActorTokenResult> // { actor_token, 
 createUser(projectId, opts: { email, isAdmin?, sendInvite?, redirectUrl?, clientState? }): Promise<AuthUserAdminResult>
 inviteUser(projectId, opts: { email, isAdmin?, redirectUrl, clientState? }): Promise<AuthUserAdminResult>
 getUser(projectId, opts: { email }): Promise<AuthUserRecord> // { id, email, is_admin, is_test, email_verified_at, created_at }; read-only
+listTestEmails(projectId, opts?: { to?, limit?, cursor? }): Promise<ListTestEmailsResult> // { emails: [{ to_email, subject, body_text, body_html, created_at, ... }], has_more, next_cursor }: captured mail, newest first; on a branch, everything its sandbox rerouted (a sign-in code included)
 createTestSession(projectId, opts: { label, isAdmin? }): Promise<TestSessionResult> // { user, session, access_token, expires_in, app_origins, mcp?, examples, ... }
 setUserPassword(projectId, opts: { accessToken, newPassword, currentPassword? }): Promise<void>
 settings(projectId, opts: {

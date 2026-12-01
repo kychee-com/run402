@@ -26,7 +26,28 @@ export interface ProjectBranchDto {
   };
   expires_at: string;
   created_at: string;
+  /** What the branch has of its parent. Absent from a gateway that predates it. */
+  carries?: ProjectBranchCarries;
   next_actions: ProjectBranchNextAction[];
+}
+
+/** The parent's names a branch has (`present`) and lacks (`missing`). */
+export interface ProjectBranchCarriedNames {
+  present: string[];
+  missing: string[];
+}
+
+/**
+ * What a branch has of its parent, read when the branch is answered. Names
+ * only, never a value: secret keys, app repo names, mailbox local parts.
+ */
+export interface ProjectBranchCarries {
+  secrets: ProjectBranchCarriedNames;
+  app_repos: ProjectBranchCarriedNames;
+  mailboxes: ProjectBranchCarriedNames;
+  /** Users on the branch, test users not counted. */
+  users: number;
+  scheduled_functions: "paused" | "enabled" | (string & {});
 }
 
 export interface ProjectBranchCreateOptions {

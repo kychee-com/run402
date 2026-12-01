@@ -202,6 +202,34 @@ export interface CreateTestSessionOptions {
   isAdmin?: boolean;
 }
 
+export interface ListTestEmailsOptions {
+  /** Only mail meant for this address. */
+  to?: string;
+  /** 1 to 100, default 50. */
+  limit?: number;
+  cursor?: string;
+}
+
+/** One captured message, as the project meant to send it. */
+export interface TestEmailCapture {
+  id: string;
+  to_email: string;
+  from_address: string | null;
+  subject: string | null;
+  body_text: string | null;
+  body_html: string | null;
+  template: string | null;
+  kind: string;
+  /** ISO-8601. */
+  created_at: string;
+}
+
+export interface ListTestEmailsResult {
+  emails: TestEmailCapture[];
+  has_more: boolean;
+  next_cursor: string | null;
+}
+
 /** The test-session bundle from `POST /auth/v1/test-sessions`, returned unchanged. */
 export interface TestSessionResult {
   user: {
@@ -781,6 +809,31 @@ export class Auth {
       },
       body,
       context: "minting test session",
+      withAuth: false,
+    });
+  }
+
+  /**
+   * The project's captured mail, newest first: messages to its test-session
+   * addresses (`<label>@<project_id>.test.invalid`), and, on a branch,
+   * everything the branch's sandbox rerouted, under the address it was meant
+   * for. A sign-in code sent on a branch is read here. Requires service key.
+   */
+  async listTestEmails(projectId: string, opts: ListTestEmailsOptions = {}): Promise<ListTestEmailsResult> {
+    gateSecret(this.client, "auth.listTestEmails", projectId, opts);
+    const project = await requireProjectCredentials(this.client, projectId, "listing captured mail");
+    const query = new URLSearchParams();
+    if (opts.to) query.set("to", opts.to);
+    if (opts.limit !== undefined) query.set("limit", String(opts.limit));
+    if (opts.cursor) query.set("cursor", opts.cursor);
+    const qs = query.toString();
+    return this.client.request<ListTestEmailsResult>(`/auth/v1/test-emails${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+      headers: {
+        apikey: project.anon_key,
+        Authorization: `Bearer ${project.service_key}`,
+      },
+      context: "listing captured mail",
       withAuth: false,
     });
   }

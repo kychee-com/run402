@@ -61,6 +61,9 @@ Subcommands:
   providers [--project <project_id>]
     List available auth providers for the project.
 
+  test-emails [--to <addr>] [--limit <n>] [--cursor <cursor>] [--project <project_id>]
+    List the project's captured mail: test-session addresses, and everything a branch rerouted.
+
   scaffold-roles [--table <name>] [--user-col <col>] [--role-col <col>] [--roles <csv>] [--cache-ttl <secs>]
     Generate a role-table migration + requireRole gate snippet (offline; no project or network).
 
@@ -317,6 +320,27 @@ Examples:
   run402 auth providers
   run402 auth providers --project prj_abc123
 `,
+  "test-emails": `run402 auth test-emails — List the project's captured mail, newest first
+
+Usage:
+  run402 auth test-emails [options]
+
+Captured mail is what the project meant to send and did not deliver as
+addressed: messages to test-session addresses (<label>@<project_id>.test.invalid),
+and, on a branch, every message the branch's sandbox rerouted to the
+organization's contact, kept under the address it was meant for. A sign-in
+code requested on a branch is in the newest message's body_text.
+
+Options:
+  --to <addr>                 Only mail meant for this address
+  --limit <n>                 1 to 100 (default 50)
+  --cursor <cursor>           next_cursor of the previous page
+  --project <project_id>      Project ID (defaults to active project)
+
+Examples:
+  run402 auth test-emails --project prj_branch123
+  run402 auth test-emails --to ann@example.org --limit 1 --project prj_branch123
+`,
   "scaffold-roles": `run402 auth scaffold-roles — Generate a role-table migration + requireRole gate snippet
 
 Usage:
@@ -396,6 +420,10 @@ const AUTH_FLAGS = {
   providers: {
     known: ["--project", "--help", "-h"],
     values: ["--project"],
+  },
+  "test-emails": {
+    known: ["--to", "--limit", "--cursor", "--project", "--help", "-h"],
+    values: ["--to", "--limit", "--cursor", "--project"],
   },
   "scaffold-roles": {
     known: ["--table", "--user-col", "--role-col", "--roles", "--cache-ttl", "--help", "-h"],
@@ -899,6 +927,25 @@ async function providers(args) {
   }
 }
 
+async function testEmails(args) {
+  const projectId = resolveProjectId(parseFlag(args, "--project"));
+  const limitFlag = parseFlag(args, "--limit");
+  const limit = limitFlag === undefined || limitFlag === null ? undefined : Number(limitFlag);
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
+    fail({ code: "BAD_FLAG", message: "--limit must be a whole number from 1 to 100" });
+  }
+  try {
+    const data = await getSdk().auth.listTestEmails(projectId, {
+      to: parseFlag(args, "--to") ?? undefined,
+      limit,
+      cursor: parseFlag(args, "--cursor") ?? undefined,
+    });
+    console.log(JSON.stringify(data, null, 2));
+  } catch (err) {
+    reportSdkError(err);
+  }
+}
+
 const ROLE_SCAFFOLD_IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function scaffoldIdent(args, flag, def) {
@@ -995,6 +1042,7 @@ export async function run(sub, args) {
     case "passkeys": await passkeys(args); break;
     case "delete-passkey": await deletePasskey(args); break;
     case "providers": await providers(args); break;
+    case "test-emails": await testEmails(args); break;
     case "scaffold-roles": scaffoldRoles(args); break;
     default:
       failUnknownSubcommand("auth", sub);

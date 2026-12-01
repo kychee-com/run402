@@ -95,6 +95,8 @@ import type {
   PasskeyRegistrationVerifyOptions,
   SetPasswordOptions,
   TestSessionResult,
+  ListTestEmailsOptions,
+  ListTestEmailsResult,
 } from "./namespaces/auth.js";
 import type {
   BlobDiagnoseEnvelope,
@@ -753,6 +755,9 @@ class ScopedAuth {
   }
   createTestSession(opts: CreateTestSessionOptions): Promise<TestSessionResult> {
     return this.parent.auth.createTestSession(this.projectId, opts);
+  }
+  listTestEmails(opts?: ListTestEmailsOptions): Promise<ListTestEmailsResult> {
+    return this.parent.auth.listTestEmails(this.projectId, opts);
   }
   setUserPassword(opts: SetPasswordOptions): Promise<void> {
     return this.parent.auth.setUserPassword(this.projectId, opts);
