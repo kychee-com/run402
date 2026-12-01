@@ -26,10 +26,42 @@ jobs:
       - run: npm run build
       - run: node --test cli-vault-daemon.test.mjs
 
+  # Whether this push or pull request touches what the per-platform check
+  # below is about: the MCP server's own source (`src/`), or the dependencies
+  # that carry TypeScript's native binary. A change anywhere else (the SDK, the
+  # CLI, docs) cannot change how that binary starts on Windows or macOS, and
+  # those runners are the scarce ones: a macOS job that is never given a runner
+  # fails the whole run, and a release is refused on a failed run.
+  platform-paths:
+    runs-on: ubuntu-latest
+    outputs:
+      touched: ${{ steps.paths.outputs.touched }}
+    steps:
+      - id: paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          # Anything that keeps the list from being read runs the check: a
+          # first push (no base), a comparison the API refuses or cuts short.
+          touched=true
+          if [ -n "${BASE:-}" ] && ! printf '%s' "$BASE" | grep -qE '^0+$'; then
+            if files=$(gh api "repos/${{ github.repository }}/compare/$BASE...$HEAD" --jq '.files[].filename' 2>/dev/null) && [ "$(printf '%s\n' "$files" | grep -c .)" -lt 300 ]; then
+              if ! printf '%s\n' "$files" | grep -qE '^(src/|package\.json$|package-lock\.json$|tsconfig[^/]*\.json$|\.github/workflows/test\.yml$)'; then touched=false; fi
+            fi
+          fi
+          echo "touched=$touched" >> "$GITHUB_OUTPUT"
+          echo "per-platform check: touched=$touched"
+
   # The MCP `run` type check spawns TypeScript 7's native binary, one per
   # platform: prove it starts, checks, and maps positions on Windows and macOS,
-  # not only on the Linux runner below.
+  # not only on the Linux runner below. Runs when `platform-paths` says the
+  # push touches it; the same two test files run on Linux on every push (`test`).
   snippet-check-platforms:
+    needs: platform-paths
+    if: needs.platform-paths.outputs.touched == 'true'
     strategy:
       matrix:
         os: [windows-latest, macos-latest]
