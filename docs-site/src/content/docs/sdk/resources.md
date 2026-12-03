@@ -54,7 +54,7 @@ sql(id: string, sql: string, params?: unknown[], opts?: { readOnly?: boolean; on
 //   rest keeps the end-user default: the cached anon key on /rest/v1, or with none your authority on /projects/v1/:project_id/rest/*;
 //   keyType "service" sends the cached service key;
 //   an explicit keyType "anon" still needs the cached anon key. A denial is FORBIDDEN with next_actions.
-sqlBatch(id: string, statements: { sql: string; params?: unknown[] }[], opts?: { transaction?: "all" | "each"; onRetry?: (info: SqlRetryInfo) => void }): Promise<SqlBatchResult>   // one statement per entry; "all" (default) rolls back on the first failure (SQL_BATCH_STATEMENT_FAILED, details.index); "each" commits each and reports results[i].status
+sqlBatch(id: string, statements: { sql: string; params?: unknown[] }[], opts?: { transaction?: "all" | "each"; onRetry?: (info: SqlRetryInfo) => void }): Promise<SqlBatchResult>   // one statement per entry; "all" (default) rolls back on the first failure (SQL_BATCH_STATEMENT_FAILED, details.index); "each" commits each and reports results[i].status; the whole batch gets one statement's time (300 s), then SQL_BATCH_TIME_LIMIT
 // sql/sqlBatch results carry warnings[] that never change the result:
 //   SCHEMA_CHANGE_OUTSIDE_MIGRATION: CREATE/ALTER/DROP/COMMENT on a project with a live release,
 //     which the release no longer describes; write it as a migration (spec.database.migrations).

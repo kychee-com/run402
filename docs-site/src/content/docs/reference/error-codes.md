@@ -472,6 +472,10 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="COMMIT_CONTENT_MISSING"></a>
 [`COMMIT_CONTENT_MISSING`](/errors/gateway/#COMMIT_CONTENT_MISSING)
 
+<a id="concurrency_conflict"></a>
+<a id="CONCURRENCY_CONFLICT"></a>
+[`CONCURRENCY_CONFLICT`](/errors/gateway/#CONCURRENCY_CONFLICT)
+
 <a id="config_env_required"></a>
 <a id="CONFIG_ENV_REQUIRED"></a>
 [`CONFIG_ENV_REQUIRED`](/errors/client/#CONFIG_ENV_REQUIRED)
@@ -730,6 +734,14 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="function_in_active_release"></a>
 <a id="FUNCTION_IN_ACTIVE_RELEASE"></a>
 [`FUNCTION_IN_ACTIVE_RELEASE`](/errors/gateway/#FUNCTION_IN_ACTIVE_RELEASE)
+
+<a id="function_invoke_timeout"></a>
+<a id="FUNCTION_INVOKE_TIMEOUT"></a>
+[`FUNCTION_INVOKE_TIMEOUT`](/errors/gateway/#FUNCTION_INVOKE_TIMEOUT)
+
+<a id="function_run_only"></a>
+<a id="FUNCTION_RUN_ONLY"></a>
+[`FUNCTION_RUN_ONLY`](/errors/gateway/#FUNCTION_RUN_ONLY)
 
 <a id="function_run_route_not_found"></a>
 <a id="FUNCTION_RUN_ROUTE_NOT_FOUND"></a>
@@ -1808,6 +1820,10 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="PLAN_REQUIRES_INLINE_SPEC"></a>
 [`PLAN_REQUIRES_INLINE_SPEC`](/errors/gateway/#PLAN_REQUIRES_INLINE_SPEC)
 
+<a id="platform_database_busy"></a>
+<a id="PLATFORM_DATABASE_BUSY"></a>
+[`PLATFORM_DATABASE_BUSY`](/errors/gateway/#PLATFORM_DATABASE_BUSY)
+
 <a id="policy_change_not_authorized"></a>
 <a id="POLICY_CHANGE_NOT_AUTHORIZED"></a>
 [`POLICY_CHANGE_NOT_AUTHORIZED`](/errors/gateway/#POLICY_CHANGE_NOT_AUTHORIZED)
@@ -2303,6 +2319,10 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="RECENT_SIGN_IN_REQUIRED"></a>
 [`RECENT_SIGN_IN_REQUIRED`](/errors/gateway/#RECENT_SIGN_IN_REQUIRED)
 
+<a id="recipient_email_not_held"></a>
+<a id="RECIPIENT_EMAIL_NOT_HELD"></a>
+[`RECIPIENT_EMAIL_NOT_HELD`](/errors/gateway/#RECIPIENT_EMAIL_NOT_HELD)
+
 <a id="recipient_lightning_receiver_required"></a>
 <a id="RECIPIENT_LIGHTNING_RECEIVER_REQUIRED"></a>
 [`RECIPIENT_LIGHTNING_RECEIVER_REQUIRED`](/errors/gateway/#RECIPIENT_LIGHTNING_RECEIVER_REQUIRED)
@@ -2705,6 +2725,10 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="SNAPSHOT_KIND_NOT_DELETABLE_BY_SERVICE_KEY"></a>
 [`SNAPSHOT_KIND_NOT_DELETABLE_BY_SERVICE_KEY`](/errors/gateway/#SNAPSHOT_KIND_NOT_DELETABLE_BY_SERVICE_KEY)
 
+<a id="snapshot_manual_cap_exceeded"></a>
+<a id="SNAPSHOT_MANUAL_CAP_EXCEEDED"></a>
+[`SNAPSHOT_MANUAL_CAP_EXCEEDED`](/errors/gateway/#SNAPSHOT_MANUAL_CAP_EXCEEDED)
+
 <a id="spend_approval_required"></a>
 <a id="SPEND_APPROVAL_REQUIRED"></a>
 [`SPEND_APPROVAL_REQUIRED`](/errors/client/#SPEND_APPROVAL_REQUIRED)
@@ -2720,6 +2744,10 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="sql_batch_statement_failed"></a>
 <a id="SQL_BATCH_STATEMENT_FAILED"></a>
 [`SQL_BATCH_STATEMENT_FAILED`](/errors/gateway/#SQL_BATCH_STATEMENT_FAILED)
+
+<a id="sql_batch_time_limit"></a>
+<a id="SQL_BATCH_TIME_LIMIT"></a>
+[`SQL_BATCH_TIME_LIMIT`](/errors/gateway/#SQL_BATCH_TIME_LIMIT)
 
 <a id="sql_result_too_large"></a>
 <a id="SQL_RESULT_TOO_LARGE"></a>

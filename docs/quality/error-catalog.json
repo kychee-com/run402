@@ -2,8 +2,8 @@
   "version": 1,
   "contributions": {
     "gateway": {
-      "revision": "84841da488fd8e81dde85c60d442009487ae7570",
-      "sourceDigest": "62beccbc93b18587a573ea6a51720a19868e6b5ad61677d6c7c714460d3717b3"
+      "revision": "68c646f1fbdb0c5ddb1ff7daa2ffe5042af4cd9f",
+      "sourceDigest": "14a87ae4bca45e2fcb7f1612b72634fc91fba6dbf313748ba59a95e8a32380fc"
     },
     "core": {
       "revision": "66de87117369a17c93d914cebc27c9e1e7ce7af7"
@@ -1585,6 +1585,16 @@
       "topic": "/errors/gateway/#COMMIT_CONTENT_MISSING"
     },
     {
+      "code": "CONCURRENCY_CONFLICT",
+      "owners": [
+        {
+          "owner": "gateway",
+          "source": "packages/gateway/src/utils/error-envelope.ts"
+        }
+      ],
+      "topic": "/errors/gateway/#CONCURRENCY_CONFLICT"
+    },
+    {
       "code": "CONFIG_ENV_REQUIRED",
       "owners": [
         {
@@ -2319,6 +2329,26 @@
         }
       ],
       "topic": "/errors/gateway/#FUNCTION_IN_ACTIVE_RELEASE"
+    },
+    {
+      "code": "FUNCTION_INVOKE_TIMEOUT",
+      "owners": [
+        {
+          "owner": "gateway",
+          "source": "packages/gateway/src/utils/error-envelope.ts"
+        }
+      ],
+      "topic": "/errors/gateway/#FUNCTION_INVOKE_TIMEOUT"
+    },
+    {
+      "code": "FUNCTION_RUN_ONLY",
+      "owners": [
+        {
+          "owner": "gateway",
+          "source": "packages/gateway/src/utils/error-envelope.ts"
+        }
+      ],
+      "topic": "/errors/gateway/#FUNCTION_RUN_ONLY"
     },
     {
       "code": "FUNCTION_RUN_ROUTE_NOT_FOUND",
@@ -5153,6 +5183,16 @@
       "topic": "/errors/gateway/#PLAN_REQUIRES_INLINE_SPEC"
     },
     {
+      "code": "PLATFORM_DATABASE_BUSY",
+      "owners": [
+        {
+          "owner": "gateway",
+          "source": "packages/gateway/src/utils/error-envelope.ts"
+        }
+      ],
+      "topic": "/errors/gateway/#PLATFORM_DATABASE_BUSY"
+    },
+    {
       "code": "POLICY_CHANGE_NOT_AUTHORIZED",
       "owners": [
         {
@@ -6629,6 +6669,16 @@
       "topic": "/errors/gateway/#RECENT_SIGN_IN_REQUIRED"
     },
     {
+      "code": "RECIPIENT_EMAIL_NOT_HELD",
+      "owners": [
+        {
+          "owner": "gateway",
+          "source": "packages/gateway/src/utils/error-envelope.ts"
+        }
+      ],
+      "topic": "/errors/gateway/#RECIPIENT_EMAIL_NOT_HELD"
+    },
+    {
       "code": "RECIPIENT_LIGHTNING_RECEIVER_REQUIRED",
       "owners": [
         {
@@ -7675,6 +7725,16 @@
       "topic": "/errors/gateway/#SNAPSHOT_KIND_NOT_DELETABLE_BY_SERVICE_KEY"
     },
     {
+      "code": "SNAPSHOT_MANUAL_CAP_EXCEEDED",
+      "owners": [
+        {
+          "owner": "gateway",
+          "source": "packages/gateway/src/utils/error-envelope.ts"
+        }
+      ],
+      "topic": "/errors/gateway/#SNAPSHOT_MANUAL_CAP_EXCEEDED"
+    },
+    {
       "code": "SPEND_APPROVAL_REQUIRED",
       "owners": [
         {
@@ -7713,6 +7773,16 @@
         }
       ],
       "topic": "/errors/gateway/#SQL_BATCH_STATEMENT_FAILED"
+    },
+    {
+      "code": "SQL_BATCH_TIME_LIMIT",
+      "owners": [
+        {
+          "owner": "gateway",
+          "source": "packages/gateway/src/utils/error-envelope.ts"
+        }
+      ],
+      "topic": "/errors/gateway/#SQL_BATCH_TIME_LIMIT"
     },
     {
       "code": "SQL_RESULT_TOO_LARGE",

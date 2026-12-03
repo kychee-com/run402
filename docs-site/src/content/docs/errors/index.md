@@ -372,6 +372,9 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="COMMIT_CONTENT_MISSING"></a>
 [`COMMIT_CONTENT_MISSING`](/errors/gateway/#COMMIT_CONTENT_MISSING)
 
+<a id="CONCURRENCY_CONFLICT"></a>
+[`CONCURRENCY_CONFLICT`](/errors/gateway/#CONCURRENCY_CONFLICT)
+
 <a id="CONFIG_ENV_REQUIRED"></a>
 [`CONFIG_ENV_REQUIRED`](/errors/client/#CONFIG_ENV_REQUIRED)
 
@@ -569,6 +572,12 @@ The catalog records owning source locations and pinned external contributions. A
 
 <a id="FUNCTION_IN_ACTIVE_RELEASE"></a>
 [`FUNCTION_IN_ACTIVE_RELEASE`](/errors/gateway/#FUNCTION_IN_ACTIVE_RELEASE)
+
+<a id="FUNCTION_INVOKE_TIMEOUT"></a>
+[`FUNCTION_INVOKE_TIMEOUT`](/errors/gateway/#FUNCTION_INVOKE_TIMEOUT)
+
+<a id="FUNCTION_RUN_ONLY"></a>
+[`FUNCTION_RUN_ONLY`](/errors/gateway/#FUNCTION_RUN_ONLY)
 
 <a id="FUNCTION_RUN_ROUTE_NOT_FOUND"></a>
 [`FUNCTION_RUN_ROUTE_NOT_FOUND`](/errors/gateway/#FUNCTION_RUN_ROUTE_NOT_FOUND)
@@ -1380,6 +1389,9 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="PLAN_REQUIRES_INLINE_SPEC"></a>
 [`PLAN_REQUIRES_INLINE_SPEC`](/errors/gateway/#PLAN_REQUIRES_INLINE_SPEC)
 
+<a id="PLATFORM_DATABASE_BUSY"></a>
+[`PLATFORM_DATABASE_BUSY`](/errors/gateway/#PLATFORM_DATABASE_BUSY)
+
 <a id="POLICY_CHANGE_NOT_AUTHORIZED"></a>
 [`POLICY_CHANGE_NOT_AUTHORIZED`](/errors/gateway/#POLICY_CHANGE_NOT_AUTHORIZED)
 
@@ -1752,6 +1764,9 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="RECENT_SIGN_IN_REQUIRED"></a>
 [`RECENT_SIGN_IN_REQUIRED`](/errors/gateway/#RECENT_SIGN_IN_REQUIRED)
 
+<a id="RECIPIENT_EMAIL_NOT_HELD"></a>
+[`RECIPIENT_EMAIL_NOT_HELD`](/errors/gateway/#RECIPIENT_EMAIL_NOT_HELD)
+
 <a id="RECIPIENT_LIGHTNING_RECEIVER_REQUIRED"></a>
 [`RECIPIENT_LIGHTNING_RECEIVER_REQUIRED`](/errors/gateway/#RECIPIENT_LIGHTNING_RECEIVER_REQUIRED)
 
@@ -2055,6 +2070,9 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="SNAPSHOT_KIND_NOT_DELETABLE_BY_SERVICE_KEY"></a>
 [`SNAPSHOT_KIND_NOT_DELETABLE_BY_SERVICE_KEY`](/errors/gateway/#SNAPSHOT_KIND_NOT_DELETABLE_BY_SERVICE_KEY)
 
+<a id="SNAPSHOT_MANUAL_CAP_EXCEEDED"></a>
+[`SNAPSHOT_MANUAL_CAP_EXCEEDED`](/errors/gateway/#SNAPSHOT_MANUAL_CAP_EXCEEDED)
+
 <a id="SPEND_APPROVAL_REQUIRED"></a>
 [`SPEND_APPROVAL_REQUIRED`](/errors/client/#SPEND_APPROVAL_REQUIRED)
 
@@ -2066,6 +2084,9 @@ The catalog records owning source locations and pinned external contributions. A
 
 <a id="SQL_BATCH_STATEMENT_FAILED"></a>
 [`SQL_BATCH_STATEMENT_FAILED`](/errors/gateway/#SQL_BATCH_STATEMENT_FAILED)
+
+<a id="SQL_BATCH_TIME_LIMIT"></a>
+[`SQL_BATCH_TIME_LIMIT`](/errors/gateway/#SQL_BATCH_TIME_LIMIT)
 
 <a id="SQL_RESULT_TOO_LARGE"></a>
 [`SQL_RESULT_TOO_LARGE`](/errors/gateway/#SQL_RESULT_TOO_LARGE)

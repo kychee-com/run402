@@ -483,8 +483,10 @@ export class Projects {
    *  `transaction: "all"` (default) the first failure rolls back the batch and
    *  throws `SQL_BATCH_STATEMENT_FAILED` naming the statement's index; with
    *  `"each"` every statement commits on its own and `results[i].status` says
-   *  how each went. Waits out a retryable refusal (a deploy's write pause)
-   *  for up to 20 s, as {@link sql} does. */
+   *  how each went. The whole batch gets the time one statement gets
+   *  (300 s): past it the gateway answers `SQL_BATCH_TIME_LIMIT`. Waits out a
+   *  retryable refusal (a deploy's write pause) for up to 20 s, as
+   *  {@link sql} does. */
   async sqlBatch(id: string, statements: SqlBatchStatement[], opts: SqlBatchOptions = {}): Promise<SqlBatchResult> {
     const segment = projectIdPathSegment(id, {
       method: "projects.sqlBatch",

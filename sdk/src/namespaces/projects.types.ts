@@ -468,7 +468,10 @@ export interface SqlBatchOptions {
   /** `all` (default): one transaction; the first failure rolls back every
    *  statement and throws `SQL_BATCH_STATEMENT_FAILED` naming its index.
    *  `each`: every statement in its own transaction; failures are reported
-   *  per statement and later statements still run. */
+   *  per statement and later statements still run. Either way the whole
+   *  batch gets the time one statement gets (300 s): past it `all` throws
+   *  `SQL_BATCH_TIME_LIMIT` with nothing committed, and `each` keeps what
+   *  committed and marks the rest with that `code`. */
   transaction?: "all" | "each";
   /** Called before each wait when the gateway answers a retryable refusal. */
   onRetry?: (info: SqlRetryInfo) => void;
@@ -476,7 +479,15 @@ export interface SqlBatchOptions {
 
 export type SqlBatchStatementResult =
   | { index: number; status: "ok"; command: string | null; rows: Array<Record<string, unknown>>; row_count: number; fields: SqlField[] }
-  | { index: number; status: "error"; message: string };
+  | {
+      index: number;
+      status: "error";
+      /** The gateway's code when the failure has one: `SQL_BATCH_TIME_LIMIT`
+       *  (the batch reached its time limit at or before this statement), or a
+       *  refusal's own code such as `TENANT_SQL_BOUNDARY`. */
+      code?: string;
+      message: string;
+    };
 
 /** The result of {@link Projects.sqlBatch}. `status` is `partial` when a
  *  statement failed under `transaction: "each"`. */
