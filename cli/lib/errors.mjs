@@ -86,6 +86,13 @@ What this is:
   group on its own. Setting a status takes the project's service key or a
   principal with project.deploy; the anon key and a CI session can only read.
 
+  Test traffic (a request made with a Run402 test session, or one the function
+  marked with errors.markTest() from @run402/functions) is counted like any
+  other, and each sample says "test". A group met only by tests since it
+  opened is test_only ("[test only]"): it is announced on the project's feed
+  as error_fingerprints_observed_in_tests, never to the owner, until an
+  ordinary request meets it.
+
 Filters (each maps 1:1 to a query param):
   --project <project_id> Project to read (defaults to the active project)
   --since <iso>         Window start (ISO-8601). Default: 24h before --until
@@ -117,7 +124,9 @@ Quality tiers (fingerprint_quality):
   message_only  medium — grouped by normalized message
   coarse        no error detail, grouped by function, status, method and
                 route. coarse_reason says why: no_error_thrown (the function
-                answered the status itself), or function_predates_side_channel
+                answered the status itself and reported no error; a function
+                that catches one passes it to errors.report(err) from
+                @run402/functions), or function_predates_side_channel
                 (redeploy it and future occurrences fingerprint at full
                 fidelity; the verdict's coverage line counts those functions).
 
@@ -627,14 +636,15 @@ export function renderListRow(row) {
   const coarse = r.fingerprint_quality === "coarse" ? "  [coarse]" : "";
   const status = r.status && r.status !== "open" ? `  [${r.status}]` : "";
   const reopened = r.status === "open" && Number(r.reopen_count ?? 0) > 0 ? "  [reopened]" : "";
+  const testOnly = r.test_only === true ? "  [test only]" : "";
   const msg = truncate(r.message_template, 100);
-  return `${r.fingerprint_id}  ${r.kind}  ×${fmtInt(r.count)}  ${r.error_name}  fn:${r.function}  "${msg}"  · ${relativeTime(r.last_seen)}${coarse}${status}${reopened}`;
+  return `${r.fingerprint_id}  ${r.kind}  ×${fmtInt(r.count)}  ${r.error_name}  fn:${r.function}  "${msg}"  · ${relativeTime(r.last_seen)}${coarse}${status}${reopened}${testOnly}`;
 }
 
 /** Why a coarse row has no detail, as the gateway computed it (`coarse_reason`). */
 function coarseExplanation(reason) {
   if (reason === "no_error_thrown") {
-    return "The function answered this status itself; nothing was thrown, so there is no error detail. Read a sample's logs for why it answered so.";
+    return "The function answered this status itself and reported no error, so there is no error detail. Read a sample's logs for why it answered so; a function that catches an error can pass it to errors.report(err) from @run402/functions.";
   }
   if (reason === "function_predates_side_channel") {
     return "This function predates the error side-channel; redeploying it upgrades future fingerprint fidelity (frame-level grouping).";
@@ -707,6 +717,9 @@ export function renderHumanDetail(detail) {
     if (d.route_pattern) parts.push(`  route           ${d.method ?? ""} ${d.route_pattern}`.trimEnd());
   }
   parts.push(`  status          ${d.status ?? "open"}${d.status_changed_at ? `  (since ${d.status_changed_at})` : ""}`);
+  if (d.test_only === true) {
+    parts.push("  test only       every occurrence since it opened was test traffic; the owner is told when an ordinary request meets it");
+  }
   if (d.resolved_in_release_id) parts.push(`  resolved in     ${d.resolved_in_release_id}`);
   if (Number(d.reopen_count ?? 0) > 0) {
     parts.push(`  reopened        ${fmtInt(d.reopen_count)}×, last ${d.reopened_at ?? "?"} (release ${d.reopened_in_release_id ?? "unknown"})`);
@@ -730,12 +743,12 @@ export function renderHumanDetail(detail) {
   parts.push("");
   parts.push("Samples — pinned first occurrence + recent ring (newest first):");
   if (first?.id) {
-    parts.push(`  first   ${first.id}  ${first.at ?? ""}  (release ${first.release_id ?? "unknown"})`);
+    parts.push(`  first   ${first.id}  ${first.at ?? ""}  (release ${first.release_id ?? "unknown"})${first.test === true ? "  [test]" : ""}`);
     parts.push(`          ${logsCommand(d.function, first.id)}`);
   }
   for (const s of recent) {
     if (!s?.id) continue;
-    parts.push(`  recent  ${s.id}  ${s.at ?? ""}  (release ${s.release_id ?? "unknown"})`);
+    parts.push(`  recent  ${s.id}  ${s.at ?? ""}  (release ${s.release_id ?? "unknown"})${s.test === true ? "  [test]" : ""}`);
     parts.push(`          ${logsCommand(d.function, s.id)}`);
   }
 

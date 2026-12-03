@@ -30,8 +30,9 @@ export type ErrorKind = "uncaught" | "boot_crash" | "invoke_failed" | "handled_5
  * How much signal a fingerprint's identity carries.
  * - `frame_names` — full fidelity: ≥1 stable stack frame name survived.
  * - `message_only` — normalized message template, no stable frames.
- * - `coarse` — no error detail: the function answered 500 or above with
- *   nothing thrown, or its bundle predates the error side-channel. Which one
+ * - `coarse` — no error detail: the function answered 500 or above and
+ *   reported no error (it neither threw nor called `errors.report` from
+ *   `@run402/functions`), or its bundle predates the error side-channel. Which one
  *   is the row's `coarse_reason`. A coarse row is keyed by its `method` and
  *   `route_pattern` when a route is known.
  */
@@ -79,6 +80,11 @@ export interface ErrorSample {
   release_id: string | null;
   /** The route the request matched (`/api/threads/[id]`, never the path), when one is known. */
   route_pattern?: string;
+  /**
+   * True when the occurrence was test traffic: a request made with a Run402
+   * test session, or one the function marked with `errors.markTest()`.
+   */
+  test: boolean;
   [key: string]: unknown;
 }
 
@@ -129,6 +135,13 @@ export interface ErrorFingerprint {
   /** A coarse row's route pattern (part of its identity); null when no route is known. */
   route_pattern: string | null;
   coarse_reason: CoarseReason | null;
+  /**
+   * True while every occurrence since the group last opened (its first
+   * sighting, or its latest reopening) was test traffic. Such a group is
+   * announced on the feed as `error_fingerprints_observed_in_tests`, never to
+   * the owner, until an ordinary request meets it.
+   */
+  test_only: boolean;
   samples: ErrorSamples;
   next_actions: ErrorNextAction[];
   [key: string]: unknown;

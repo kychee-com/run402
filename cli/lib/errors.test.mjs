@@ -149,6 +149,32 @@ test("renderListRow — id, kind, count, name, function, message, coarse marker"
   assert.match(coarse, /\[coarse\]$/);
 });
 
+test("renderListRow — a group met only by tests says so", () => {
+  assert.match(renderListRow({ ...ROW, test_only: true }), /\[test only\]$/);
+  assert.doesNotMatch(renderListRow({ ...ROW, test_only: false }), /test only/);
+});
+
+test("renderHumanDetail — a test-only group and its test samples say so", () => {
+  const out = renderHumanDetail({
+    ...ROW,
+    test_only: true,
+    samples: {
+      first: { id: "req_first", at: "2026-07-11T00:00:00Z", release_id: "rel_01JX", test: true },
+      recent: [{ id: "req_recent", at: "2026-07-12T11:57:00Z", release_id: "rel_01JX", test: false }],
+    },
+  });
+  assert.match(out, /test only\s+every occurrence since it opened was test traffic/);
+  assert.match(out, /first\s+req_first.*\[test\]/);
+  assert.doesNotMatch(out, /recent\s+req_recent.*\[test\]/);
+  assert.doesNotMatch(renderHumanDetail(ROW), /test only/);
+});
+
+test("renderHumanDetail — a coarse group with no error thrown points at errors.report", () => {
+  const out = renderHumanDetail({ ...ROW, fingerprint_quality: "coarse", coarse_reason: "no_error_thrown" });
+  assert.match(out, /reported no error/);
+  assert.match(out, /errors\.report\(err\)/);
+});
+
 test("renderHumanList — verdict first, then the gateway's drill-down command", () => {
   const out = renderHumanList({ verdict: VERDICT, errors: [ROW], has_more: false });
   const firstLine = out.split("\n", 1)[0];
