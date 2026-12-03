@@ -993,7 +993,7 @@
   },
   {
     "file": "docs-site/src/content/docs//mcp/patterns.md",
-    "line": 250,
+    "line": 251,
     "language": "ts",
     "kind": "application-or-sdk",
     "sha256": "d8f77d8c489780109cb6b20a80d243c642b8df03e32cac7e68cce42f0b96ce0a",
@@ -1001,7 +1001,7 @@
   },
   {
     "file": "docs-site/src/content/docs//mcp/patterns.md",
-    "line": 264,
+    "line": 265,
     "language": "json",
     "kind": "configuration",
     "sha256": "4d1e493e15a6091bcb984b4a75760c604a73cccb1242b57899bd66d9536b2aa7",
@@ -1009,7 +1009,7 @@
   },
   {
     "file": "docs-site/src/content/docs//mcp/patterns.md",
-    "line": 290,
+    "line": 291,
     "language": "json",
     "kind": "configuration",
     "sha256": "0a4124651a099b34955f2558b17566cdc2be2672710b06eb871454ba832b5db4",
@@ -1636,7 +1636,7 @@
     "line": 44,
     "language": "",
     "kind": "output-or-pseudocode",
-    "sha256": "ce72a53969d66d1f99a874d7625f9dca701f1d228c0599b7bf067885e34ec49f",
+    "sha256": "d4800b308c82cf4468aad10b3ed45e7cfc5e53ff57ef085291de53fd66848ae7",
     "validation": "sdk-snippets"
   },
   {
