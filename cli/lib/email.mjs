@@ -68,6 +68,49 @@ export function parseAttachments(args) {
   return out;
 }
 
+/**
+ * Parse repeatable `--inline <content_id>=<path>[:content-type]` flags into
+ * SDK attachments with `content_id`. Argv only: the file's bytes and the id are
+ * passed on, and the gateway owns every rule (the id's form, the image types,
+ * the type of a file sent without one, and that the html shows each image).
+ */
+export function parseInlineImages(args) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== "--inline") continue;
+    const raw = args[++i];
+    const eq = typeof raw === "string" ? raw.indexOf("=") : -1;
+    if (typeof raw !== "string" || raw.startsWith("--") || eq <= 0 || eq === raw.length - 1) {
+      fail({ code: "BAD_USAGE", message: "--inline requires a <content_id>=<path>[:content-type] value, e.g. --inline photo=./family.jpg" });
+    }
+    const contentId = raw.slice(0, eq);
+    let path = raw.slice(eq + 1);
+    let contentType;
+    const colon = path.lastIndexOf(":");
+    if (colon > 0 && ATTACH_MIME_RE.test(path.slice(colon + 1))) {
+      contentType = path.slice(colon + 1).toLowerCase();
+      path = path.slice(0, colon);
+    }
+    let bytes;
+    try {
+      bytes = readFileSync(path);
+    } catch (err) {
+      fail({
+        code: "BAD_USAGE",
+        message: `Cannot read inline image file: ${path}`,
+        details: { error: String((err && err.message) || err) },
+      });
+    }
+    out.push({
+      filename: basename(path),
+      content_base64: bytes.toString("base64"),
+      ...(contentType ? { content_type: contentType } : {}),
+      content_id: contentId,
+    });
+  }
+  return out;
+}
+
 const HELP = `run402 email — Send emails from your project
 
 Usage:
@@ -119,6 +162,7 @@ Send modes:
   Template:  --template <name> --var key=value [--var ...]  OR --vars '{"k":"v",...}'
   Raw HTML:  --subject "..." --html "..." [--text "..."]    (both --subject and --html required)
   Raw HTML also supports: --attach <path>[:content-type] (repeatable; max 100, 15 MB total)
+  and --inline <content_id>=<path>[:content-type] (an image shown in the body as cid:<content_id>)
   Both modes support: --from-name "Display Name" --from <address> --project <project_id>
   --from <address> sends as another local part of a custom domain; only that
   domain's catch-all mailbox may use it (see 'run402 domains connect --catch-all').
@@ -150,6 +194,8 @@ Examples:
     --html "<h1>Hello</h1>" --from-name "My App"
   run402 email send --to user@example.com --subject "Your receipt" \\
     --html "<p>Attached.</p>" --attach ./receipt.pdf
+  run402 email send --to user@example.com --subject "We found them" \\
+    --html '<img src="cid:photo"><p>The family, 1938.</p>' --inline photo=./family.jpg
   run402 email list --limit 50
   run402 email info
   run402 email get msg_abc123
@@ -196,6 +242,12 @@ Options:
                       max 100, each and all together ≤ 15 MB). Content-type is
                       inferred from the extension when the :content-type
                       suffix is omitted.
+  --inline <content_id>=<path>[:content-type]  An image shown inside the
+                      html body where it says <img src="cid:<content_id>">
+                      (repeatable). PNG, JPEG or GIF; without :content-type the
+                      platform reads the type from the file. The html and the
+                      inline images must agree, or the send is refused with
+                      what to fix. Counts toward the attachment limits.
   --from-name "..."   Display name for the From header
   --from <address>    Send as this address (sent as from_address). Only the
                       domain's catch-all mailbox may send as a local part no
@@ -611,7 +663,7 @@ async function updateMailbox(args) {
 }
 
 async function send(args) {
-  const valueFlags = ["--template", "--to", "--bcc", "--subject", "--html", "--text", "--from-name", "--from", "--project", "--vars", "--var", "--mailbox", "--attach"];
+  const valueFlags = ["--template", "--to", "--bcc", "--subject", "--html", "--text", "--from-name", "--from", "--project", "--vars", "--var", "--mailbox", "--attach", "--inline"];
   validateArgs(args, valueFlags);
   const template = strictFlagValue(args, "--template");
   const to = strictFlagValue(args, "--to");
@@ -623,7 +675,7 @@ async function send(args) {
   const mailbox = strictFlagValue(args, "--mailbox");
   const projectId = resolveProjectId(strictFlagValue(args, "--project"));
   const variables = parseVars(args);
-  const attachments = parseAttachments(args);
+  const attachments = [...parseAttachments(args), ...parseInlineImages(args)];
   const bcc = parseBcc(args);
 
   if (!to) {

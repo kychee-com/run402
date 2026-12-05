@@ -576,6 +576,18 @@ describe("email.send", () => {
     assert.deepEqual(JSON.parse(calls[0]!.body as string).attachments, attachments);
   });
 
+  it("passes an inline image (content_id, no content_type) through unchanged, checking nothing itself", async () => {
+    const { fetch, calls } = mockFetch(() =>
+      jsonResponse({ message_id: "msg_1", to: "user@example.invalid", template: null, subject: "Found", status: "sent", sent_at: "2026-05-01T18:30:14.904Z" }),
+    );
+    const sdk = makeSdk(makeCreds(), fetch);
+    // The html names no cid on purpose: the gateway owns that check, never the SDK.
+    const attachments = [{ filename: "family.jpg", content_base64: "/9j/4A==", content_id: "family-photo" }];
+    await sdk.email.send("prj_known", { to: "user@example.invalid", subject: "Found", html: "<p>hi</p>", attachments, mailbox: "mbx_known" });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string).attachments, attachments);
+  });
+
   it("passes bcc through unchanged in raw and template mode and returns the echo", async () => {
     const { fetch, calls } = mockFetch(() =>
       jsonResponse({ message_id: "msg_1", to: "user@example.invalid", bcc: [{ address: "archive@example.invalid", status: "sent", bounce_type: null }], template: null, subject: "test", status: "sent", sent_at: "2026-05-01T18:30:14.904Z" }),

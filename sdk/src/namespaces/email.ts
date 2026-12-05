@@ -175,7 +175,19 @@ export type MailboxSelector = string;
 export interface EmailAttachment {
   filename: string;
   content_base64: string;
-  content_type: string;
+  /**
+   * The file's MIME type. Omitted: `application/octet-stream`, or for an
+   * inline image the type its bytes show (PNG, JPEG or GIF).
+   */
+  content_type?: string;
+  /**
+   * Makes this an inline image, shown in the body where `html` says
+   * `<img src="cid:<content_id>">` (1–128 of `A-Z a-z 0-9 . _ @ -`). Inline
+   * images are PNG, JPEG or GIF, and the html and the inline images must
+   * agree both ways; the gateway answers a mismatch with 400
+   * `VALIDATION_FAILED` naming the ids.
+   */
+  content_id?: string;
 }
 
 /** One blind copy of an outbound message and its own delivery outcome. */
@@ -190,6 +202,8 @@ export interface EmailAttachmentMeta {
   filename: string;
   content_type: string;
   size_bytes: number;
+  /** Present only for an inline image. */
+  content_id?: string;
 }
 
 export interface SendEmailOptions {
@@ -222,6 +236,7 @@ export interface SendEmailOptions {
    * Binary attachments — RAW MODE ONLY (with `subject` + `html`, not `template`).
    * At most 100; each ≤ 15 MB and ≤ 15 MB total (decoded): the byte cap is the
    * real bound. The platform sends one multipart/mixed MIME when present.
+   * An entry with `content_id` is an inline image shown in the html body.
    */
   attachments?: EmailAttachment[];
   in_reply_to?: string;

@@ -2513,6 +2513,48 @@ describe("email --attach parsing", () => {
   });
 });
 
+describe("email --inline parsing", () => {
+  let dir;
+  before(() => {
+    dir = mkdtempSync(join(tmpdir(), "run402-inline-test-"));
+  });
+  after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("passes the id and the bytes, and leaves the type to the gateway", async () => {
+    const { parseInlineImages } = await import("./cli/lib/email.mjs");
+    const p = join(dir, "family.jpg");
+    writeFileSync(p, "JPEGDATA");
+    assert.deepEqual(parseInlineImages(["--inline", `photo=${p}`]), [
+      { filename: "family.jpg", content_base64: Buffer.from("JPEGDATA").toString("base64"), content_id: "photo" },
+    ]);
+  });
+
+  it("passes an explicit :content-type suffix", async () => {
+    const { parseInlineImages } = await import("./cli/lib/email.mjs");
+    const p = join(dir, "scan");
+    writeFileSync(p, "x");
+    const [entry] = parseInlineImages(["--inline", `scan=${p}:image/png`]);
+    assert.equal(entry.content_type, "image/png");
+    assert.equal(entry.content_id, "scan");
+  });
+
+  it("rejects a value without <content_id>=<path>", async () => {
+    const { parseInlineImages } = await import("./cli/lib/email.mjs");
+    for (const v of [["--inline"], ["--inline", "photo.jpg"], ["--inline", "=photo.jpg"], ["--inline", "photo="]]) {
+      const env = await expectExit1(() => parseInlineImages(v));
+      assert.equal(env.code, "BAD_USAGE");
+    }
+  });
+
+  it("rejects an unreadable file before sending", async () => {
+    const { parseInlineImages } = await import("./cli/lib/email.mjs");
+    const env = await expectExit1(() => parseInlineImages(["--inline", `p=${join(dir, "nope.png")}`]));
+    assert.match(env.message, /Cannot read inline image file/);
+  });
+});
+
 describe("deploy manifest source precedence", () => {
   // Regression: `run402 ci link github` workflows run `deploy --manifest`
   // in GitHub Actions, where the runner's stdin is a FIFO/file. An explicit
