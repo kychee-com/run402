@@ -3033,7 +3033,7 @@
       "purpose": "guide",
       "interface": "cli",
       "exception": "Setup/build commands, application code, output and explicit native-reference sections are allowed.",
-      "sha256": "6f737b14a85f25abda999ec1c09fff5f45bd55ba9769a11eefb8ee42c133f01d",
+      "sha256": "63de53b59f5866514adc9ee06e740572cb716095b6927dad1d0bab1bc5502011",
       "outputs": [],
       "url": "https://docs.run402.com/errors/gateway/",
       "checks": [
