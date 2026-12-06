@@ -284,6 +284,7 @@ export class Projects {
   async list(opts: ListProjectsOptions = {}): Promise<ListProjectsResult> {
     gateSecret(this.client, "projects.list", opts);
     if (opts.all && opts.org !== undefined) {
+      // local-check: argument — all picks a different URL that cannot take org
       throw new LocalError(
         "projects.list({ all, org }): `all` (every organization) and `org` (single-org filter) are mutually exclusive.",
         "listing projects",
@@ -738,6 +739,7 @@ export class Projects {
 
     const setter = this.client.credentials.setActiveProject;
     if (!setter) {
+      // local-check: local_state — credential provider lacks setActiveProject
       throw new LocalError(
         "This credential provider does not support setActiveProject — `use` is only available with providers that track local active-project state.",
         "setting active project",
@@ -780,6 +782,7 @@ function normalizeValidationProject(opts: ValidateExposeOptions): string | undef
     opts.project_id !== undefined &&
     opts.project !== opts.project_id
   ) {
+    // local-check: sdk_normalization — the SDK's project/project_id aliases disagree
     throw new LocalError(
       "Pass only one project context to projects.validateExpose(): `project` and `project_id` differ.",
       "validating expose manifest",

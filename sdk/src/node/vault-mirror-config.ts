@@ -22,6 +22,7 @@ import { VAULT_SRC_RE } from "../namespaces/vault.crypto.js";
 import { VaultKeystore, readFileNoFollow, writeFileAtomic0600 } from "./vault-keystore.js";
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: local_state — local mirror config failures
   throw new LocalError(message, context, { code, details, ...(nextActions ? { next_actions: nextActions } : {}) });
 }
 

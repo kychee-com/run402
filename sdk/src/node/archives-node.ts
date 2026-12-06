@@ -194,6 +194,7 @@ export async function readEnvFile(envFile: string): Promise<Record<string, strin
     const normalized = line.startsWith("export ") ? line.slice("export ".length).trim() : line;
     const eq = normalized.indexOf("=");
     if (eq <= 0) {
+      // local-check: local_state — malformed line in a local env file
       throw new LocalError(`Invalid env file line ${lineNo}: expected KEY=value`, "reading archive env file", {
         code: "INVALID_ENV_FILE",
         details: { path: fullPath, line: lineNo },
@@ -201,6 +202,7 @@ export async function readEnvFile(envFile: string): Promise<Record<string, strin
     }
     const key = normalized.slice(0, eq).trim();
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+      // local-check: local_state — bad key name in a local env file
       throw new LocalError(`Invalid env var name on line ${lineNo}: ${key}`, "reading archive env file", {
         code: "INVALID_ENV_FILE",
         details: { path: fullPath, line: lineNo, key },
@@ -219,6 +221,7 @@ async function stageArchiveForCoreImport(
     return { archivePath, cleanupPath: null };
   }
   if (verification.transport !== "tar") {
+    // local-check: sdk_normalization — local staging handles directory or tar only
     throw new LocalError("Core import supports directory or uncompressed tar archives only.", "staging archive for Core import", {
       code: "ARCHIVE_MEDIA_TYPE_UNSUPPORTED",
       details: { transport: verification.transport },
@@ -355,6 +358,7 @@ async function readArchiveEntries(archivePath: string): Promise<ArchiveEntries> 
         const rel = path.posix.join(relBase, entry.name);
         const childStat = await lstat(abs);
         if (childStat.isSymbolicLink()) {
+          // local-check: local_state — local archive directory holds a symlink
           throw new LocalError(`Archive contains unsupported symlink: ${rel}`, "reading archive", {
             code: "ARCHIVE_ENTRY_TYPE_UNSUPPORTED",
             details: { path: rel },
@@ -365,6 +369,7 @@ async function readArchiveEntries(archivePath: string): Promise<ArchiveEntries> 
         } else if (childStat.isFile()) {
           const safeRel = sanitizeTarPath(rel);
           if (entries.has(safeRel)) {
+            // local-check: local_state — local archive directory has a duplicate path
             throw new LocalError(`Duplicate archive path: ${safeRel}`, "reading archive", {
               code: "ARCHIVE_DUPLICATE_PATH",
               details: { path: safeRel },
@@ -374,6 +379,7 @@ async function readArchiveEntries(archivePath: string): Promise<ArchiveEntries> 
           entries.set(safeRel, bytes);
           totalBytes += bytes.byteLength;
         } else {
+          // local-check: local_state — local archive holds a non-file entry
           throw new LocalError(`Archive contains unsupported entry: ${rel}`, "reading archive", {
             code: "ARCHIVE_ENTRY_TYPE_UNSUPPORTED",
             details: { path: rel },
@@ -385,6 +391,7 @@ async function readArchiveEntries(archivePath: string): Promise<ArchiveEntries> 
     return { entries, transport: "directory", totalBytes };
   }
   if (!st.isFile()) {
+    // local-check: local_state — local archive path is not a dir or file
     throw new LocalError("Archive path must be a directory or uncompressed tar file.", "reading archive", {
       code: "ARCHIVE_ENTRY_TYPE_UNSUPPORTED",
     });
@@ -407,6 +414,7 @@ async function readTarEntries(tarPath: string): Promise<ArchiveEntries> {
     const size = readTarOctal(header, 124, 12);
     const rel = sanitizeTarPath(prefix ? `${prefix}/${name}` : name);
     if (entries.has(rel)) {
+      // local-check: local_state — local tar has a duplicate path
       throw new LocalError(`Duplicate archive path: ${rel}`, "reading archive tar", {
         code: "ARCHIVE_DUPLICATE_PATH",
         details: { path: rel },
@@ -417,6 +425,7 @@ async function readTarEntries(tarPath: string): Promise<ArchiveEntries> {
       continue;
     }
     if (type !== "0" && type !== "\0") {
+      // local-check: local_state — local tar has an unsupported entry type
       throw new LocalError(`Unsupported tar entry type ${JSON.stringify(type)} at ${rel}`, "reading archive tar", {
         code: "ARCHIVE_ENTRY_TYPE_UNSUPPORTED",
         details: { path: rel, type },
@@ -424,6 +433,7 @@ async function readTarEntries(tarPath: string): Promise<ArchiveEntries> {
     }
     const end = offset + size;
     if (end > bytes.byteLength) {
+      // local-check: local_state — local tar is truncated
       throw new LocalError("Malformed tar: entry exceeds file size", "reading archive tar", {
         code: "ARCHIVE_MALFORMED_TAR",
         details: { path: rel },
@@ -613,6 +623,7 @@ async function extractUncompressedTar(tarPath: string, destDir: string): Promise
     const size = readTarOctal(header, 124, 12);
     const rel = sanitizeTarPath(prefix ? `${prefix}/${name}` : name);
     if (seen.has(rel)) {
+      // local-check: protects_local — duplicate path would overwrite a local file
       throw new LocalError(`Duplicate archive path while extracting: ${rel}`, "extracting archive tar", {
         code: "ARCHIVE_DUPLICATE_PATH",
         details: { path: rel },
@@ -621,6 +632,7 @@ async function extractUncompressedTar(tarPath: string, destDir: string): Promise
     seen.add(rel);
     const outputPath = path.join(destDir, rel);
     if (!outputPath.startsWith(`${destDir}${path.sep}`)) {
+      // local-check: protects_local — tar path escapes the extraction directory
       throw new LocalError(`Unsafe archive path while extracting: ${rel}`, "extracting archive tar", {
         code: "ARCHIVE_PATH_UNSAFE",
         details: { path: rel },
@@ -632,6 +644,7 @@ async function extractUncompressedTar(tarPath: string, destDir: string): Promise
     } else if (type === "0" || type === "\0") {
       const end = offset + size;
       if (end > bytes.byteLength) {
+        // local-check: local_state — local tar is truncated
         throw new LocalError("Malformed tar: entry exceeds file size", "extracting archive tar", {
           code: "ARCHIVE_MALFORMED_TAR",
           details: { path: rel },
@@ -641,6 +654,7 @@ async function extractUncompressedTar(tarPath: string, destDir: string): Promise
       await writeFile(outputPath, bytes.subarray(offset, end));
       await stat(outputPath).then((s) => {
         if (!s.isFile()) {
+          // local-check: protects_local — extracted entry is not a regular file
           throw new LocalError(`Archive entry did not extract as a regular file: ${rel}`, "extracting archive tar", {
             code: "ARCHIVE_ENTRY_TYPE_UNSUPPORTED",
             details: { path: rel },
@@ -648,6 +662,7 @@ async function extractUncompressedTar(tarPath: string, destDir: string): Promise
         }
       });
     } else {
+      // local-check: local_state — local tar has an unsupported entry type
       throw new LocalError(`Unsupported tar entry type ${JSON.stringify(type)} at ${rel}`, "extracting archive tar", {
         code: "ARCHIVE_ENTRY_TYPE_UNSUPPORTED",
         details: { path: rel, type },
@@ -667,6 +682,7 @@ function readTarOctal(header: Buffer, start: number, len: number): number {
   const raw = readTarString(header, start, len).replace(/\0/g, "").trim();
   if (!raw) return 0;
   if (!/^[0-7]+$/.test(raw)) {
+    // local-check: local_state — local tar header is malformed
     throw new LocalError(`Malformed tar octal value: ${raw}`, "extracting archive tar", {
       code: "ARCHIVE_MALFORMED_TAR",
     });
@@ -684,6 +700,7 @@ function sanitizeTarPath(value: string): string {
     normalized.includes("/../") ||
     /[\x00-\x1f\x7f]/.test(normalized)
   ) {
+    // local-check: protects_local — unsafe tar path would write outside the target
     throw new LocalError(`Unsafe archive path: ${value}`, "extracting archive tar", {
       code: "ARCHIVE_PATH_UNSAFE",
       details: { path: value },

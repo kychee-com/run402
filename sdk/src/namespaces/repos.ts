@@ -140,17 +140,13 @@ async function nodeOnly<T>(load: () => Promise<T>, verb: string): Promise<T> {
   try {
     return await load();
   } catch (e) {
+    // local-check: local_state — vault methods need the Node runtime
     throw new LocalError(
       `\`r.repos.${verb}\` needs the Node runtime (keystore + git); import it from a Node process, or use the read-only vault methods in a browser.`,
       `running vault ${verb}`,
       { code: "VAULT_NODE_ONLY", details: { cause: e instanceof Error ? e.message : String(e) } },
     );
   }
-}
-
-/** Byte counts in the refusal text read as MiB — the unit an operator's tier is quoted in. */
-function mib(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
 /**
@@ -364,10 +360,10 @@ export interface VaultCompactResult {
   covered_refs: number;
   covered_roots: number;
   /**
-   * What the transient-storage preflight saw
-   * (vault-compaction-headroom-preflight). `null` when the preflight could
-   * not be answered — see {@link VaultCompactHeadroom} for why an
-   * unanswerable check never blocks maintenance.
+   * The transient-storage figures disclosed before the checkpoint was built
+   * (vault-compaction-headroom-preflight). `null` when they could
+   * not be read; the figures never block maintenance (see
+   * {@link VaultCompactHeadroom}).
    */
   headroom: VaultCompactHeadroom | null;
 }
@@ -382,9 +378,8 @@ export interface VaultCompactResult {
  * its cap paying the full encrypt+upload cost and then taking a mid-flight
  * quota refusal that names a quota rather than the mechanism.
  *
- * This is advisory-grade by construction: it can only refuse EARLIER and more
- * legibly than the platform's own storage-quota enforcement, never admit
- * something that enforcement would refuse.
+ * Disclosure only: the SDK never refuses on these figures. The gateway's
+ * storage quota is the one refusal (403 `QUOTA_EXCEEDED` at upload).
  */
 export interface VaultCompactHeadroom {
   /** Pooled storage the org is already using, across every project it owns. */
@@ -397,8 +392,6 @@ export interface VaultCompactHeadroom {
   projected_transient_bytes: number;
   /** `false` when the projection exceeds the EFFECTIVE limit (`effective_pool_limit_bytes` when a grant is active, else `pool_limit_bytes`). */
   ok: boolean;
-  /** `true` when the caller passed the override and a `false` `ok` was proceeded past anyway. */
-  overridden: boolean;
   /**
    * vault-checkpoint-cadence design D3: `pool_limit_bytes` PLUS an active
    * compaction grant's `granted_bytes`, when one is active for this cycle —
@@ -1151,6 +1144,7 @@ export async function computeByoPresenceOutcome(input: {
   const report = await input.verifyPresence();
   if (report.missing.length > 0) {
     const missing: VaultByoMissingObject[] = report.missing.slice(0, VAULT_BYO_OBJECT_MISSING_LIST_CAP);
+    // local-check: sdk_normalization — BYO destination misses objects the signed chain names
     throw new LocalError(
       `the BYO destination for ${input.repoId} (${report.destination}) is missing ${report.missing.length} object(s) run402's own signed chain says should exist`,
       "running vault fsck",
@@ -1538,11 +1532,13 @@ export class Repos {
     const { VaultKeystore } = await this.#keystore();
     const keystore = new VaultKeystore(options.keystore_root !== undefined ? { rootDir: options.keystore_root } : {});
     const repo = keystore.readRepo(repoId);
+    // local-check: local_state — keystore holds no repo state
     if (!repo) throw new LocalError("this keystore holds no repo state for the vault — only a key-holder can accept a recipient's key change", "accepting a recipient key change", { code: "VAULT_REPO_STATE_MISSING", details: { repo_id: repoId } });
     const record = await this.get(repoId);
     const directory = await this.#client.request<{ keys: Array<{ principal_id: string; ek_fingerprint: string }> }>(`/orgs/v1/${encodeURIComponent(record.org_id)}/encryption-keys`, { context: "reading the org encryption-key directory" });
     const served = directory.keys.find((k) => k.principal_id === options.principal_id)?.ek_fingerprint ?? null;
     if (served !== options.new_fingerprint) {
+      // local-check: sdk_normalization — refuse to pin a fingerprint the directory does not serve
       throw new LocalError(
         `the org directory currently serves ${served ?? "no key"} for principal ${options.principal_id}, not ${options.new_fingerprint} — refusing to pin a fingerprint the directory does not vouch for`,
         "accepting a recipient key change",
@@ -1798,6 +1794,7 @@ export class Repos {
       return { outcome: "skipped_not_enrollable", ek_fingerprint: identity?.encryption_fingerprint ?? null, signing_fingerprint: identity?.signing_fingerprint ?? null };
     }
     if (identity?.enrolled_principal_id && identity.enrolled_principal_id !== whoami.principal.id) {
+      // local-check: local_state — keystore identity enrolled under another principal
       throw new LocalError(
         `this keystore identity enrolled as principal ${identity.enrolled_principal_id}, but the active credential resolves to ${whoami.principal.id} — refusing cross-profile reuse of a custody identity`,
         "enrolling the keystore encryption key",
@@ -1814,6 +1811,7 @@ export class Repos {
     // rotation case below, never a fresh mint.
     if (!identity && !current) identity = keystore.ensureIdentity();
     if (!identity) {
+      // local-check: local_state — keystore holds no identity for the published key
       throw new LocalError(
         `this principal has a published encryption key (${current!.ek_fingerprint}) but this keystore holds no identity — the keystore that enrolled it is not this one; rotation is never automatic`,
         "enrolling the keystore encryption key",
@@ -1829,6 +1827,7 @@ export class Repos {
       );
     }
     if (current && current.ek_fingerprint !== identity.encryption_fingerprint) {
+      // local-check: local_state — published key is not this keystore's key
       throw new LocalError(
         `this principal's published encryption key (${current.ek_fingerprint}) is not this keystore's key (${identity.encryption_fingerprint}); rotation is never automatic`,
         "enrolling the keystore encryption key",
@@ -1857,6 +1856,7 @@ export class Repos {
     }
     const keypair = keystore.encryptionKeypair(identity);
     if (!keypair) {
+      // local-check: local_state — keystore identity has no X25519 private key
       throw new LocalError("the keystore identity has no X25519 private key — it cannot enroll or open envelopes", "enrolling the keystore encryption key", { code: "VAULT_UNRECOVERABLE", details: { statement: VAULT_TERMINAL_LOSS_STATEMENT } });
     }
     // The signing half rides the SAME publish call as the encryption half
@@ -1885,6 +1885,7 @@ export class Repos {
       );
       if (published.state !== "active") {
         if (!published.activation) {
+          // local-check: sdk_normalization — pending key response without an activation challenge
           throw new LocalError("the gateway published the key as pending without an activation challenge", "enrolling the keystore encryption key", { code: "KEY_NOT_PENDING", details: { state: published.state } });
         }
         const proof = computeKeystorePossessionProof({
@@ -1944,6 +1945,7 @@ export class Repos {
    */
   async openOrCreate(options: VaultHandleOptions & { org_id?: string; client_creation_id?: string }): Promise<VaultOpenOrCreateResult> {
     if (!options.repo_id && !options.project_id) {
+      // local-check: argument — repo_id or project_id picks the vault
       throw new LocalError("pass repo_id, or project_id to resolve it from the control plane", "opening the vault", { code: "VAULT_UNRESOLVED" });
     }
     // An explicit repo_id addresses the vault directly — there is nothing to
@@ -2821,6 +2823,7 @@ export class Repos {
 
     const repoFile = handle.keystore.readRepo(handle.repo_id);
     if (!repoFile) {
+      // local-check: local_state — keystore holds no key material for the vault
       throw new LocalError(
         `no local key material for ${handle.repo_id} — this principal is not yet a member with a materialized envelope (push once first)`,
         "minting a handoff",
@@ -2841,6 +2844,7 @@ export class Repos {
     const identity = handle.keystore.readIdentity();
     const localWriterKeyId = identity?.signing_fingerprint ?? null;
     if (!localWriterKeyId || !repoFile.writer_set_pin?.writers.some((w) => w.writer_key_id === localWriterKeyId)) {
+      // local-check: local_state — keystore signing key not in the local writer-set pin
       throw new LocalError(
         "this keystore's signing key is not an admitted writer of this vault — minting a handoff requires an ACTIVE writer (design D4); an existing writer must add this key first (`run402 orgs members add` / repos access sync), or push once to reconcile if a pending admission already exists",
         "minting a handoff",
@@ -2859,6 +2863,7 @@ export class Repos {
     const who = await this.#client.request<{ memberships: { org_id: string; role: string; status: string }[] }>("/agent/v1/whoami", { context: "resolving this principal's org role for the handoff grant" });
     const membership = who.memberships.find((m) => m.org_id === vaultRecord.org_id && m.status === "active");
     if (!membership) {
+      // local-check: sdk_normalization — the SDK needs the minter's role to build the grant
       throw new LocalError(
         `this principal has no active membership on ${vaultRecord.org_id} — an active writer must also be an active org member to mint a handoff`,
         "minting a handoff",
@@ -2925,6 +2930,7 @@ export class Repos {
     // call actually sealed, independent of anything the gateway could alter.
     const signingKeypair = handle.keystore.signingKeypair(identity!); // non-null: the writer precheck above already required identity.signing_fingerprint
     if (!signingKeypair) {
+      // local-check: local_state — keystore holds no signing seed
       throw new LocalError(
         "this keystore has no local signing seed — it can read the vault's writer identity but cannot sign a writer_admission_grant from here (a read-only recovery identity); mint from a checkout that holds the full signing seed",
         "minting a handoff",
@@ -3000,6 +3006,7 @@ export class Repos {
       context: "minting a handoff key",
     });
     if (response.handoff_id !== handoffId) {
+      // local-check: sdk_normalization — minted handoff_id differs from the one the key embeds
       throw new LocalError(
         `the gateway minted a different handoff_id (${response.handoff_id}) than requested (${handoffId}) — the assembled key would not match; retry`,
         "minting a handoff key",
@@ -3011,6 +3018,7 @@ export class Repos {
     // (never the other way around) so a gateway that silently altered the
     // grant is caught here, before the key is ever handed to a recipient.
     if (response.writer_admission_grant_sha256 !== grantSha256Local) {
+      // local-check: sdk_normalization — echoed grant hash differs from the grant signed here
       throw new LocalError(
         `the gateway echoed a writer_admission_grant_sha256 (${response.writer_admission_grant_sha256}) that does not match what this call sent (${grantSha256Local}) — the stored grant may not be the one this call signed; do not distribute this handoff key`,
         "minting a handoff key",
@@ -3106,6 +3114,7 @@ export class Repos {
 
     const repoFile = handle.keystore.readRepo(handle.repo_id);
     if (!repoFile) {
+      // local-check: local_state — keystore holds no key material for the vault
       throw new LocalError(
         `no local key material for ${handle.repo_id} — this principal is not yet a member with a materialized envelope (push once first)`,
         "minting an invite",
@@ -3125,6 +3134,7 @@ export class Repos {
     const identity = handle.keystore.readIdentity();
     const localWriterKeyId = identity?.signing_fingerprint ?? null;
     if (!localWriterKeyId || !repoFile.writer_set_pin?.writers.some((w) => w.writer_key_id === localWriterKeyId)) {
+      // local-check: local_state — keystore signing key not in the local writer-set pin
       throw new LocalError(
         "this keystore's signing key is not an admitted writer of this vault — minting an invite requires an ACTIVE writer (the gateway's own refusal is INVITE_MINT_REQUIRES_WRITER); run `run402 repos access sync` from a live writer, or push once to reconcile if a pending admission already exists",
         "minting an invite",
@@ -3142,6 +3152,7 @@ export class Repos {
     const whoMints = await this.#client.request<{ memberships: { org_id: string; role: string; status: string }[] }>("/agent/v1/whoami", { context: "resolving this principal's org role for the invite grant" });
     const inviterMembership = whoMints.memberships.find((m) => m.org_id === vaultRecord.org_id && m.status === "active");
     if (!inviterMembership) {
+      // local-check: sdk_normalization — the SDK needs the inviter's role to build the grant
       throw new LocalError(
         `this principal has no active membership on ${vaultRecord.org_id} — an active writer must also be an active org member to mint an invite`,
         "minting an invite",
@@ -3227,6 +3238,7 @@ export class Repos {
     // the INVITE id in `handoff_id`. One admission door, two product doors.
     const signingKeypair = handle.keystore.signingKeypair(identity!); // non-null: the writer precheck above already required identity.signing_fingerprint
     if (!signingKeypair) {
+      // local-check: local_state — keystore holds no signing seed
       throw new LocalError(
         "this keystore has no local signing seed — it can read the vault's writer identity but cannot sign a writer_admission_grant from here (a read-only recovery identity); mint from a checkout that holds the full signing seed",
         "minting an invite",
@@ -3303,6 +3315,7 @@ export class Repos {
       context: "minting an invite key",
     });
     if (response.invite_id !== inviteId) {
+      // local-check: sdk_normalization — minted invite_id differs from the one the key embeds
       throw new LocalError(
         `the gateway minted a different invite_id (${response.invite_id}) than requested (${inviteId}) — the assembled key would not match; retry`,
         "minting an invite key",
@@ -3314,6 +3327,7 @@ export class Repos {
     // (never the other way around) so a gateway that silently altered the
     // grant is caught here, before the key is ever handed to a joiner.
     if (response.writer_admission_grant_sha256 !== grantSha256Local) {
+      // local-check: sdk_normalization — echoed grant hash differs from the grant signed here
       throw new LocalError(
         `the gateway echoed a writer_admission_grant_sha256 (${response.writer_admission_grant_sha256}) that does not match what this call sent (${grantSha256Local}) — the stored grant may not be the one this call signed; do not distribute this invite key`,
         "minting an invite key",
@@ -3469,6 +3483,7 @@ export class Repos {
     const identity = keystore.ensureIdentity();
     const signingKeypair = keystore.signingKeypair(identity);
     if (!signingKeypair) {
+      // local-check: local_state — keystore holds no signing seed
       throw new LocalError(
         "this keystore has no local signing seed — resuming a vault-multi-writer handoff requires signing writer_acceptance with a full Ed25519 seed, which a read-only recovery identity does not hold",
         "resuming a handoff",
@@ -3535,15 +3550,18 @@ export class Repos {
     try {
       grantBytes = fromBase64url(redeem.writer_admission_grant, "writer_admission_grant");
     } catch {
+      // local-check: sdk_normalization — malformed writer_admission_grant in the redeem response
       throw new LocalError("the redeem response's writer_admission_grant is not valid base64url", "resuming a handoff", { code: "VALIDATION_FAILED", details: { field: "writer_admission_grant" } });
     }
     let grant: Record<string, unknown>;
     try {
       grant = JSON.parse(new TextDecoder().decode(grantBytes)) as Record<string, unknown>;
     } catch {
+      // local-check: sdk_normalization — malformed writer_admission_grant in the redeem response
       throw new LocalError("the redeem response's writer_admission_grant does not decode to valid JSON", "resuming a handoff", { code: "VALIDATION_FAILED", details: { field: "writer_admission_grant" } });
     }
     if (grant.handoff_id !== parsed.handoff_id || grant.auth_hash !== secrets.auth_hash_hex || grant.repo_id !== vault.vault_id) {
+      // local-check: sdk_normalization — redeem grant does not bind this handoff
       throw new LocalError("the redeem response's writer_admission_grant does not bind this handoff — refusing", "resuming a handoff", { code: "VALIDATION_FAILED", details: { field: "writer_admission_grant" } });
     }
     const grantSha256 = sha256Hex(grantBytes);
@@ -3554,6 +3572,7 @@ export class Repos {
     // pre-vault-multi-writer mint's envelope outright.
     const payload = openHandoffEnvelopeV2(parsed.handoff_id_bytes, secrets.wrap_key, redeem.sealed_envelope, redeem.envelope_kind);
     if (payload.repo_id !== vault.vault_id) {
+      // local-check: sdk_normalization — sealed envelope names a different vault
       throw new LocalError("the opened envelope's repo_id does not match the redeem response's vault — refusing", "resuming a handoff", { code: "HANDOFF_ENVELOPE_INVALID" });
     }
 
@@ -3563,6 +3582,7 @@ export class Repos {
     // grant doesn't match, something between mint and redeem substituted a
     // different one — refuse before spending anything on this handoff.
     if (payload.writer_admission_grant_sha256 !== grantSha256) {
+      // local-check: sdk_normalization — redeem grant differs from the hash sealed at mint
       throw new LocalError(
         `the redeem response's writer_admission_grant (sha256 ${grantSha256}) does not match the hash sealed into the envelope at mint time (${payload.writer_admission_grant_sha256}) — refusing to activate under a substituted grant`,
         "resuming a handoff",
@@ -3578,10 +3598,12 @@ export class Repos {
     const transport = createVaultHttpTransport(this.#client);
     const genesisBytes = await transport.getGenesis({ repo_id: vault.vault_id });
     if (!genesisBytes) {
+      // local-check: sdk_normalization — vault chain has no admitted genesis
       throw new LocalError("the vault has no admitted genesis", "resuming a handoff", { code: "CHAIN_BROKEN", details: { repo_id: vault.vault_id } });
     }
     const genesis = parseVaultStrict(new TextDecoder().decode(genesisBytes)) as { creator_signing_pubkey: string };
     if (!verifyVaultObject(genesis as unknown as Parameters<typeof verifyVaultObject>[0], genesis.creator_signing_pubkey)) {
+      // local-check: sdk_normalization — genesis signature does not verify
       throw new LocalError("vault_genesis signature does not verify", "resuming a handoff", { code: "VAULT_SIGNATURE_INVALID", details: { repo_id: vault.vault_id } });
     }
     const genesisSha = sha256Hex(genesisBytes);
@@ -3783,6 +3805,7 @@ export class Repos {
     const identity = keystore.ensureIdentity();
     const signingKeypair = keystore.signingKeypair(identity);
     if (!signingKeypair) {
+      // local-check: local_state — keystore holds no signing seed
       throw new LocalError(
         "this keystore has no local signing seed — joining an invite requires signing writer_acceptance with a full Ed25519 seed, which a read-only recovery identity does not hold",
         "joining an invite",
@@ -3849,23 +3872,27 @@ export class Repos {
     try {
       grantBytes = fromBase64url(redeem.writer_admission_grant, "writer_admission_grant");
     } catch {
+      // local-check: sdk_normalization — malformed writer_admission_grant in the redeem response
       throw new LocalError("the redeem response's writer_admission_grant is not valid base64url", "joining an invite", { code: "VALIDATION_FAILED", details: { field: "writer_admission_grant" } });
     }
     let grant: Record<string, unknown>;
     try {
       grant = JSON.parse(new TextDecoder().decode(grantBytes)) as Record<string, unknown>;
     } catch {
+      // local-check: sdk_normalization — malformed writer_admission_grant in the redeem response
       throw new LocalError("the redeem response's writer_admission_grant does not decode to valid JSON", "joining an invite", { code: "VALIDATION_FAILED", details: { field: "writer_admission_grant" } });
     }
     // `handoff_id` is the frozen protocol spelling of the key id (D11) —
     // for an invite it carries the INVITE id.
     if (grant.handoff_id !== parsed.invite_id || grant.auth_hash !== secrets.auth_hash_hex || grant.repo_id !== vault.vault_id) {
+      // local-check: sdk_normalization — redeem grant does not bind this invite
       throw new LocalError("the redeem response's writer_admission_grant does not bind this invite — refusing", "joining an invite", { code: "VALIDATION_FAILED", details: { field: "writer_admission_grant" } });
     }
     const grantSha256 = sha256Hex(grantBytes);
 
     const payload = openInviteEnvelope(parsed.invite_id_bytes, secrets.wrap_key, redeem.sealed_envelope, redeem.envelope_kind);
     if (payload.repo_id !== vault.vault_id) {
+      // local-check: sdk_normalization — sealed envelope names a different vault
       throw new LocalError("the opened envelope's repo_id does not match the redeem response's vault — refusing", "joining an invite", { code: "INVITE_ENVELOPE_INVALID" });
     }
 
@@ -3875,6 +3902,7 @@ export class Repos {
     // this comparison LOCALLY, before anything is written to disk or the
     // keystore.
     if (payload.writer_admission_grant_sha256 !== grantSha256) {
+      // local-check: sdk_normalization — redeem grant differs from the hash sealed at mint
       throw new LocalError(
         `the redeem response's writer_admission_grant (sha256 ${grantSha256}) does not match the hash sealed into the envelope at mint time (${payload.writer_admission_grant_sha256}) — refusing to activate under a substituted grant`,
         "joining an invite",
@@ -3888,10 +3916,12 @@ export class Repos {
     const transport = createVaultHttpTransport(this.#client);
     const genesisBytes = await transport.getGenesis({ repo_id: vault.vault_id });
     if (!genesisBytes) {
+      // local-check: sdk_normalization — vault chain has no admitted genesis
       throw new LocalError("the vault has no admitted genesis", "joining an invite", { code: "CHAIN_BROKEN", details: { repo_id: vault.vault_id } });
     }
     const genesis = parseVaultStrict(new TextDecoder().decode(genesisBytes)) as { creator_signing_pubkey: string };
     if (!verifyVaultObject(genesis as unknown as Parameters<typeof verifyVaultObject>[0], genesis.creator_signing_pubkey)) {
+      // local-check: sdk_normalization — genesis signature does not verify
       throw new LocalError("vault_genesis signature does not verify", "joining an invite", { code: "VAULT_SIGNATURE_INVALID", details: { repo_id: vault.vault_id } });
     }
     const genesisSha = sha256Hex(genesisBytes);
@@ -4151,6 +4181,7 @@ export class Repos {
     if (details.migration_required) nextActions.push({ action: "run402 repos access repair", why: "this vault predates rev-42 epoch rotation and must complete one first-ever rotation (owner + step-up)" });
     if (details.revocation_outstanding) nextActions.push({ action: "run402 repos access revoke-key <principal_id>", why: "an org membership removal or key revocation is outstanding for this vault; a surviving writer's push completes a membership removal automatically (reason member_removed), so this push was refused because that rotation could not run here — an owner can rotate explicitly with this command (owner + step-up)" });
     if (details.exposure_outstanding) nextActions.push({ action: "run402 repos access declare-exposure", why: "this vault's own epoch secret has been declared exposed (owner + step-up)" });
+    // local-check: sdk_normalization — enriches the gateway's EPOCH_ROTATION_REQUIRED refusal
     return new LocalError(
       `this vault requires a rotate_epoch admission before an ordinary push is admissible (repo_id ${repoId})`,
       "pushing to vault",
@@ -4315,27 +4346,8 @@ export class Repos {
   }
 
   /**
-   * Compaction's transient-storage preflight
-   * (vault-compaction-headroom-preflight, design D1/D2).
-   *
-   * Three postures, in order of information quality:
-   *   1. the check answers "won't fit" → typed refusal, before any upload;
-   *   2. the caller passed the override → proceed, marked `overridden`;
-   *   3. the check CANNOT be answered → proceed after one stderr note.
-   *
-   * (3) is deliberate: failing closed on ignorance would make compaction's
-   * availability depend on an ADVISORY read, which is wrong for a maintenance
-   * verb whose refusals must come from the authority that owns the quota.
-   *
-   * The size proxy is the vault's billed `source_bytes` (D1). The true
-   * checkpoint-pack size is unknowable before packing, but it is bounded above
-   * by — and usually near — the vault's live content. Deliberately
-   * conservative when history exceeds live content; the override exists
-   * precisely because a proxy can overestimate.
-   */
-  /**
    * Read compaction's transient-storage arithmetic WITHOUT compacting — the
-   * same figures `compact` preflights on, with none of its policy. `repos gc`
+   * same figures `compact` discloses. `repos gc`
    * uses it to disclose headroom on the `--submit` half, where no compaction
    * runs but the numbers are just as worth showing. `null` when the pooled
    * figures cannot be read.
@@ -4409,7 +4421,7 @@ export class Repos {
     // The grant's byte fields arrive as STRINGS on the wire (gateway BIGINT
     // serialization, verified live) — coerce BEFORE the finiteness gate, or
     // `Number.isFinite("472697418")` (false, no coercion) silently discards
-    // an opened grant and the preflight refuses with the unraised limit.
+    // an opened grant and the disclosure shows the unraised limit.
     const overrideNum = effectiveLimitOverride === undefined ? Number.NaN : Number(effectiveLimitOverride);
     const effectiveLimit = Number.isFinite(overrideNum) && overrideNum > 0 ? overrideNum : poolLimit;
     const projected = poolUsed + sourceBytes;
@@ -4419,38 +4431,8 @@ export class Repos {
       vault_source_bytes: sourceBytes,
       projected_transient_bytes: projected,
       ok: projected <= effectiveLimit,
-      overridden: false,
       ...(effectiveLimit !== poolLimit ? { effective_pool_limit_bytes: effectiveLimit } : {}),
     };
-  }
-
-  /** The reader plus compaction's policy (refuse / override / proceed). */
-  async #compactHeadroomPreflight(repoId: string, ignore: boolean, effectiveLimitOverride?: number | string): Promise<VaultCompactHeadroom | null> {
-    const headroom = await this.#readCompactHeadroom(repoId, effectiveLimitOverride);
-    if (headroom === null) return null;
-    const { pool_used_bytes: poolUsed, pool_limit_bytes: poolLimit, vault_source_bytes: sourceBytes, projected_transient_bytes: projected, ok, effective_pool_limit_bytes: effectiveLimit } = headroom;
-    if (!ok && !ignore) {
-      const limitForMessage = effectiveLimit ?? poolLimit;
-      throw new LocalError(
-        `compaction needs about ${mib(sourceBytes)} of transient headroom and the org's pooled storage has ${mib(Math.max(limitForMessage - poolUsed, 0))} free ` +
-          `(${mib(poolUsed)} used of ${mib(limitForMessage)}${effectiveLimit !== undefined ? ` — includes an active compaction grant raising the ${mib(poolLimit)} tier limit` : ""}; projected ${mib(projected)}). Compaction transiently holds BOTH the new checkpoint and the ` +
-          `not-yet-pruned history — roughly 2x source_bytes — until a prune completes. Free storage, raise the tier, or re-run with --force-headroom ` +
-          `(the platform's own quota enforcement stays authoritative either way).`,
-        "preflighting vault compaction storage headroom",
-        {
-          code: "VAULT_COMPACT_INSUFFICIENT_HEADROOM",
-          details: {
-            pool_used_bytes: poolUsed,
-            pool_limit_bytes: poolLimit,
-            vault_source_bytes: sourceBytes,
-            projected_transient_bytes: projected,
-            ...(effectiveLimit !== undefined ? { effective_pool_limit_bytes: effectiveLimit } : {}),
-            override: "--force-headroom",
-          },
-        },
-      );
-    }
-    return { ...headroom, overridden: !ok && ignore };
   }
 
   /** A 409 `VAULT_COMPACTION_GRANT_ACTIVE` refusal — another compaction already holds this project's grant. */
@@ -4483,6 +4465,7 @@ export class Repos {
       return await handle.vault.openCompactionGrant();
     } catch (e) {
       if (this.#isCompactionGrantActive(e)) {
+        // local-check: sdk_normalization — rewraps the gateway's active-compaction-grant refusal
         throw new LocalError(
           `another compaction is already in progress for this vault (its headroom grant expires ${(e as { details?: { expires_at?: string } }).details?.expires_at ?? "soon"}) — refusing to race it.`,
           context,
@@ -4517,29 +4500,19 @@ export class Repos {
        */
       r1_size_bytes?: string;
       r2_cap_size_bytes?: string;
-      /**
-       * Proceed even when the transient-storage preflight says the org's
-       * pooled tier storage cannot hold both the new checkpoint and the
-       * not-yet-pruned history. The platform's own quota enforcement remains
-       * the authority either way — this only skips the earlier, more legible
-       * refusal. CLI: `--force-headroom`.
-       */
-      ignoreHeadroom?: boolean;
     } = {},
   ): Promise<VaultCompactResult> {
     const handle = await this.open(options);
 
     // vault-checkpoint-cadence design D3: open the compaction headroom
-    // grant BEFORE the preflight (which needs its raised limit) and before
-    // any checkpoint is built or uploaded — same ordering rule as the
-    // preflight itself. Outcomes are documented on
+    // grant BEFORE the headroom read (which discloses its raised limit) and
+    // before any checkpoint is built or uploaded. Outcomes are documented on
     // {@link VaultNamespace.#openMaintenanceGrantOrConflict}.
     const grant = await this.#openMaintenanceGrantOrConflict(handle, "opening the vault compaction headroom grant");
 
-    // Everything from here on is bracketed by the grant's own lifetime —
-    // including the preflight's OWN possible throw (`VAULT_COMPACT_
-    // INSUFFICIENT_HEADROOM`) — so a refusal still closes a grant this call
-    // opened rather than leaking it until the gateway's hourly sweep.
+    // Everything from here on is bracketed by the grant's own lifetime, so a
+    // refusal still closes a grant this call opened rather than leaking it
+    // until the gateway's hourly sweep.
     try {
       return await this.#compactAfterGrant(handle, options, grant);
     } finally {
@@ -4547,15 +4520,14 @@ export class Repos {
     }
   }
 
-  /** The rest of `compact()`, run under an already-opened-or-skipped grant — split out so the grant's `finally` above covers every exit path, including the preflight's own throw. */
+  /** The rest of `compact()`, run under an already-opened-or-skipped grant — split out so the grant's `finally` above covers every exit path. */
   async #compactAfterGrant(
     handle: VaultHandle,
-    options: { lease?: boolean; r1_size_bytes?: string; r2_cap_size_bytes?: string; ignoreHeadroom?: boolean },
+    options: { lease?: boolean; r1_size_bytes?: string; r2_cap_size_bytes?: string },
     grant: VaultCompactionGrant | null,
   ): Promise<VaultCompactResult> {
-    // BEFORE any checkpoint is built or uploaded (that ordering is the whole
-    // point — see VaultCompactHeadroom).
-    const headroom = await this.#compactHeadroomPreflight(handle.repo_id, options.ignoreHeadroom === true, grant?.effective_pool_limit_bytes);
+    // Disclosure only (see VaultCompactHeadroom): the gateway's quota refuses.
+    const headroom = await this.#readCompactHeadroom(handle.repo_id, grant?.effective_pool_limit_bytes);
 
     const base = await handle.vault.materialize();
 
@@ -4601,7 +4573,7 @@ export class Repos {
       }
       // The compaction headroom grant (if one was opened) is closed by the
       // caller — `compact()`'s own `finally`, which wraps this ENTIRE
-      // method so a preflight refusal closes it too. Design D3's rationale
+      // method so any refusal closes it too. Design D3's rationale
       // for closing promptly (prune only ever REMOVES objects, so nothing
       // past the checkpoint publish needs the raised limit) lives there.
     }
@@ -4899,6 +4871,7 @@ export class Repos {
         }
         const existing = await handle.vault.transport.getObject({ repo_id: handle.repo_id, path: o.path });
         const existingSha256 = existing ? sha256Hex(existing) : null;
+        // local-check: sdk_normalization — reused receipt id holds different bytes
         if (existing && existingSha256 === o.sha256) continue; // identical bytes already landed — nothing to do
         throw new LocalError(
           existing
@@ -5010,6 +4983,7 @@ export class Repos {
     const before = await this.status(options);
     const repoId = before.repo_id;
     if (!repoId) {
+      // local-check: argument — repo_id or project_id picks the vault
       throw new LocalError(
         options.repo_id || options.project_id
           ? "no vault is allocated for this project yet — nothing to fsck"
@@ -5276,9 +5250,11 @@ export class Repos {
     const before = await read();
     const h = before.vault_handover ?? null;
     if (!h) {
+      // local-check: sdk_normalization — transfer response carries no vault handover
       throw new LocalError("this transfer's project has no vault, so there is nothing to hand over", "handing over the transfer's vault", { code: "TRANSFER_HAS_NO_VAULT", details: { transfer_id: transferId } });
     }
     if (!h.recipient) {
+      // local-check: sdk_normalization — handover response names no recipient yet
       throw new LocalError(
         "the recipient has not named the principal that receives the source yet; they do that by running `run402 transfer accept`",
         "handing over the transfer's vault",
@@ -5353,6 +5329,7 @@ export class Repos {
    */
   #enrichEpochRotationRequiredForPinManifest(e: unknown, repoId: string): unknown {
     if (!isRun402Error(e) || (e as { code?: string }).code !== "EPOCH_ROTATION_REQUIRED") return e;
+    // local-check: sdk_normalization — enriches the gateway's EPOCH_ROTATION_REQUIRED refusal
     return new LocalError(
       `this vault requires a rotate_epoch admission before an ordinary pin-manifest publish is admissible (repo_id ${repoId}) — fold this SAME receipt into rotateEpoch({..., pending_confirmations: [{principal_id, ek_fingerprint, receipt}]}) instead of retrying this call`,
       "publishing a recipient_pin_manifest update",
@@ -5789,6 +5766,7 @@ export class Repos {
     const repoId = await this.#resolveRepoId(options);
     const keystore = new VaultKeystore(options.keystore_root !== undefined ? { rootDir: options.keystore_root } : {});
     const config = readMirrorConfig(keystore, repoId);
+    // local-check: local_state — no mirror configured in the keystore
     if (!config) throw new LocalError(`no mirror is configured for ${repoId}`, "verifying vault mirror", { code: "VAULT_MIRROR_NOT_CONFIGURED", details: { repo_id: repoId }, next_actions: [{ action: "run402 repos mirror <destination>" }] });
     const backend = openVaultMirrorBackend(config.destination, repoId, config.credential);
     return verifyVaultMirror(backend, { keystore });
@@ -5817,7 +5795,9 @@ export class Repos {
     let repoId = options.repo_id;
     if (!repoId) {
       const found = await discoverMirroredRepoIds(destination, options.credential);
+      // local-check: local_state — the client-held mirror holds no vault
       if (found.length === 0) throw new LocalError(`${options.source} holds no mirrored vault (no source/<repo_id>/ prefix found)`, "recovering vault", { code: "VAULT_MIRROR_EMPTY", details: { source: options.source } });
+      // local-check: local_state — the client-held mirror holds several vaults
       if (found.length > 1) throw new LocalError(`${options.source} holds ${found.length} mirrored vaults; pass repo_id to pick one`, "recovering vault", { code: "VAULT_MIRROR_AMBIGUOUS", details: { source: options.source, repo_ids: found }, next_actions: found.map((id) => ({ action: `recover --repo ${id}` })) });
       repoId = found[0]!;
     }
@@ -5851,6 +5831,7 @@ export class Repos {
   async #resolveRepoId(options: VaultHandleOptions): Promise<string> {
     if (options.repo_id) return options.repo_id;
     if (options.project_id) return (await this.forProject(options.project_id)).repo_id;
+    // local-check: argument — repo_id or project_id picks the vault
     throw new LocalError("pass repo_id, or project_id to resolve it from the control plane", "opening the vault", { code: "VAULT_UNRESOLVED" });
   }
 
@@ -6159,6 +6140,7 @@ export function parseVaultRemoteUrl(url: string): VaultRemoteAddress | null {
   if (m) return { org_id: m[1]!, project_id: m[2]! };
   const other = /^([A-Za-z][A-Za-z0-9+.-]*)::/.exec(trimmed);
   if (other && other[1] !== "run402") {
+    // local-check: sdk_normalization — the SDK parses the vault remote URL itself
     throw new LocalError(
       `remote scheme '${other[1]}::' is not supported; the one vault remote scheme is run402::<org>/<name>`,
       "parsing a vault remote address",

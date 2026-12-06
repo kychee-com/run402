@@ -39,12 +39,14 @@ export function createCiSessionCredentials(
   opts: CreateCiSessionCredentialsOptions,
 ): CiMarkedCredentialsProvider {
   if (!opts?.projectId) {
+    // local-check: argument — projectId is required
     throw new LocalError(
       "createCiSessionCredentials requires projectId",
       "creating CI session credentials",
     );
   }
   if (!opts.accessToken && !opts.getAccessToken) {
+    // local-check: argument — an access token source is required
     throw new LocalError(
       "createCiSessionCredentials requires accessToken or getAccessToken",
       "creating CI session credentials",
@@ -55,6 +57,7 @@ export function createCiSessionCredentials(
     async getAuth() {
       const token = opts.getAccessToken ? await opts.getAccessToken() : opts.accessToken;
       if (!token) {
+        // local-check: local_state — the token provider returned no token
         throw new LocalError(
           "CI session credentials did not return an access token",
           "authenticating with CI session",
@@ -82,6 +85,7 @@ export function githubActionsCredentials(
   opts: GithubActionsCredentialsOptions,
 ): CiMarkedCredentialsProvider {
   if (!opts?.projectId) {
+    // local-check: argument — projectId is required
     throw new LocalError(
       "githubActionsCredentials requires projectId",
       "creating GitHub Actions CI credentials",
@@ -118,6 +122,7 @@ async function requestGithubOidcToken(
   const requestUrl = env.ACTIONS_ID_TOKEN_REQUEST_URL;
   const requestToken = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
   if (!requestUrl || !requestToken) {
+    // local-check: local_state — GitHub Actions OIDC env vars missing
     throw new LocalError(
       "GitHub Actions OIDC environment is missing ACTIONS_ID_TOKEN_REQUEST_URL or ACTIONS_ID_TOKEN_REQUEST_TOKEN. Ensure the workflow has permissions: id-token: write.",
       "requesting GitHub Actions OIDC token",
@@ -131,6 +136,7 @@ async function requestGithubOidcToken(
   });
   const body = await res.json().catch(() => null) as { value?: unknown } | null;
   if (!res.ok || typeof body?.value !== "string" || body.value.length === 0) {
+    // local-check: sdk_normalization — GitHub OIDC token endpoint returned no token
     throw new LocalError(
       `GitHub Actions OIDC token request failed (HTTP ${res.status})`,
       "requesting GitHub Actions OIDC token",

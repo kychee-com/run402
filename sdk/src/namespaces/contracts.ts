@@ -308,17 +308,8 @@ export class Contracts {
    */
   async deploy(projectId: string, opts: ContractDeployOptions): Promise<ContractDeployResult> {
     if (typeof opts.bytecode !== "string" || opts.bytecode.length === 0) {
+      // local-check: argument — bytecode must be a string
       throw new LocalError("contracts.deploy requires non-empty bytecode (hex string)", "deploying contract");
-    }
-    if (!/^0x[0-9a-fA-F]+$/.test(opts.bytecode)) {
-      throw new LocalError("contracts.deploy bytecode must be 0x-prefixed hex", "deploying contract");
-    }
-    if (opts.bytecode.length % 2 !== 0) {
-      throw new LocalError("contracts.deploy bytecode must be even-length hex", "deploying contract");
-    }
-    const MAX_BYTES = 128 * 1024;
-    if ((opts.bytecode.length - 2) / 2 > MAX_BYTES) {
-      throw new LocalError(`contracts.deploy bytecode exceeds ${MAX_BYTES}-byte cap`, "deploying contract");
     }
     assertStringInSet(opts.chain, EVM_CHAINS, "chain", "deploying contract");
 

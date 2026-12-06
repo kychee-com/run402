@@ -60,6 +60,7 @@ import type {
 } from "../namespaces/vault.types.js";
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: sdk_normalization — host-blind prune plan and receipt checks
   throw new LocalError(message, context, { code, details, ...(nextActions ? { next_actions: nextActions } : {}) });
 }
 

@@ -78,6 +78,7 @@ export interface SendResult {
 const CONTEXT = "sending from a wallet";
 
 function badInput(message: string, code: string, details: Record<string, unknown>): LocalError {
+  // local-check: protects_local — checked before signing an on-chain send
   return new LocalError(message, CONTEXT, { code, details, next_actions: [{ type: "edit_request", why: message }] });
 }
 
@@ -105,6 +106,7 @@ async function chainFor(network: SendNetwork): Promise<Chain> {
 
 function insufficient(asset: string, address: string, needed: bigint, held: bigint, unit: "usd_micros" | "wei"): LocalError {
   const shortfall = needed - held;
+  // local-check: protects_local — balance short before signing an on-chain send
   return new LocalError(
     `${address} holds too little ${asset} for this send: ${shortfall} ${unit === "wei" ? "wei" : "USD micros"} short.`,
     CONTEXT,
@@ -165,6 +167,7 @@ export async function sendFromWallet(account: LocalAccount, opts: SendOptions, d
   if (from) {
     const owner = await publicClient.readContract({ address: from, abi: SMART_WALLET_ABI, functionName: "isOwnerAddress", args: [sender] });
     if (!owner) {
+      // local-check: protects_local — signer does not own the smart account
       throw new LocalError(`${sender} is not an owner of smart account ${from}.`, CONTEXT, {
         code: "SMART_ACCOUNT_NOT_OWNER",
         details: { smart_account: from, wallet: sender, network },
@@ -216,6 +219,7 @@ export async function sendFromWallet(account: LocalAccount, opts: SendOptions, d
   const explorerUrl = explorer ? `${explorer.replace(/\/$/, "")}/tx/${hash}` : hash;
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") {
+    // local-check: sdk_normalization — the chain reports the send reverted
     throw new LocalError(`The send transaction ${hash} reverted.`, CONTEXT, {
       code: "SEND_REVERTED",
       details: { tx_hash: hash, network, explorer_url: explorerUrl },

@@ -8,7 +8,7 @@
 
 import { gateSecret } from "../secret-gate.js";
 import type { Client } from "../kernel.js";
-import { LocalError, type NextAction } from "../errors.js";
+import type { NextAction } from "../errors.js";
 import { Transfers } from "./transfers.js";
 
 export interface AgentContact {
@@ -102,7 +102,6 @@ export interface AdminProjectFinanceResult {
   notes: string;
 }
 
-const FINANCE_WINDOWS = new Set<AdminFinanceWindow>(["24h", "7d", "30d", "90d"]);
 
 // ---------------------------------------------------------------------------
 // Owner notifications (v1.55).
@@ -919,12 +918,6 @@ export class Admin {
     opts: AdminProjectFinanceOptions = {},
   ): Promise<AdminProjectFinanceResult> {
     const window = opts.window ?? "30d";
-    if (!FINANCE_WINDOWS.has(window)) {
-      throw new LocalError(
-        `Invalid finance window: ${String(window)}. Expected one of: 24h, 7d, 30d, 90d.`,
-        "fetching project finance",
-      );
-    }
 
     const headers: Record<string, string> = { "X-Admin-Mode": "1" };
     if (opts.cookie) headers.Cookie = opts.cookie;

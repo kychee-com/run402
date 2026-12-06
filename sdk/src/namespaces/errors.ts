@@ -140,6 +140,7 @@ export class Errors {
    */
   async list(projectId: string, opts: ListErrorsOptions = {}): Promise<ErrorsPage> {
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("errors.list requires a projectId", "reading release error fingerprints");
     }
     return this.client.request<ErrorsPage>(
@@ -162,9 +163,11 @@ export class Errors {
    */
   async get(projectId: string, fingerprintId: string): Promise<ErrorFingerprintDetail> {
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("errors.get requires a projectId", "reading an error fingerprint");
     }
     if (!fingerprintId) {
+      // local-check: argument — fingerprintId picks the URL
       throw new LocalError("errors.get requires a fingerprintId", "reading an error fingerprint");
     }
     return this.client.request<ErrorFingerprintDetail>(
@@ -207,7 +210,9 @@ export class Errors {
     action: "resolve" | "ignore" | "reopen",
     context: string,
   ): Promise<ErrorStatusChange> {
+    // local-check: argument — projectId picks the URL
     if (!projectId) throw new LocalError(`errors.${action} requires a projectId`, context);
+    // local-check: argument — fingerprintId picks the URL
     if (!fingerprintId) throw new LocalError(`errors.${action} requires a fingerprintId`, context);
     return this.client.request<ErrorStatusChange>(
       `/projects/v1/${encodeURIComponent(projectId)}/errors/${encodeURIComponent(fingerprintId)}/${action}`,
@@ -244,9 +249,11 @@ export class Errors {
    */
   async watch(projectId: string, opts: WatchErrorsOptions): Promise<WatchErrorsResult> {
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("errors.watch requires a projectId", "watching release errors");
     }
     if (!opts || !opts.newIn) {
+      // local-check: argument — newIn drives the SDK's own poll and split
       throw new LocalError(
         'errors.watch requires opts.newIn (a release id or "active")',
         "watching release errors",
@@ -309,6 +316,7 @@ export class Errors {
     if (!lastPage) {
       // No poll ever succeeded.
       if (aborted) {
+        // local-check: sdk_normalization — the SDK's poll loop aborted with no result
         throw new LocalError(
           "errors.watch was aborted before any poll succeeded",
           "watching release errors",
@@ -318,6 +326,7 @@ export class Errors {
       // Reached only if the window elapsed with zero successful polls.
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the last poll failure unchanged
       if (lastError !== undefined) throw lastError;
+      // local-check: sdk_normalization — the SDK's poll loop produced no result
       throw new LocalError("errors.watch produced no result", "watching release errors");
     }
 

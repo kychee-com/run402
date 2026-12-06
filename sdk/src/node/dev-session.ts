@@ -242,6 +242,7 @@ export async function devSignIn(opts: DevSignInOptions): Promise<DevSignInResult
     }
     if (typeof waiting?.challenge_id !== "string") {
       const command = devLoginCommand({ email, target, branchProjectId: opts.branchProjectId });
+      // local-check: local_state — no pending code file on disk
       throw new LocalError(`No code is waiting for ${email} on ${projectId}.`, CONTEXT, {
         code: "DEV_LOGIN_NO_PENDING_CODE",
         hint: `Send one first: ${command}`,
@@ -252,6 +253,7 @@ export async function devSignIn(opts: DevSignInOptions): Promise<DevSignInResult
   } else {
     const sent = await auth.requestMagicLink(projectId, { email, delivery: "code" });
     if (!sent.challengeId) {
+      // local-check: sdk_normalization — the response carries no challenge id
       throw new LocalError(`The project did not send a sign-in code to ${email}.`, CONTEXT, {
         code: "DEV_LOGIN_CODE_UNAVAILABLE",
         // The gateway accepts every request the same way, sent or not, so that an
@@ -366,6 +368,7 @@ export async function ensureDevBranch(opts: {
   const { branches } = await opts.branches.list(parentProjectId);
   const branch = branches.find((b) => b.status === "active" && b.branch_project_id === branchProjectId);
   if (!branch) {
+    // local-check: argument — branch id the SDK picks from the listed branches
     throw new LocalError(`${branchProjectId} is not an active branch of ${parentProjectId}.`, "choosing the dev branch", {
       code: "DEV_BRANCH_NOT_FOUND",
       hint: `List them with 'run402 branches list --project ${parentProjectId}', or run 'run402 dev --branch' to use the '${DEV_BRANCH_NAME}' branch.`,
@@ -373,6 +376,7 @@ export async function ensureDevBranch(opts: {
   }
   const keys = (await opts.keysFor?.(branchProjectId)) ?? null;
   if (!keys?.anon_key || !keys.service_key) {
+    // local-check: local_state — this machine holds no keys for the branch
     throw new LocalError(`This machine does not hold the keys of branch ${branchProjectId}.`, "choosing the dev branch", {
       code: "DEV_BRANCH_KEYS_MISSING",
       hint: `Export them with 'run402 credentials project-keys export --project ${branchProjectId} --reveal', or run 'run402 dev --branch' (no id) to use the '${DEV_BRANCH_NAME}' branch, whose keys the gateway answers.`,

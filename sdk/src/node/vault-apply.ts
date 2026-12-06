@@ -103,6 +103,7 @@ export function createApplyDeployLane(options: ApplyDeployLaneOptions): ApplyDep
               // inventing a placeholder: the capture still publishes (with a
               // null digest, so nothing is mintable from it) and the outcome
               // is an honest `DEPLOY_FAILED_VAULTED`.
+              // local-check: sdk_normalization — plan response carries no apply_plan_sha256
               const missing = new LocalError(
                 "the gateway accepted a capture-bearing plan but returned no apply_plan_sha256; no activation token can be minted for it",
                 "planning a vault deploy",
@@ -127,12 +128,14 @@ export function createApplyDeployLane(options: ApplyDeployLaneOptions): ApplyDep
     },
     async commit(input: VaultDeployLaneCommitInput) {
       authorized.resolve(commitDeclaration(input));
+      // local-check: sdk_normalization — the SDK's own lane ran out of order
       if (!applyPromise) throw new LocalError("commit was called before plan", "committing vault deploy", { code: "VAULT_LANE_OUT_OF_ORDER" });
       result = await applyPromise;
       return result;
     },
     abandon(reason) {
       if (settled) return;
+      // local-check: sdk_normalization — the SDK's own lane was abandoned
       authorized.reject(
         reason instanceof Error
           ? reason
@@ -148,6 +151,7 @@ function commitDeclaration(input: VaultDeployLaneCommitInput): VaultCommitDeclar
   if (input.allow_unvaulted) return { allow_unvaulted: true, override_reason: input.allow_unvaulted.reason };
   const tokenId = input.activation_token?.object_id;
   if (!tokenId) {
+    // local-check: sdk_normalization — no activation token was minted locally
     throw new LocalError(
       "a vaulted commit needs an activation token and none was minted",
       "committing vault deploy",
@@ -299,6 +303,7 @@ export async function applyWithVault(options: ApplyWithVaultOptions): Promise<Ap
     lane.abandon(err);
     throw enrichCaptureRefusal(err, record.repo_id);
   } finally {
+    // local-check: sdk_normalization — the SDK's own lane ended uncommitted
     lane.abandon(new LocalError("the deploy ended without committing this plan", "committing vault deploy", { code: "VAULT_DEPLOY_ABANDONED" }));
   }
   return { mode: { kind: "vaulted", repo_id: record.repo_id }, deploy: lane.result(), vault };
@@ -330,6 +335,7 @@ function enrichCaptureRefusal(err: unknown, repoId: string): unknown {
   if (!isRun402Error(err)) return err;
   const e = err as { code?: string; message: string; details?: unknown; next_actions?: unknown[] };
   if (e.code !== "KEYSTORE_MISSING" && e.code !== "VAULT_REPO_STATE_MISSING") return err;
+  // local-check: local_state — this machine lacks the vault keystore
   return new LocalError(
     `${e.message} — this project's vault_policy is \`required\`, so a deploy from this machine needs the vault keystore`,
     "capturing for a vault-required deploy",

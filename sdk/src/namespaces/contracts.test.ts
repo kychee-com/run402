@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Run402 } from "../index.js";
-import { LocalError, ProjectCredentialNotFound } from "../errors.js";
+import { ApiError, LocalError, ProjectCredentialNotFound } from "../errors.js";
 import type { CredentialsProvider } from "../credentials.js";
 
 interface FetchCall {
@@ -595,5 +595,42 @@ describe("contracts.deleteSigner", () => {
     assert.equal(calls[0]!.method, "DELETE");
     assert.equal(calls[0]!.headers["X-Confirm-Delete"], "cwlt_abc");
     assert.equal(result.signer_id, "cwlt_abc");
+  });
+});
+
+describe("contracts.deploy", () => {
+  for (const bytecode of ["deadbeef", "0xabc", `0x${"00".repeat(128 * 1024 + 1)}`]) {
+    it(`sends bytecode the gateway judges (${bytecode.slice(0, 10)}…) and surfaces its 400`, async () => {
+      const gatewayBody = {
+        code: "VALIDATION_FAILED",
+        message: "invalid_bytecode",
+        next_actions: [{ type: "edit_request", why: "Change the request as the message describes." }],
+      };
+      const { fetch, calls } = mockFetch(() => jsonResponse(gatewayBody, 400));
+      const sdk = makeSdk(fetch);
+      await assert.rejects(
+        sdk.contracts.deploy("prj_known", { signerId: "cwlt_abc", chain: "base-mainnet", bytecode }),
+        (err: unknown) => {
+          assert.ok(err instanceof ApiError);
+          assert.equal(err.status, 400);
+          assert.equal(err.code, "VALIDATION_FAILED");
+          assert.deepEqual(err.body, gatewayBody);
+          return true;
+        },
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]!.url, "https://api.example.test/contracts/v1/deploy");
+      assert.equal((JSON.parse(String(calls[0]!.body)) as { bytecode: string }).bytecode, bytecode);
+    });
+  }
+
+  it("refuses a missing bytecode locally", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+    const sdk = makeSdk(fetch);
+    await assert.rejects(
+      sdk.contracts.deploy("prj_known", { signerId: "cwlt_abc", chain: "base-mainnet", bytecode: "" }),
+      LocalError,
+    );
+    assert.equal(calls.length, 0);
   });
 });

@@ -128,6 +128,7 @@ export function createFilePaymentAttemptStore(
         raw = readFileSync(path, "utf8");
       } catch (cause) {
         if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+        // local-check: local_state — local payment attempt file unreadable
         throw new LocalError(
           "The local x402 payment attempt could not be read.",
           "reading x402 payment attempt",
@@ -138,6 +139,7 @@ export function createFilePaymentAttemptStore(
       try {
         parsed = JSON.parse(raw) as unknown;
       } catch (cause) {
+        // local-check: local_state — local payment attempt file is not JSON
         throw new LocalError(
           "The local x402 payment attempt record is not valid JSON.",
           "reading x402 payment attempt",
@@ -145,6 +147,7 @@ export function createFilePaymentAttemptStore(
         );
       }
       if (!isPaymentAttemptRecord(parsed)) {
+        // local-check: local_state — local payment attempt record has a bad shape
         throw new LocalError(
           "The local x402 payment attempt record has an invalid shape.",
           "reading x402 payment attempt",
@@ -277,6 +280,7 @@ function mergedHeaders(input: RequestInfo | URL, init?: RequestInit): Headers {
 
 function assertPaymentAttemptId(value: string): void {
   if (!PAYMENT_ATTEMPT_ID_PATTERN.test(value)) {
+    // local-check: protects_local — attempt id becomes a local journal file name
     throw new LocalError(
       "Payment attempt id must match pat_ followed by 32 lowercase hexadecimal characters.",
       "reading x402 payment attempt",

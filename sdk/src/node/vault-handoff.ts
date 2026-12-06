@@ -94,6 +94,7 @@ export {
 export type { RedeemKind, HandoffKeyPrefixEntry, RedeemKeyParts, HandoffKeyParts, InviteKeyParts, HandoffSecrets };
 
 function fail(code: string, message: string, context: string, details?: unknown): never {
+  // local-check: sdk_normalization — host-blind handoff key and envelope checks
   throw new LocalError(message, context, { code, details });
 }
 

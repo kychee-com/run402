@@ -111,9 +111,11 @@ export class Escalations {
    */
   async raise(orgId: string, input: RaiseEscalationInput): Promise<RaisedEscalation> {
     if (!orgId) {
+      // local-check: argument — orgId builds the URL
       throw new LocalError("escalations.raise requires an orgId", "raising an escalation");
     }
     if (!input?.reason || !input.reason.trim()) {
+      // local-check: argument — reason is a required input
       throw new LocalError(
         "escalations.raise requires a reason — the argument for why a human is needed IS the escalation",
         "raising an escalation",
@@ -140,6 +142,7 @@ export class Escalations {
    */
   async list(orgId: string, opts: ListEscalationsOptions = {}): Promise<EscalationList> {
     if (!orgId) {
+      // local-check: argument — orgId builds the URL
       throw new LocalError("escalations.list requires an orgId", "listing escalations");
     }
     return this.client.request<EscalationList>(`${orgPath(orgId)}/escalations${listQuery(opts)}`, {
@@ -159,9 +162,11 @@ export class Escalations {
    */
   async get(orgId: string, escalationId: string, opts: GetEscalationOptions = {}): Promise<Escalation> {
     if (!orgId) {
+      // local-check: argument — orgId builds the URL
       throw new LocalError("escalations.get requires an orgId", "reading an escalation");
     }
     if (!escalationId) {
+      // local-check: argument — escalationId builds the URL
       throw new LocalError("escalations.get requires an escalationId", "reading an escalation");
     }
     const query = opts.include ? `?include=${encodeURIComponent(opts.include)}` : "";
@@ -179,9 +184,11 @@ export class Escalations {
    */
   async ack(orgId: string, escalationId: string): Promise<EscalationActionResult> {
     if (!orgId) {
+      // local-check: argument — orgId builds the URL
       throw new LocalError("escalations.ack requires an orgId", "acknowledging an escalation");
     }
     if (!escalationId) {
+      // local-check: argument — escalationId builds the URL
       throw new LocalError("escalations.ack requires an escalationId", "acknowledging an escalation");
     }
     return this.client.request<EscalationActionResult>(
@@ -197,9 +204,11 @@ export class Escalations {
    */
   async resolve(orgId: string, escalationId: string, note?: string): Promise<EscalationActionResult> {
     if (!orgId) {
+      // local-check: argument — orgId builds the URL
       throw new LocalError("escalations.resolve requires an orgId", "resolving an escalation");
     }
     if (!escalationId) {
+      // local-check: argument — escalationId builds the URL
       throw new LocalError("escalations.resolve requires an escalationId", "resolving an escalation");
     }
     return this.client.request<EscalationActionResult>(
@@ -217,6 +226,7 @@ export class Escalations {
   async ackWithToken(token: string): Promise<TokenAckResult> {
     gateSecret(this.client, "escalations.ackWithToken", token);
     if (!token) {
+      // local-check: argument — token is a required input
       throw new LocalError("escalations.ackWithToken requires a token", "acknowledging an escalation");
     }
     return this.client.request<TokenAckResult>("/escalations/v1/ack", {
@@ -234,6 +244,7 @@ export class Escalations {
    */
   async listContacts(orgId: string): Promise<EscalationContactList> {
     if (!orgId) {
+      // local-check: argument — orgId builds the URL
       throw new LocalError("escalations.listContacts requires an orgId", "listing escalation contacts");
     }
     return this.client.request<EscalationContactList>(`${orgPath(orgId)}/escalation-contacts`, {
@@ -253,9 +264,11 @@ export class Escalations {
    */
   async addContact(orgId: string, input: AddEscalationContactInput): Promise<EscalationContact> {
     if (!orgId) {
+      // local-check: argument — orgId builds the URL
       throw new LocalError("escalations.addContact requires an orgId", "adding an escalation contact");
     }
     if (!input?.email) {
+      // local-check: argument — email is a required input
       throw new LocalError("escalations.addContact requires an email", "adding an escalation contact");
     }
     const body: Record<string, unknown> = { email: input.email };
@@ -275,9 +288,11 @@ export class Escalations {
    */
   async removeContact(orgId: string, contactId: string): Promise<{ contact_id: string; revoked: boolean }> {
     if (!orgId) {
+      // local-check: argument — orgId builds the URL
       throw new LocalError("escalations.removeContact requires an orgId", "removing an escalation contact");
     }
     if (!contactId) {
+      // local-check: argument — contactId builds the URL
       throw new LocalError("escalations.removeContact requires a contactId", "removing an escalation contact");
     }
     return this.client.request<{ contact_id: string; revoked: boolean }>(

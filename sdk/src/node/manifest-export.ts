@@ -3,6 +3,7 @@ import { LocalError } from "../errors.js";
 import type { NormalizedDeployManifest } from "./deploy-manifest.js";
 
 export function manifestExportUnsupported(path: string, reason: string): never {
+  // local-check: sdk_normalization — the SDK cannot serialize this manifest input
   throw new LocalError(`Cannot export ${path}: ${reason}`, "exporting authoring manifest", {
     code: "MANIFEST_EXPORT_UNSUPPORTED", details: { field_paths: [path], reason },
     next_actions: [{ type: "edit_manifest", why: "Use supported declarative release inputs, then retry --print-manifest. --print-spec is SDK-native inspection only." }],

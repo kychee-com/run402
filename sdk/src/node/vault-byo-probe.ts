@@ -14,6 +14,7 @@ import type { VaultMirrorCredential, VaultMirrorDestination } from "./vault-mirr
 import { formatMirrorDestination } from "./vault-mirror-config.js";
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: local_state — probing the customer's own bucket before allocation
   throw new LocalError(message, context, { code, details, ...(nextActions ? { next_actions: nextActions } : {}) });
 }
 

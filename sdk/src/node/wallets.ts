@@ -67,6 +67,7 @@ export function readLocalWallet(): WalletData | null {
   try {
     return readWallet();
   } catch (err) {
+    // local-check: local_state — local wallet file is unreadable
     throw new LocalError((err as { message?: string } | null)?.message ?? "wallet.json is malformed", "reading the local wallet", {
       code: "BAD_WALLET_FILE",
       hint: "Back up ~/.config/run402/wallet.json and run 'run402 init' to recreate it.",
@@ -345,6 +346,7 @@ function shortAddr(a: string | null | undefined): string | null {
 }
 
 function badUsage(message: string, hint?: string, details?: unknown): LocalError {
+  // local-check: argument — bad usage of a local wallet command
   return new LocalError(message, CONTEXT, { code: "BAD_USAGE", ...(hint !== undefined ? { hint } : {}), ...(details !== undefined ? { details } : {}) });
 }
 
@@ -352,6 +354,7 @@ function requireName(name: string | undefined | null, what = "wallet name"): str
   if (!name) throw badUsage(`Missing ${what}.`, "run402 wallets --help");
   if (name === DEFAULT) return name;
   if (!isValidProfileName(name)) {
+    // local-check: local_state — wallet name becomes a local profile directory
     throw new LocalError(`Invalid ${what} ${JSON.stringify(describeRejectedValue(name))}.`, CONTEXT, {
       code: "BAD_WALLET_NAME",
       hint: "Names must match /^[a-z0-9][a-z0-9_-]{0,63}$/ (lowercase letters, digits, '_' and '-').",
@@ -475,6 +478,7 @@ export class NodeWallets extends Wallets {
     gateSecret(this.#client, "wallets.create", name, opts);
     const label = requireName(name);
     if (profileExists(label)) {
+      // local-check: local_state — a local wallet profile already has this name
       throw new LocalError(`A wallet named '${label}' already exists.`, CONTEXT, { code: "WALLET_EXISTS", hint: "run402 wallets list", details: { name: label } });
     }
     const requested = opts.rail ?? "x402";
@@ -526,6 +530,7 @@ export class NodeWallets extends Wallets {
     try {
       renameProfile(from, to);
     } catch (e) {
+      // local-check: local_state — renaming the local profile failed
       throw new LocalError((e as Error)?.message ?? "rename failed", CONTEXT, { code: "WALLET_RENAME_FAILED", details: { from, to } });
     }
     if (getDefaultWallet() === from) setDefaultWallet(to);
@@ -594,10 +599,12 @@ export class NodeWallets extends Wallets {
       throw new LocalError("'default' is reserved.", CONTEXT, { code: "BAD_WALLET_NAME", details: { name: label } });
     }
     if (profileExists(label)) {
+      // local-check: local_state — a local wallet profile already has this name
       throw new LocalError(`A wallet named '${label}' already exists.`, CONTEXT, { code: "WALLET_EXISTS", details: { name: label } });
     }
     const key = (typeof privateKey === "function" ? privateKey() : privateKey).trim();
     if (!PRIVATE_KEY_RE.test(key)) {
+      // local-check: local_state — imported key is stored and used locally
       throw new LocalError("Key must be a 0x-prefixed 64-hex secp256k1 private key.", CONTEXT, { code: "BAD_PRIVATE_KEY", details: { name: label } });
     }
     const { privateKeyToAccount } = await import("viem/accounts");
@@ -605,6 +612,7 @@ export class NodeWallets extends Wallets {
     try {
       address = privateKeyToAccount(key as `0x${string}`).address;
     } catch (e) {
+      // local-check: local_state — imported key cannot derive an address locally
       throw new LocalError(`Invalid private key: ${(e as Error)?.message}`, CONTEXT, { code: "BAD_PRIVATE_KEY", details: { name: label } });
     }
     const created = new Date().toISOString();
@@ -621,11 +629,13 @@ export class NodeWallets extends Wallets {
       throw new LocalError("'default' is reserved.", CONTEXT, { code: "BAD_WALLET_NAME", details: { name: label } });
     }
     if (profileExists(label)) {
+      // local-check: local_state — a local wallet profile already has this name
       throw new LocalError(`A wallet named '${label}' already exists.`, CONTEXT, { code: "WALLET_EXISTS", details: { name: label } });
     }
     const keyArn = typeof kms?.keyId === "string" ? kms.keyId.trim() : "";
     const region = KMS_KEY_ARN_RE.exec(keyArn)?.[1];
     if (!region) {
+      // local-check: argument — the SDK parses the KMS ARN locally for its region
       throw new LocalError("--kms takes a KMS key ARN (arn:aws:kms:<region>:<account>:key/<id>).", CONTEXT, {
         code: "BAD_KMS_KEY_ARN",
         details: { name: label },
@@ -658,6 +668,7 @@ export class NodeWallets extends Wallets {
     }
     const wallet = await this.#client.credentials.readWallet?.();
     if (!wallet) {
+      // local-check: local_state — no local wallet to sign the send
       throw new LocalError("No local wallet to send from.", CONTEXT, {
         code: "NO_WALLET",
         next_actions: [initializeWalletAction()],

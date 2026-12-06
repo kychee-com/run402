@@ -273,7 +273,7 @@ describe("r.org(id).setSlug", () => {
 });
 
 describe("r.org(id).setPayoutWallet", () => {
-  it("PATCHes { signer_id } when a signer is selected, and refuses both or neither (app-wallet)", async () => {
+  it("PATCHes { signer_id } when a signer is selected (app-wallet)", async () => {
     const { fetch } = mockFetch((call) => {
       assert.equal(call.method, "PATCH");
       assert.deepEqual(parseBody(call.body), { signer_id: "cwlt_e84851c19e9d431da7be48cc" });
@@ -284,8 +284,26 @@ describe("r.org(id).setPayoutWallet", () => {
     });
     const result = await makeSdk(fetch).org("org_abc").setPayoutWallet({ signerId: "cwlt_e84851c19e9d431da7be48cc" });
     assert.equal(result.recovery.mode, "signer");
-    await assert.rejects(() => makeSdk(fetch).org("org_abc").setPayoutWallet({ signerId: "cwlt_x", walletAddress: null }), /exactly one/);
-    await assert.rejects(() => makeSdk(fetch).org("org_abc").setPayoutWallet({} as never), /exactly one/);
+  });
+
+  it("sends both fields when both are set, and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({
+      code: "VALIDATION_FAILED",
+      message: "send wallet_address or signer_id, not both",
+      next_actions: [{ type: "edit_request", why: "Fix the flagged fields and re-submit." }],
+    }, 400));
+    await assert.rejects(
+      () => makeSdk(fetch).org("org_abc").setPayoutWallet({ signerId: "cwlt_x", walletAddress: null }),
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.equal(err.nextActions?.[0]?.type, "edit_request");
+        return true;
+      },
+    );
+    assert.equal(calls.length, 1);
+    assert.deepEqual(parseBody(calls[0]!.body), { wallet_address: null, signer_id: "cwlt_x" });
   });
 
 
@@ -347,12 +365,18 @@ describe("r.org(id).setPayoutWallet", () => {
     assert.equal(result.recovery.code, "PAYOUT_WALLET_REQUIRED");
   });
 
-  it("throws a LocalError when walletAddress is omitted", async () => {
-    const { fetch } = mockFetch(() => jsonResponse({}));
+  it("sends an empty body when neither field is set, and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({
+      code: "VALIDATION_FAILED",
+      message: "wallet_address or signer_id is required (wallet_address: null clears)",
+      next_actions: [{ type: "edit_request", why: "Fix the flagged fields and re-submit." }],
+    }, 400));
     await assert.rejects(
       () => makeSdk(fetch).org("org_abc").setPayoutWallet({} as { walletAddress: string | null }),
-      isLocalError,
+      (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === "VALIDATION_FAILED",
     );
+    assert.equal(calls.length, 1);
+    assert.deepEqual(parseBody(calls[0]!.body), {});
   });
 });
 
@@ -398,13 +422,24 @@ describe("r.orgs.lightningReceiver", () => {
     assert.equal(calls.length, 2);
   });
 
-  it("refuses a pairing that is not a nostr+walletconnect:// URI before any request", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("sends a pairing that is not a nostr+walletconnect:// URI and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({
+      code: "VALIDATION_FAILED",
+      message: "nwc_uri must be a nostr+walletconnect:// pairing URI carrying a relay and a secret.",
+      next_actions: [{ type: "edit_request", why: "Fix the flagged fields and re-submit." }],
+    }, 400));
     await assert.rejects(
       () => makeSdk(fetch).orgs.lightningReceiver.set({ orgId: "org_abc", nwcUri: "https://not-a-pairing.example" }),
-      isLocalError,
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.equal(err.nextActions?.[0]?.type, "edit_request");
+        return true;
+      },
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(parseBody(calls[0]!.body), { nwc_uri: "https://not-a-pairing.example" });
   });
 });
 

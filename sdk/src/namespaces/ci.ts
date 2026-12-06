@@ -5,6 +5,7 @@ import type { Client } from "../kernel.js";
 import { LocalError, Run402DeployError, Unauthorized, isRun402Error } from "../errors.js";
 import type { PlanRequest, ReleaseSpec } from "./deploy.types.js";
 import type {
+  CiAllowedAction,
   CiBindingRow,
   CiCreateBindingInput,
   CiDelegationValues,
@@ -39,12 +40,6 @@ const TOKEN_EXCHANGE_GRANT_TYPE =
   "urn:ietf:params:oauth:grant-type:token-exchange" as const;
 const TOKEN_EXCHANGE_SUBJECT_TOKEN_TYPE =
   "urn:ietf:params:oauth:token-type:jwt" as const;
-const MAX_SUBJECT_MATCH_CHARS = 256;
-const MAX_RESOURCE_URI_BYTES = 4096;
-const MAX_STATEMENT_BYTES = 8192;
-const CI_ROUTE_SCOPE_LIMIT = 100;
-const CI_ROUTE_SCOPE_BYTE_LIMIT = 256;
-const NONCE_RE = /^[0-9a-f]{16,64}$/;
 const CI_DEPLOY_SPEC_ALLOWED_KEYS = new Set([
   "project_id",
   "database",
@@ -63,13 +58,8 @@ export class Ci {
   constructor(private readonly client: Client) {}
 
   async createBinding(input: CiCreateBindingInput): Promise<CiBindingRow> {
-    if (input?.provider !== CI_GITHUB_ACTIONS_PROVIDER) {
-      throw new LocalError(
-        'ci.createBinding provider must be "github-actions" in v1',
-        "creating CI binding",
-      );
-    }
-    if (!input.signed_delegation) {
+    if (!input?.signed_delegation) {
+      // local-check: argument — signed_delegation is a required input
       throw new LocalError(
         "ci.createBinding requires signed_delegation",
         "creating CI binding",
@@ -99,6 +89,7 @@ export class Ci {
 
   async listBindings(input: CiListBindingsInput): Promise<CiListBindingsResult> {
     if (!input?.project) {
+      // local-check: argument — project id builds the query string
       throw new LocalError(
         "ci.listBindings requires { project }",
         "listing CI bindings",
@@ -113,6 +104,7 @@ export class Ci {
 
   async getBinding(bindingId: string): Promise<CiBindingRow> {
     if (!bindingId) {
+      // local-check: argument — binding id builds the URL
       throw new LocalError("ci.getBinding requires a binding id", "getting CI binding");
     }
     return this.client.request<CiBindingRow>(
@@ -123,6 +115,7 @@ export class Ci {
 
   async revokeBinding(bindingId: string): Promise<CiBindingRow> {
     if (!bindingId) {
+      // local-check: argument — binding id builds the URL
       throw new LocalError("ci.revokeBinding requires a binding id", "revoking CI binding");
     }
     return this.client.request<CiBindingRow>(
@@ -157,12 +150,14 @@ export class Ci {
     assetKeyScopes: readonly string[],
   ): Promise<CiBindingRow> {
     if (!bindingId) {
+      // local-check: argument — binding id builds the URL
       throw new LocalError(
         "ci.setAssetKeyScopes requires a binding id",
         "updating CI binding asset_key_scopes",
       );
     }
     if (!Array.isArray(assetKeyScopes)) {
+      // local-check: argument — asset_key_scopes must be an array
       throw new LocalError(
         "ci.setAssetKeyScopes requires asset_key_scopes as an array",
         "updating CI binding asset_key_scopes",
@@ -181,6 +176,7 @@ export class Ci {
   async exchangeToken(input: CiTokenExchangeInput): Promise<CiTokenExchangeResponse> {
     gateSecret(this.client, "ci.exchangeToken", input);
     if (!input?.project_id || !input.subject_token) {
+      // local-check: argument — required project_id and subject_token
       throw new LocalError(
         "ci.exchangeToken requires { project_id, subject_token }",
         "exchanging CI OIDC token",
@@ -231,9 +227,11 @@ export function normalizeCiDelegationValues(
   values: CiDelegationValues,
 ): NormalizedCiDelegationValues {
   if (!values || typeof values !== "object") {
+    // local-check: argument — delegation values must be an object
     throw new LocalError("CI delegation values must be an object", "validating CI delegation");
   }
   if (!values.project_id) {
+    // local-check: argument — project_id builds the signed delegation
     throw new LocalError("CI delegation project_id is required", "validating CI delegation");
   }
   const subject_match = validateCiSubjectMatch(values.subject_match);
@@ -241,12 +239,6 @@ export function normalizeCiDelegationValues(
   const allowed_actions = normalizeAllowedActions(values.allowed_actions);
   const allowed_events = normalizeAllowedList(values.allowed_events, "allowed_events");
   const route_scopes = normalizeCiRouteScopes(values.route_scopes);
-  if (allowed_events.length === 0) {
-    throw new LocalError(
-      "CI delegation allowed_events must contain at least one event",
-      "validating CI delegation",
-    );
-  }
   return {
     project_id: values.project_id,
     issuer: values.issuer ?? CI_GITHUB_ACTIONS_ISSUER,
@@ -293,13 +285,6 @@ export function buildCiDelegationStatement(values: CiDelegationValues): string {
     "",
     "Revoke at any time via the run402 CLI or POST /ci/v1/bindings/:id/revoke. Revocation stops future CI gateway requests but does not undo already-deployed code, stop in-flight deploy operations, rotate exfiltrated keys, or remove deployed functions. Recovery from a compromise: revoke the binding, then SIWE-deploy a known-good release that overwrites the malicious code, and rotate any service-role key the deployed code may have read.",
   ].join("\n");
-
-  if (new TextEncoder().encode(statement).byteLength > MAX_STATEMENT_BYTES) {
-    throw new LocalError(
-      `CI delegation Statement exceeds ${MAX_STATEMENT_BYTES} bytes`,
-      "building CI delegation statement",
-    );
-  }
   return statement;
 }
 
@@ -321,53 +306,21 @@ export function buildCiDelegationResourceUri(values: CiDelegationValues): string
     parts.push(`github_repository_id=${encodeRfc3986(v.github_repository_id)}`);
   }
   parts.push(`nonce=${encodeRfc3986(v.nonce)}`);
-  const uri = `run402-ci-delegation:v1?${parts.join("&")}`;
-  if (new TextEncoder().encode(uri).byteLength > MAX_RESOURCE_URI_BYTES) {
-    throw new LocalError(
-      `CI delegation Resource URI exceeds ${MAX_RESOURCE_URI_BYTES} bytes`,
-      "building CI delegation resource URI",
-    );
-  }
-  return uri;
+  return `run402-ci-delegation:v1?${parts.join("&")}`;
 }
 
 export function validateCiSubjectMatch(subject: string): string {
   if (typeof subject !== "string" || subject.length === 0) {
+    // local-check: argument — subject_match must be a string
     throw new LocalError("CI subject_match must be a non-empty string", "validating CI subject");
-  }
-  if (subject.length > MAX_SUBJECT_MATCH_CHARS) {
-    throw new LocalError(
-      `CI subject_match must be ${MAX_SUBJECT_MATCH_CHARS} characters or fewer`,
-      "validating CI subject",
-    );
-  }
-  if (/[\x00-\x1f\x7f]/.test(subject)) {
-    throw new LocalError("CI subject_match must not contain control characters", "validating CI subject");
-  }
-  const firstWildcard = subject.indexOf("*");
-  if (firstWildcard >= 0) {
-    if (subject === "*") {
-      throw new LocalError("CI subject_match cannot be a bare wildcard", "validating CI subject");
-    }
-    if (firstWildcard !== subject.length - 1) {
-      throw new LocalError(
-        "CI subject_match wildcard is only allowed as the final character",
-        "validating CI subject",
-      );
-    }
-    if (subject.indexOf("*", firstWildcard + 1) >= 0) {
-      throw new LocalError("CI subject_match can contain at most one wildcard", "validating CI subject");
-    }
   }
   return subject;
 }
 
 export function validateCiNonce(nonce: string): string {
-  if (typeof nonce !== "string" || !NONCE_RE.test(nonce)) {
-    throw new LocalError(
-      "CI delegation nonce must be lowercase hex between 16 and 64 characters",
-      "validating CI nonce",
-    );
+  if (typeof nonce !== "string" || nonce.length === 0) {
+    // local-check: argument — nonce must be a string; it builds the signed delegation
+    throw new LocalError("CI delegation nonce must be a non-empty string", "validating CI nonce");
   }
   return nonce;
 }
@@ -375,74 +328,19 @@ export function validateCiNonce(nonce: string): string {
 export function normalizeCiRouteScopes(values: readonly string[] | undefined | null): string[] {
   if (values === undefined || values === null) return [];
   if (!Array.isArray(values)) {
+    // local-check: argument — route_scopes must be an array
     throw new LocalError("CI delegation route_scopes must be an array", "validating CI route scopes");
   }
-  if (values.length > CI_ROUTE_SCOPE_LIMIT) {
-    throw new LocalError(
-      `CI delegation route_scopes must contain ${CI_ROUTE_SCOPE_LIMIT} entries or fewer`,
-      "validating CI route scopes",
-    );
-  }
-  const seen = new Set<string>();
-  const out: string[] = [];
-  values.forEach((value, index) => {
-    const normalized = validateCiRouteScope(value, `route_scopes.${index}`);
-    const identity = routeScopeIdentity(normalized);
-    if (seen.has(identity)) {
-      throw new LocalError(
-        `CI delegation route_scopes contains duplicate route pattern after normalization: ${normalized}`,
-        "validating CI route scopes",
-      );
-    }
-    seen.add(identity);
-    out.push(normalized);
-  });
-  return out.sort(compareAscii);
+  return values
+    .map((value, index) => validateCiRouteScope(value, `route_scopes.${index}`))
+    .sort(compareAscii);
 }
 
 export function validateCiRouteScope(value: string, resource = "route_scopes"): string {
   if (typeof value !== "string" || value.length === 0) {
+    // local-check: argument — each route scope must be a string
     throw new LocalError(
       `CI delegation ${resource} must be a non-empty string`,
-      "validating CI route scopes",
-    );
-  }
-  if (!value.startsWith("/")) {
-    throw new LocalError(
-      `CI delegation ${resource} must start with /; use route scopes such as /api or /api/*`,
-      "validating CI route scopes",
-    );
-  }
-  if (new TextEncoder().encode(value).byteLength > CI_ROUTE_SCOPE_BYTE_LIMIT) {
-    throw new LocalError(
-      `CI delegation ${resource} exceeds ${CI_ROUTE_SCOPE_BYTE_LIMIT} bytes`,
-      "validating CI route scopes",
-    );
-  }
-  if (value.includes("?")) {
-    throw new LocalError(
-      `CI delegation ${resource} must not include a query string`,
-      "validating CI route scopes",
-    );
-  }
-  try {
-    decodeURI(value);
-  } catch {
-    throw new LocalError(
-      `CI delegation ${resource} contains invalid percent encoding`,
-      "validating CI route scopes",
-    );
-  }
-  const wildcardIndex = value.indexOf("*");
-  if (wildcardIndex >= 0 && !value.endsWith("/*")) {
-    throw new LocalError(
-      `CI delegation ${resource} wildcards are only supported as final /*`,
-      "validating CI route scopes",
-    );
-  }
-  if (value === "*" || value === "/*") {
-    throw new LocalError(
-      `CI delegation ${resource} prefix wildcard must include a path segment before /*`,
       "validating CI route scopes",
     );
   }
@@ -485,23 +383,18 @@ export function assertCiDeployableSpec(specOrPlanBody: ReleaseSpec | PlanRequest
   }
 }
 
-function normalizeAllowedActions(values: readonly string[] | undefined): ["deploy"] {
-  const actions = normalizeAllowedList(values, "allowed_actions");
-  if (actions.length !== 1 || actions[0] !== "deploy") {
-    throw new LocalError(
-      'CI delegation allowed_actions must be exactly ["deploy"] in v1',
-      "validating CI delegation",
-    );
-  }
-  return ["deploy"];
+function normalizeAllowedActions(values: readonly string[] | undefined): CiAllowedAction[] {
+  return normalizeAllowedList(values, "allowed_actions") as CiAllowedAction[];
 }
 
 function normalizeAllowedList(values: readonly string[] | undefined, field: string): string[] {
   if (!Array.isArray(values)) {
+    // local-check: argument — the list must be an array
     throw new LocalError(`CI delegation ${field} must be an array`, "validating CI delegation");
   }
   const cleaned = values.map((value) => {
     if (typeof value !== "string" || value.length === 0) {
+      // local-check: argument — list entries must be strings
       throw new LocalError(
         `CI delegation ${field} must contain only non-empty strings`,
         "validating CI delegation",
@@ -522,14 +415,6 @@ function encodeCiResourceComponent(value: string): string {
   // The gateway canonical builder uses encodeURIComponent here; in particular,
   // final-wildcard route scopes render `/admin/*` as `%2Fadmin%2F*`.
   return encodeURIComponent(value);
-}
-
-function routeScopeIdentity(pattern: string): string {
-  return pattern.endsWith("/*") ? `prefix:${pattern}` : `exact:${normalizeExactRoute(pattern)}`;
-}
-
-function normalizeExactRoute(pattern: string): string {
-  return pattern.length > 1 && pattern.endsWith("/") ? pattern.slice(0, -1) : pattern;
 }
 
 function compareAscii(a: string, b: string): number {

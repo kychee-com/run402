@@ -862,6 +862,7 @@ function assertLogicalResourceName(value: string): void {
 }
 
 function appSpecInvalid(message: string, details?: Record<string, unknown>): LocalError {
+  // local-check: sdk_normalization — the local app manifest the SDK plans from
   return new LocalError(message, APP_SPEC_ERROR_CONTEXT, {
     code: "APP_SPEC_INVALID",
     details,

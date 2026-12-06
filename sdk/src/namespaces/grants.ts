@@ -58,12 +58,15 @@ export class Grants {
   async create(projectId: string, input: CreateGrantInput): Promise<GrantCreateResult> {
     gateSecret(this.client, "grants.create", projectId, input);
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("grants.create requires a projectId", "creating project grant");
     }
     if (!input?.wallet) {
+      // local-check: argument — missing required wallet argument
       throw new LocalError("grants.create requires { wallet }", "creating project grant");
     }
     if (!input?.capability) {
+      // local-check: argument — missing required capability argument
       throw new LocalError("grants.create requires { capability }", "creating project grant");
     }
     const body: Record<string, unknown> = {
@@ -87,6 +90,7 @@ export class Grants {
    */
   async list(projectId: string): Promise<GrantListResult> {
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("grants.list requires a projectId", "listing project grants");
     }
     return this.client.request<GrantListResult>(`${projectPath(projectId)}/grants`, {
@@ -101,9 +105,11 @@ export class Grants {
    */
   async revoke(projectId: string, grantId: string): Promise<GrantRevokeResult> {
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("grants.revoke requires a projectId", "revoking project grant");
     }
     if (!grantId) {
+      // local-check: argument — grantId picks the URL
       throw new LocalError("grants.revoke requires a grantId", "revoking project grant");
     }
     return this.client.request<GrantRevokeResult>(
@@ -120,9 +126,11 @@ export class Grants {
   async createKey(projectId: string, grantId: string, input: GrantKeyInput = {}): Promise<GrantKeyCreateResult> {
     gateSecret(this.client, "grants.createKey", projectId, grantId, input);
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("grants.createKey requires a projectId", "minting grant key");
     }
     if (!grantId) {
+      // local-check: argument — grantId picks the URL
       throw new LocalError("grants.createKey requires a grantId", "minting grant key");
     }
     return this.client.request<GrantKeyCreateResult>(
@@ -137,9 +145,11 @@ export class Grants {
    */
   async revokeKey(projectId: string, keyId: string): Promise<GrantKeyRevokeResult> {
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("grants.revokeKey requires a projectId", "revoking grant key");
     }
     if (!keyId) {
+      // local-check: argument — keyId picks the URL
       throw new LocalError("grants.revokeKey requires a keyId", "revoking grant key");
     }
     return this.client.request<GrantKeyRevokeResult>(
@@ -156,9 +166,11 @@ export class Grants {
   async rotateKey(projectId: string, keyId: string): Promise<GrantKeyRotateResult> {
     gateSecret(this.client, "grants.rotateKey", projectId, keyId);
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("grants.rotateKey requires a projectId", "rotating grant key");
     }
     if (!keyId) {
+      // local-check: argument — keyId picks the URL
       throw new LocalError("grants.rotateKey requires a keyId", "rotating grant key");
     }
     return this.client.request<GrantKeyRotateResult>(

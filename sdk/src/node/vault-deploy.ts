@@ -161,6 +161,7 @@ export function overrideJournalDir(keystore: VaultKeystore): string {
 }
 
 export function overrideJournalPath(keystore: VaultKeystore, operationId: string): string {
+  // local-check: protects_local — operation id becomes a local journal file name
   if (!/^[A-Za-z0-9_.-]{1,128}$/.test(operationId)) throw new LocalError("operation_id is not a safe file name", "resolving override journal path", { code: "VAULT_BAD_ID" });
   return join(overrideJournalDir(keystore), `${operationId}.json`);
 }
@@ -217,6 +218,7 @@ export function matchCaptureReceipt(receipt: VaultCaptureReceipt, expected: { re
  */
 export function checkAuthorizationEpoch(tokenEpoch: string, installedEpoch: string): void {
   if (tokenEpoch === installedEpoch) return;
+  // local-check: sdk_normalization — vault authorization epoch is checked client-side
   throw new LocalError(
     `authorization_epoch ${tokenEpoch} is not the installed epoch ${installedEpoch}; the authorization was issued under a superseded epoch`,
     "checking authorization epoch",
@@ -335,6 +337,7 @@ async function assertCapturedSetUnchanged(
     observed_digest: capturedSetDigest(now),
     ...(context.generation !== undefined ? { generation: context.generation } : {}),
   };
+  // local-check: local_state — local source tree changed since capture
   throw new LocalError(
     `the captured source changed between capture and commit (${driftSummary(drift)}); refusing to activate artifacts the vaulted snapshot ${snapshot.oid} does not describe`,
     "verifying snapshot correspondence",
@@ -469,6 +472,7 @@ export async function runVaultDeploy(options: VaultDeployOptions): Promise<Vault
   try {
     token = await vault.transport.exchangeActivationToken({ repo_id: vault.repoId, operation_id: planned.operation_id, capture_receipt: pub.capture_receipt });
     const problems = checkActivationTokenBinding(token, { repo_id: vault.repoId, operation_id: planned.operation_id, generation: pub.generation, head_sha256: pub.head_sha256, capture_id: captureId, apply_plan_sha256: planned.apply_plan_sha256, snapshot_oid_hmac: snapshotOidHmac });
+    // local-check: sdk_normalization — refuse a minted token that does not bind this deploy
     if (problems.length > 0) throw new LocalError(`the minted activation token does not bind this deploy (${problems.join(", ")}); refusing to present it`, "checking activation token", { code: "VAULT_TOKEN_BINDING_MISMATCH", details: { problems } });
     // the mint validates the receipt's epoch against the installed one, so a minted token's epoch
     // must equal the receipt's — a difference means the epoch moved under us.
@@ -516,10 +520,13 @@ export async function drainOverrideJournals(vault: Vault, options: { now?: () =>
         j = { ...j, publication_state: "published", generation: pub.generation, head_sha256: pub.head_sha256, capture_receipt: pub.capture_receipt, updated_at: formatVaultTimestamp(now()) };
         writeOverrideJournal(vault.keystore, j);
       }
+      // local-check: local_state — local override journal lacks the capture receipt
       if (!j.capture_receipt || !j.head_sha256) throw new LocalError("the journaled publication has no capture receipt to present", "draining override journal", { code: "VAULT_CAPTURE_RECEIPT_MISSING" });
       const match = matchCaptureReceipt(j.capture_receipt, { repo_id: j.repo_id, capture_id: j.capture_id, apply_plan_sha256: j.apply_plan_sha256, snapshot_oid_hmac: j.snapshot_oid_hmac, head_sha256: j.head_sha256 });
+      // local-check: sdk_normalization — capture receipt does not match the journaled operation
       if (!match.equal) throw new LocalError(`the capture receipt does not match the journaled operation on ${match.mismatched_fields.join(", ")}; the advisory persists`, "draining override journal", { code: "VAULT_OVERRIDE_COMPLETION_MISMATCH", details: match });
       const res = await vault.transport.submitOverrideCompletion({ repo_id: j.repo_id, operation_id: j.operation_id, capture_receipt: j.capture_receipt });
+      // local-check: sdk_normalization — unexpected response: advisory not cleared
       if (!res.cleared) throw new LocalError("the platform did not clear the override advisory", "draining override journal", { code: "VAULT_OVERRIDE_COMPLETION_REFUSED" });
       j = { ...j, publication_state: "completed", updated_at: formatVaultTimestamp(now()) };
       writeOverrideJournal(vault.keystore, j);

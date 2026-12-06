@@ -464,28 +464,28 @@ describe("CI canonical delegation builders", () => {
 });
 
 describe("CI validation helpers", () => {
-  it("rejects invalid subject patterns", () => {
-    const invalid = ["", "*", "repo:*:bad", "repo:a*b*", `repo:${"x".repeat(260)}`, "repo:\nnope"];
-    for (const subject of invalid) {
-      assert.throws(() => validateCiSubjectMatch(subject), LocalError, subject);
+  it("refuses locally only a missing or non-string subject_match", () => {
+    assert.throws(() => validateCiSubjectMatch(""), LocalError);
+    assert.throws(() => validateCiSubjectMatch(undefined as unknown as string), LocalError);
+    // Value rules (wildcards, length, control characters) are the gateway's.
+    for (const subject of ["*", "repo:*:bad", "repo:a*b*", `repo:${"x".repeat(260)}`]) {
+      assert.equal(validateCiSubjectMatch(subject), subject);
     }
   });
 
-  it("rejects invalid nonce values", () => {
-    const invalid = ["", "DEADBEEF00112233", "abc", "g".repeat(16), "a".repeat(65)];
-    for (const nonce of invalid) {
-      assert.throws(() => validateCiNonce(nonce), LocalError, nonce);
+  it("refuses locally only a missing or non-string nonce", () => {
+    assert.throws(() => validateCiNonce(""), LocalError);
+    assert.throws(() => validateCiNonce(42 as unknown as string), LocalError);
+    // The lowercase-hex 16-64 format is the gateway's rule.
+    for (const nonce of ["DEADBEEF00112233", "abc", "a".repeat(65)]) {
+      assert.equal(validateCiNonce(nonce), nonce);
     }
   });
 
-  it("rejects v1 actions other than deploy", () => {
-    assert.throws(
-      () => normalizeCiDelegationValues({ ...CANONICAL, allowed_actions: ["deploy", "delete"] }),
-      /allowed_actions/,
-    );
-    assert.throws(
-      () => normalizeCiDelegationValues({ ...CANONICAL, allowed_actions: [] }),
-      /allowed_actions/,
+  it("passes allowed_actions through to the gateway, deduplicated and sorted", () => {
+    assert.deepEqual(
+      normalizeCiDelegationValues({ ...CANONICAL, allowed_actions: ["delete", "deploy", "deploy"] as never }).allowed_actions,
+      ["delete", "deploy"],
     );
   });
 
@@ -493,18 +493,52 @@ describe("CI validation helpers", () => {
     assert.deepEqual([...V1_CI_ALLOWED_EVENTS_DEFAULT], ["push", "workflow_dispatch"]);
   });
 
-  it("normalizes and validates CI route scopes", () => {
+  it("normalizes CI route scopes and leaves their value rules to the gateway", () => {
     assert.equal(validateCiRouteScope("/admin/*"), "/admin/*");
     assert.deepEqual(
       normalizeCiRouteScopes(["/admin/*", "/admin"]),
       ["/admin", "/admin/*"],
     );
-    assert.throws(() => normalizeCiRouteScopes(["api/*"]), /must start with \//);
-    assert.throws(() => normalizeCiRouteScopes(["/*"]), /path segment/);
-    assert.throws(() => normalizeCiRouteScopes(["/api/*/bad"]), /final \/\*/);
-    assert.throws(() => normalizeCiRouteScopes(["/api?x=1"]), /query string/);
-    assert.throws(() => normalizeCiRouteScopes(["/%E0%A4%A"]), /invalid percent/);
-    assert.throws(() => normalizeCiRouteScopes(["/admin", "/admin/"]), /duplicate/);
+    assert.deepEqual(normalizeCiRouteScopes(["api/*", "/*"]), ["/*", "api/*"]);
+    assert.throws(() => normalizeCiRouteScopes(["" ]), LocalError);
+    assert.throws(() => normalizeCiRouteScopes("/api" as unknown as string[]), LocalError);
+  });
+
+  it("sends an out-of-domain delegation and surfaces the gateway's 400", async () => {
+    const gatewayBody = {
+      code: "VALIDATION_FAILED",
+      message: "subject_match may contain at most one '*' wildcard",
+      next_actions: [{ type: "edit_request", why: "Change the request as the message describes." }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(gatewayBody, 400));
+    const sdk = makeSdk(makeCreds(), fetch);
+    await assert.rejects(
+      sdk.ci.createBinding({
+        project_id: "prj_abc",
+        provider: "gitlab" as never,
+        subject_match: "repo:a*b*",
+        allowed_actions: ["deploy", "delete"] as never,
+        allowed_events: [],
+        route_scopes: ["api?x=1"],
+        nonce: "NOT-HEX",
+        signed_delegation: "signed",
+      }),
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.deepEqual(err.body, gatewayBody);
+        return true;
+      },
+    );
+    assert.equal(calls.length, 1);
+    const sent = JSON.parse(String(calls[0]!.body)) as Record<string, unknown>;
+    assert.equal(sent.provider, "gitlab");
+    assert.equal(sent.subject_match, "repo:a*b*");
+    assert.deepEqual(sent.allowed_actions, ["delete", "deploy"]);
+    assert.deepEqual(sent.allowed_events, []);
+    assert.deepEqual(sent.route_scopes, ["api?x=1"]);
+    assert.equal(sent.nonce, "NOT-HEX");
   });
 });
 

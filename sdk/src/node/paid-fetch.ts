@@ -1286,6 +1286,7 @@ export function createLazyPaidFetch(options: PaidFetchOptions = {}): LazyPaidFet
 
 function validatePaymentSource(options: PaidFetchOptions): void {
   if (options.paymentSigner && options.walletPath) {
+    // local-check: argument — conflicting local payment sources
     throw new LocalError(
       "Configure exactly one explicit payment source: paymentSigner or walletPath",
       "configuring paid fetch",
@@ -2676,6 +2677,7 @@ function ensureIntent(
 ): void {
   if (context.record) return;
   if (!claimIntent(context, store, now)) {
+    // local-check: protects_local — local payment attempt id collision before signing
     throw new AttemptJournalWriteError(
       new LocalError(
         "The generated x402 payment attempt id already exists.",

@@ -280,6 +280,7 @@ export interface VaultLockOptions {
 }
 
 function fail(code: string, message: string, context: string, details?: unknown): never {
+  // local-check: local_state — local vault keystore failures
   throw new LocalError(message, context, { code, details });
 }
 
@@ -337,6 +338,7 @@ function moveFormerKeystoreDir(former: string, root: string): void {
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (existsSync(root) || code === "ENOENT") return; // another process moved it first
+    // local-check: local_state — moving the local vault keystore failed
     throw new LocalError(
       `could not move the vault keystore from ${former} to ${root}: ${e instanceof Error ? e.message : String(e)}`,
       "resolving the vault keystore",

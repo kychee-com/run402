@@ -76,6 +76,7 @@ function query(projectId: string, tables: string[], extra: Record<string, string
 
 function assertTables(tables: unknown, context: string): string[] {
   if (!Array.isArray(tables) || tables.length === 0 || tables.some((t) => typeof t !== "string" || t === "")) {
+    // local-check: argument — tables must be an array of strings the SDK joins into the query
     throw new LocalError("live: `tables` must be a non-empty array of live table names", context);
   }
   return tables as string[];
@@ -84,6 +85,7 @@ function assertTables(tables: unknown, context: string): string[] {
 async function authHeadersFor(client: Client, projectId: string, opts: LiveAudienceOptions, context: string): Promise<Record<string, string>> {
   const keys = await client.getProjectCredentials(projectId);
   if (!keys) {
+    // local-check: local_state — no stored keys for the project
     throw new LocalError(
       `live: no credentials stored for project ${projectId} (run \`run402 projects use ${projectId}\` or pass keys to the credentials provider)`,
       context,

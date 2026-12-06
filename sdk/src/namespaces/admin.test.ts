@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Run402 } from "../index.js";
-import { LocalError } from "../errors.js";
+import { ApiError } from "../errors.js";
 import type { CredentialsProvider } from "../credentials.js";
 
 function creds(): CredentialsProvider {
@@ -234,14 +234,25 @@ describe("admin.getProjectFinance", () => {
     assert.equal(calls[0]!.headers["SIGN-IN-WITH-X"], "t");
   });
 
-  it("rejects invalid windows before making a request", async () => {
-    const { fetch, calls } = mockFetch(() => json({}));
+  it("sends an unknown window and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(() => json({
+      code: "VALIDATION_FAILED",
+      message: "invalid_window: 1y",
+      next_actions: [{ type: "edit_request", why: "Fix the flagged fields and re-submit." }],
+    }, 400));
 
     await assert.rejects(
       sdk(fetch).admin.getProjectFinance("prj_known", { window: "1y" as "30d" }),
-      LocalError,
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.equal(err.nextActions?.[0]?.type, "edit_request");
+        return true;
+      },
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.url, "https://api.test/admin/api/finance/project/prj_known?window=1y");
   });
 });
 

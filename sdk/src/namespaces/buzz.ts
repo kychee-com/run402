@@ -48,6 +48,7 @@ function rejectSecrets(value: unknown, path = "$", seen = new Set<object>()): vo
   }
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (SECRET_FIELD.test(key)) {
+      // local-check: protects_local — never send private keys or recovery material
       throw new LocalError("Buzz private keys, credentials, and recovery material are never accepted", "preparing Buzz control-plane request", {
         code: "BUZZ_SECRET_INPUT_FORBIDDEN",
         details: { field: `${path}.${key}` },
@@ -58,6 +59,7 @@ function rejectSecrets(value: unknown, path = "$", seen = new Set<object>()): vo
 }
 
 function required(value: string, field: string, context: string): string {
+  // local-check: argument — a required input is missing
   if (!value || typeof value !== "string") throw new LocalError(`${field} is required`, context, { details: { field } });
   return value;
 }

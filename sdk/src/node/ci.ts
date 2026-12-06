@@ -30,6 +30,7 @@ export async function signCiDelegation(
 ): Promise<string> {
   const localWallet = readWallet(opts.walletPath);
   if (!localWallet || !localWallet.address || !walletCanSign(localWallet)) {
+    // local-check: local_state — no local wallet to sign with
     throw new LocalError(
       "No local wallet configured. Run `run402 init` before linking CI.",
       "signing CI delegation",

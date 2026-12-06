@@ -265,13 +265,11 @@ describe("vault compaction headroom preflight (vault-compaction-headroom-preflig
       vault_source_bytes: 50,
       projected_transient_bytes: 150,
       ok: true,
-      overridden: false,
     });
   });
 
   it("reports ok:false — without throwing — when the standalone read is asked", async () => {
-    // The READ is not the policy: `compactHeadroom` never refuses, it reports.
-    // Only `compact` turns a false verdict into a refusal.
+    // Disclosure only: neither `compactHeadroom` nor `compact` refuses on it.
     const { sdk } = sdkWith(route(withSource("500"), { body: tierStatus(900, 1000) }));
     const headroom = await sdk.repos.compactHeadroom({ repo_id: REPO });
     assert.equal(headroom?.ok, false);
@@ -295,7 +293,7 @@ describe("vault compaction headroom preflight (vault-compaction-headroom-preflig
     }
   });
 
-  it("refuses a compaction that will not fit BEFORE any upload, naming the arithmetic and the override", async () => {
+  it("does not refuse a compaction that will not fit: the gateway's storage quota is the one refusal", async () => {
     const { sdk, calls } = sdkWith(route(withSource("200000000"), { body: tierStatus(134_000_000, 250 * 1024 * 1024) }));
     let thrown: unknown;
     try {
@@ -303,29 +301,13 @@ describe("vault compaction headroom preflight (vault-compaction-headroom-preflig
     } catch (e) {
       thrown = e;
     }
-    const err = thrown as { code?: string; message?: string; details?: Record<string, number | string> };
-    assert.equal(err?.code, "VAULT_COMPACT_INSUFFICIENT_HEADROOM");
-    assert.equal(err.details?.pool_used_bytes, 134_000_000);
-    assert.equal(err.details?.pool_limit_bytes, 250 * 1024 * 1024);
-    assert.equal(err.details?.vault_source_bytes, 200_000_000);
-    assert.equal(err.details?.projected_transient_bytes, 334_000_000);
-    assert.equal(err.details?.override, "--force-headroom");
-    // The mechanism, not just a quota number — that is the whole point.
-    assert.match(String(err.message), /both the new checkpoint and the/i);
-    assert.match(String(err.message), /--force-headroom/);
-    // Nothing was published: only the two preflight reads plus the
-    // compaction-grant open+close (vault-checkpoint-cadence — `compact()`
-    // now brackets the ENTIRE preflight with the grant, so a refusal still
-    // closes a grant it opened) went out. A maintenance lease or an upload
-    // session here would mean the refusal arrived after the cost, which is
-    // the bug this change exists to fix.
-    const nonGet = calls.filter((c) => c.method !== "GET");
-    assert.deepEqual(
-      nonGet.map((c) => `${c.method} ${new URL(c.url).pathname}`),
-      [`POST /vaults/v1/${REPO}/compaction-grant`, `DELETE /vaults/v1/${REPO}/compaction-grant`],
-      `unexpected writes: ${JSON.stringify(nonGet)}`,
-    );
-    assert.equal(calls.some((c) => c.url.includes("maintenance-leases")), false);
+    // It went past the headroom read into building the checkpoint: the mock
+    // has no vault identity, so the first refusal is the keystore's, never a
+    // local copy of the quota.
+    assert.equal((thrown as { code?: string } | undefined)?.code, "KEYSTORE_MISSING");
+    const paths = calls.map((c) => `${c.method} ${new URL(c.url).pathname}`);
+    assert.ok(paths.includes("GET /tiers/v1/status"), "the figures are still read for disclosure");
+    assert.equal(paths.at(-1), `DELETE /vaults/v1/${REPO}/compaction-grant`, "the grant is still closed on the way out");
   });
 });
 
@@ -364,7 +346,7 @@ describe("vault compaction headroom grant (vault-checkpoint-cadence)", () => {
     assert.equal(calls.filter((c) => c.url.includes("/compaction-grant")).length, 1);
   });
 
-  it("an older gateway (404/ROUTE_NOT_FOUND on /compaction-grant) falls back to the plain, un-raised preflight — same refusal as before this change", async () => {
+  it("an older gateway (404/ROUTE_NOT_FOUND on /compaction-grant) proceeds without a grant and never closes one", async () => {
     const { sdk, calls } = sdkWith((call) => {
       if (call.url.includes("/compaction-grant")) return { status: 404, body: { code: "ROUTE_NOT_FOUND", message: "no such route" } };
       if (call.url.includes("/tiers/v1/status")) return { body: tierStatus(134_000_000, 250 * 1024 * 1024) };
@@ -376,12 +358,8 @@ describe("vault compaction headroom grant (vault-checkpoint-cadence)", () => {
     } catch (e) {
       thrown = e;
     }
-    const err = thrown as { code?: string; details?: Record<string, unknown> };
-    // Same refusal, same numbers, as the plain (no-grant) preflight test
-    // above — an absent grant route changes NOTHING about today's behavior.
-    assert.equal(err?.code, "VAULT_COMPACT_INSUFFICIENT_HEADROOM");
-    assert.equal(err.details?.pool_limit_bytes, 250 * 1024 * 1024);
-    assert.equal(err.details?.effective_pool_limit_bytes, undefined, "no grant was ever opened, so no effective (raised) limit should appear");
+    // No local headroom refusal: the run goes on to the keystore (absent here).
+    assert.equal((thrown as { code?: string } | undefined)?.code, "KEYSTORE_MISSING");
     // The grant route was tried exactly once (POST, 404) and never a
     // matching DELETE — there was never anything to close.
     const grantCalls = calls.filter((c) => c.url.includes("/compaction-grant"));
@@ -389,12 +367,9 @@ describe("vault compaction headroom grant (vault-checkpoint-cadence)", () => {
     assert.equal(grantCalls[0]!.method, "POST");
   });
 
-  it("a grant whose byte fields are WIRE STRINGS relieves an otherwise-refused preflight (the 2026-08-31 live bug)", async () => {
-    // The live gateway serializes its BIGINTs as strings. The original guard
-    // — Number.isFinite(effective_pool_limit_bytes) on the RAW value — is
-    // false for "472697418", so an opened grant was silently discarded and
-    // the preflight refused with the unraised limit. Caught only by the live
-    // acceptance run on the bench vault; this pins the coercion.
+  it("a grant whose byte fields are WIRE STRINGS is opened once and closed once (the 2026-08-31 live bug)", async () => {
+    // The live gateway serializes its BIGINTs as strings; the grant must still
+    // be tracked and closed on the way out.
     const { sdk, calls } = sdkWith((call) => {
       if (call.url.includes("/compaction-grant") && call.method === "POST") {
         return { body: { granted_bytes: "200000000", expires_at: "2026-09-01T00:00:00.000Z", pool_used_bytes: "134000000", pool_limit_bytes: "262144000", effective_pool_limit_bytes: "462144000" } };
@@ -410,9 +385,8 @@ describe("vault compaction headroom grant (vault-checkpoint-cadence)", () => {
       thrown = e;
     }
     // The mock cannot carry a full compaction to success — what matters is
-    // that the refusal did NOT fire (the raised limit covered the projected
-    // 334 MB) and the grant was still closed on the way out (the finally).
-    assert.notEqual((thrown as { code?: string } | undefined)?.code, "VAULT_COMPACT_INSUFFICIENT_HEADROOM", `preflight refused despite a covering grant: ${String((thrown as Error | undefined)?.message)}`);
+    // that the grant was still closed on the way out (the finally).
+    assert.equal((thrown as { code?: string } | undefined)?.code, "KEYSTORE_MISSING");
     const grantCalls = calls.filter((c) => c.url.includes("/compaction-grant")).map((c) => c.method);
     assert.deepEqual(grantCalls, ["POST", "DELETE"], "the grant must be opened once and closed once, whatever happened in between");
   });

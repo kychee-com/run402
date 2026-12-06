@@ -149,6 +149,7 @@ export function orgRequiredActions(): NextAction[] {
  */
 export function assertOrgIdShape(orgId: string, origin: string): string {
   if (ORG_ID_RE.test(orgId)) return orgId;
+  // local-check: local_state — org id from an env var or binding file
   throw new LocalError(`Invalid organization id ${JSON.stringify(describeRejectedValue(orgId))} (from ${origin}).`, CONTEXT, {
     code: "BAD_ORG_ID",
     hint: "An org_id is a UUID. Run 'run402 orgs list' to see the organizations you belong to.",
@@ -160,6 +161,7 @@ export function assertOrgIdShape(orgId: string, origin: string): string {
 /** The `ORG_REQUIRED` refusal, optionally naming a rejected positional. */
 export function orgRequiredError(opts: { rejectedPositional?: string; positionalHint?: boolean } = {}): LocalError {
   const rejected = opts.rejectedPositional;
+  // local-check: local_state — no org from flags, env, binding or profile
   return new LocalError(
     typeof rejected === "string"
       ? `No organization specified and no current organization set (${JSON.stringify(rejected)} is not an org_id — an org_id is a UUID).`
@@ -298,6 +300,7 @@ export class NodeOrgs extends Orgs {
       // A binding deliberately declared by a checkout outranks the profile
       // selection silently; an ambient env var disagreeing with a committed
       // file is the surprise worth stopping on.
+      // local-check: local_state — env var and binding file disagree
       throw new LocalError(`Ambiguous organization: ${envDetail}=${envOrg} but ${bindingHit!.file} binds ${bindingOrg}.`, CONTEXT, {
         code: "AMBIGUOUS_ORG",
         hint: `Resolve with one of: pass --org <org_id>, unset ${envDetail}, or edit the binding file.`,
@@ -384,6 +387,7 @@ export class NodeOrgs extends Orgs {
     if (!chosen) {
       const rows = await this.list();
       if (rows.length === 0) {
+        // local-check: local_state — no membership to write into the binding
         throw new LocalError("This wallet is a member of no organization yet.", "binding the organization", {
           code: "NO_ORGS",
           hint: "Run 'run402 init' to provision one, or ask an owner to add you with 'run402 orgs members add'.",
@@ -391,6 +395,7 @@ export class NodeOrgs extends Orgs {
         });
       }
       if (rows.length > 1) {
+        // local-check: local_state — several memberships, binding needs one
         throw new LocalError(`This wallet belongs to ${rows.length} organizations — name the one to bind.`, "binding the organization", {
           code: "AMBIGUOUS_ORG",
           hint: "run402 orgs bind --org <org_id>",

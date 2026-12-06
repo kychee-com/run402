@@ -166,6 +166,7 @@ export function writerSetSha256(repoId: string, version: string, writers: readon
 export function initialWriterState(repoId: string, genesis: { creator_signing_pubkey: string }): WriterChainState {
   const writerKeyId = writerKeyIdOf(genesis.creator_signing_pubkey);
   if (writerKeyId === null) {
+    // local-check: sdk_normalization — genesis signing key is not canonical Ed25519
     throw new LocalError(
       "genesis.creator_signing_pubkey is not a canonical base64url Ed25519 public key",
       "computing the vault's initial writer state",

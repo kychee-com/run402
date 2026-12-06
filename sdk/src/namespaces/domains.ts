@@ -301,6 +301,7 @@ export class Domains {
     let last = await this.check(projectId, domain);
     while (!waitSatisfied(last, until)) {
       if (Date.now() - started >= timeoutMs) {
+        // local-check: sdk_normalization — the SDK's own wait loop timed out
         throw new LocalError(
           `Timed out waiting for project domain ${domain} to reach ${until}`,
           "waiting for project domain",

@@ -236,18 +236,21 @@ export class Run402 {
 
   constructor(opts: Run402Options) {
     if (!opts || typeof opts !== "object") {
+      // local-check: argument — missing options object
       throw new LocalError(
         "Run402 requires an options object",
         "constructing client",
       );
     }
     if (!opts.apiBase || typeof opts.apiBase !== "string") {
+      // local-check: argument — apiBase is needed locally to build requests
       throw new LocalError(
         "Run402 requires opts.apiBase (a non-empty string)",
         "constructing client",
       );
     }
     if (!opts.credentials) {
+      // local-check: local_state — no credentials provider
       throw new LocalError(
         "Run402 requires opts.credentials. For Node defaults use `import { run402 } from '@run402/sdk/node'`. For sandbox/Deno/V8, pass a CredentialsProvider directly.",
         "constructing client",
@@ -257,6 +260,7 @@ export class Run402 {
       typeof opts.credentials.getAuth !== "function" ||
       typeof opts.credentials.getProjectCredentials !== "function"
     ) {
+      // local-check: local_state — credentials provider lacks required methods
       throw new LocalError(
         "Run402 credentials provider is missing required methods (getAuth, getProjectCredentials)",
         "constructing client",
@@ -360,6 +364,7 @@ export class Run402 {
   async #projectFromActive(): Promise<ScopedRun402> {
     const getter = this.#client.credentials.getActiveProject;
     if (!getter) {
+      // local-check: local_state — credentials provider lacks getActiveProject
       throw new LocalError(
         "r.project() with no id requires a credential provider that implements getActiveProject(). Pass an explicit id, or use @run402/sdk/node.",
         "scoping client to project",
@@ -367,6 +372,7 @@ export class Run402 {
     }
     const active = await getter.call(this.#client.credentials);
     if (!active) {
+      // local-check: local_state — no active project set
       throw new LocalError(
         "No active project set. Call `r.projects.use(id)` (or `run402 projects use <project_id>`) to set one, or pass an explicit id to `r.project(id)`.",
         "scoping client to project",
@@ -500,6 +506,7 @@ export function fromParts(...parts: Array<string | number | boolean | null | und
     .filter((part) => part !== undefined && part !== null && String(part).trim() !== "")
     .map((part) => encodeURIComponent(String(part)));
   if (cleaned.length === 0) {
+    // local-check: argument — no parts to build the idempotency key from
     throw new LocalError(
       "idempotency.fromParts requires at least one non-empty part",
       "building idempotency key",

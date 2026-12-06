@@ -240,6 +240,7 @@ export const VAULT_TIMESTAMP_RE =
   /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{3}Z$/;
 
 function fail(code: string, message: string, context: string, details?: unknown): never {
+  // local-check: sdk_normalization — host-blind vault object and key checks
   throw new LocalError(message, context, { code, details });
 }
 

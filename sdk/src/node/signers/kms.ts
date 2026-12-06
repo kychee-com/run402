@@ -24,6 +24,7 @@ export interface KmsClientLike {
 
 /** KMS answered with something that is not an ECDSA signature. */
 function malformed(message: string): LocalError {
+  // local-check: sdk_normalization — KMS returned a malformed signature
   return new LocalError(message, "signing with a KMS wallet", {
     code: "KMS_SIGNATURE_MALFORMED",
     next_actions: [{ type: "retry", why: "Retry once; if it persists, check the key is ECC_SECG_P256K1 / SIGN_VERIFY." }],
@@ -89,6 +90,7 @@ export async function derToEthereumSignature(
       // the other recovery id
     }
   }
+  // local-check: local_state — the KMS key is not this wallet's key
   throw new LocalError(
     `The KMS key signed as ${recovered.join(" or ") || "no recoverable address"}, not as this wallet's address ${address}.`,
     "signing with a KMS wallet",
@@ -111,6 +113,7 @@ function errorName(err: unknown): string {
 export function kmsError(err: unknown, signer: WalletSigner, context: string): LocalError {
   if (err instanceof LocalError) return err;
   if (err instanceof PaidStackUnavailable) {
+    // local-check: local_state — KMS client packages not installed
     return new LocalError(
       `A KMS wallet needs ${err.missingPackages.join(", ")}, which is not installed.`,
       context,
@@ -125,6 +128,7 @@ export function kmsError(err: unknown, signer: WalletSigner, context: string): L
   const message = err instanceof Error ? err.message : String(err);
   if (name === "AccessDeniedException") {
     const caller = /User: (arn:[^\s]+)/.exec(message)?.[1] ?? null;
+    // local-check: local_state — AWS identity may not use the key
     return new LocalError(
       `${caller ?? "This AWS identity"} may not use KMS key ${signer.key_arn}.`,
       context,
@@ -141,6 +145,7 @@ export function kmsError(err: unknown, signer: WalletSigner, context: string): L
   }
   const credentials = /CredentialsProviderError|ExpiredToken|UnrecognizedClient|InvalidSignature|TokenProviderError|SSO/i.test(name) ||
     /token (?:has )?expired|sso session|could not load credentials|unable to load credentials|security token included in the request is expired/i.test(message);
+  // local-check: local_state — AWS session missing or KMS unreachable
   return new LocalError(
     credentials
       ? `The AWS session for KMS key ${signer.key_arn} is missing or expired.`
@@ -257,6 +262,7 @@ export async function adoptKmsKey(signer: WalletSigner, opts: KmsAccountOptions 
     throw kmsError(err, signer, "importing a KMS wallet");
   }
   if (out.KeySpec !== "ECC_SECG_P256K1" || out.KeyUsage !== "SIGN_VERIFY" || !out.PublicKey) {
+    // local-check: local_state — KMS key spec is not a secp256k1 signer
     throw new LocalError(
       `KMS key ${signer.key_arn} is ${out.KeySpec ?? "unknown"} / ${out.KeyUsage ?? "unknown"}; a wallet needs ECC_SECG_P256K1 / SIGN_VERIFY.`,
       "importing a KMS wallet",
@@ -276,6 +282,7 @@ const SECP256K1_SPKI_PREFIX = "3056301006072a8648ce3d020106052b8104000a034200";
 export function addressFromSpki(viem: Pick<KmsStack["viem"], "keccak256" | "getAddress">, der: Uint8Array): string {
   const hex = bytesToHex(der);
   if (!hex.startsWith(SECP256K1_SPKI_PREFIX) || hex.length !== SECP256K1_SPKI_PREFIX.length + 130 || hex.slice(SECP256K1_SPKI_PREFIX.length, SECP256K1_SPKI_PREFIX.length + 2) !== "04") {
+    // local-check: sdk_normalization — KMS public key is not secp256k1 SPKI
     throw new LocalError("The KMS public key is not a secp256k1 SubjectPublicKeyInfo with an uncompressed point.", "importing a KMS wallet", {
       code: "KMS_KEY_UNSUITABLE",
       next_actions: [{ type: "edit_request", why: "Import an asymmetric secp256k1 signing key (ECC_SECG_P256K1, SIGN_VERIFY)." }],

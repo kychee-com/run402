@@ -200,6 +200,7 @@ export type NodeRun402 = Omit<Run402, "sites" | "assets" | "archives" | "wallets
  */
 export function run402(opts: NodeRun402Options = {}): NodeRun402 {
   if (opts.paymentSigner && opts.walletPath) {
+    // local-check: argument — conflicting local payment sources
     throw new LocalError(
       "Configure exactly one explicit payment source: paymentSigner or walletPath",
       "constructing client",

@@ -97,6 +97,7 @@ function branchPath(projectId: string, branchProjectId: string): string {
 
 function assertProjectId(value: string, context: string): void {
   if (!value || typeof value !== "string") {
+    // local-check: argument — projectId builds the URL
     throw new LocalError("branches helper requires a projectId", context);
   }
 }

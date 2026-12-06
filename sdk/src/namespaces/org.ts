@@ -69,6 +69,7 @@ export class OrgMembers {
    */
   async add(input: AddMemberInput): Promise<MemberMutationResult> {
     if (!input?.wallet) {
+      // local-check: argument — missing required wallet argument
       throw new LocalError("org members.add requires { wallet }", "adding org member");
     }
     const body: Record<string, unknown> = { wallet: input.wallet };
@@ -85,7 +86,9 @@ export class OrgMembers {
    */
   async setRole(principalId: string, opts: SetMemberRoleOptions): Promise<MemberMutationResult> {
     const role: OrgRole = opts.role;
+    // local-check: argument — principalId picks the URL
     if (!principalId) throw new LocalError("org members.setRole requires a principalId", "setting member role");
+    // local-check: argument — missing required role argument
     if (!role) throw new LocalError("org members.setRole requires a role", "setting member role");
     return this.client.request<MemberMutationResult>(
       `/orgs/v1/${encodeURIComponent(this.orgId)}/members/${encodeURIComponent(principalId)}`,
@@ -99,6 +102,7 @@ export class OrgMembers {
    * owner fails with `409 LAST_OWNER`.
    */
   async revoke(principalId: string): Promise<MemberRevokeResult> {
+    // local-check: argument — principalId picks the URL
     if (!principalId) throw new LocalError("org members.revoke requires a principalId", "revoking org member");
     return this.client.request<MemberRevokeResult>(
       `/orgs/v1/${encodeURIComponent(this.orgId)}/members/${encodeURIComponent(principalId)}`,
@@ -117,6 +121,7 @@ export class OrgMembers {
    * security notification (`gitvault_encryption_key_revoked`).
    */
   async revokeEncryptionKey(principalId: string, input: { reason?: string } = {}): Promise<MemberRevokeEncryptionKeyResult> {
+    // local-check: argument — principalId picks the URL
     if (!principalId) throw new LocalError("org members.revokeEncryptionKey requires a principalId", "revoking a member's encryption key");
     return this.client.request<MemberRevokeEncryptionKeyResult>(
       `/orgs/v1/${encodeURIComponent(this.orgId)}/members/${encodeURIComponent(principalId)}/encryption-key`,
@@ -143,7 +148,9 @@ export class OrgInvites {
    * Requires `owner` (plus step-up when driven by a control-plane session).
    */
   async create(input: CreateInviteInput): Promise<OrgInvite> {
+    // local-check: argument — missing required email argument
     if (!input?.email) throw new LocalError("org invites.create requires { email }", "creating org invite");
+    // local-check: argument — missing required role argument
     if (!input?.role) throw new LocalError("org invites.create requires { role }", "creating org invite");
     const body: Record<string, unknown> = { email: input.email, role: input.role };
     if (input.inviteTtlHours !== undefined) body.invite_ttl_hours = input.inviteTtlHours;
@@ -155,6 +162,7 @@ export class OrgInvites {
 
   /** Revoke a pending invite by its pending principal id (`DELETE …/invites/:principal_id`). Requires `owner`. */
   async revoke(principalId: string): Promise<OrgInviteRevokeResult> {
+    // local-check: argument — principalId picks the URL
     if (!principalId) throw new LocalError("org invites.revoke requires a principalId", "revoking org invite");
     return this.client.request<OrgInviteRevokeResult>(
       `/orgs/v1/${encodeURIComponent(this.orgId)}/invites/${encodeURIComponent(principalId)}`,
@@ -200,6 +208,7 @@ export class ScopedOrg {
   readonly orgId: string;
 
   constructor(private readonly client: Client, orgId: string) {
+    // local-check: argument — orgId scopes every URL of the sub-client
     if (!orgId) throw new LocalError("r.org(id) requires an org id", "scoping client to org");
     this.orgId = orgId;
     this.members = new OrgMembers(client, orgId);
@@ -261,6 +270,7 @@ export class ScopedOrg {
    */
   async setSlug(slug: string, opts: { idempotencyKey?: string } = {}): Promise<SetOrgSlugResult> {
     if (!slug) {
+      // local-check: argument — missing required slug argument
       throw new LocalError("org.setSlug requires a non-empty slug", "claiming org slug");
     }
     return this.client.request<SetOrgSlugResult>(`/orgs/v1/${encodeURIComponent(this.orgId)}/slug`, {
@@ -278,19 +288,15 @@ export class ScopedOrg {
    * linked to this org; pass `null` to clear the explicit default.
    */
   async setPayoutWallet(input: SetPayoutWalletInput): Promise<SetPayoutWalletResult> {
-    const hasWallet = Boolean(input) && "walletAddress" in input;
-    const hasSigner = Boolean(input) && typeof input.signerId === "string" && input.signerId.length > 0;
-    if (hasWallet === hasSigner) {
-      throw new LocalError(
-        "org.setPayoutWallet requires exactly one of { walletAddress } (null clears) or { signerId }",
-        "setting org payout wallet",
-      );
-    }
+    // Every field the caller set is sent; the gateway judges the combination.
+    const body: Record<string, unknown> = {};
+    if (input && "walletAddress" in input) body.wallet_address = input.walletAddress ?? null;
+    if (input?.signerId !== undefined) body.signer_id = input.signerId;
     return this.client.request<SetPayoutWalletResult>(
       `/orgs/v1/${encodeURIComponent(this.orgId)}/payout-wallet`,
       {
         method: "PATCH",
-        body: hasSigner ? { signer_id: input.signerId } : { wallet_address: input.walletAddress ?? null },
+        body,
         context: "setting org payout wallet",
       },
     );
@@ -418,6 +424,7 @@ export class OrgAdopt {
   async challenge(input: AdoptChallengeInput): Promise<AdoptChallenge> {
     gateSecret(this.client, "orgs.adopt.challenge", input);
     if (!input?.wallet) {
+      // local-check: argument — missing required wallet argument
       throw new LocalError("orgs.adopt.challenge requires { wallet }", "requesting org adopt challenge");
     }
     return this.client.request<AdoptChallenge>("/orgs/v1/adopt/challenge", {
@@ -438,6 +445,7 @@ export class OrgAdopt {
   async submit(input: AdoptSubmitInput): Promise<AdoptResult> {
     gateSecret(this.client, "orgs.adopt.submit", input);
     if (!input?.siwx) {
+      // local-check: argument — the siwx proof the SDK sends as a header
       throw new LocalError("orgs.adopt.submit requires { siwx } (the SIGN-IN-WITH-X proof)", "adopting org");
     }
     const headers: Record<string, string> = { "SIGN-IN-WITH-X": input.siwx };
@@ -516,10 +524,8 @@ export class OrgLightningReceiver {
    */
   async set(input: SetLightningReceiverInput): Promise<LightningReceiver> {
     gateSecret(this.client, "orgs.lightningReceiver.set", input);
+    // local-check: argument — orgId picks the URL
     if (!input?.orgId) throw new LocalError("orgs.lightningReceiver.set requires { orgId, nwcUri }", "registering org Lightning receiver");
-    if (typeof input.nwcUri !== "string" || !input.nwcUri.startsWith("nostr+walletconnect://")) {
-      throw new LocalError("orgs.lightningReceiver.set requires nwcUri, a nostr+walletconnect:// pairing", "registering org Lightning receiver");
-    }
     return this.client.request<LightningReceiver>(`/orgs/v1/${encodeURIComponent(input.orgId)}/lightning-receiver`, {
       method: "POST",
       body: { nwc_uri: input.nwcUri },
@@ -529,6 +535,7 @@ export class OrgLightningReceiver {
 
   /** The receiver's non-secret facts and health (`GET …/lightning-receiver`); any active member. */
   async get(input: { orgId: string }): Promise<LightningReceiver> {
+    // local-check: argument — orgId picks the URL
     if (!input?.orgId) throw new LocalError("orgs.lightningReceiver.get requires { orgId }", "reading org Lightning receiver");
     return this.client.request<LightningReceiver>(`/orgs/v1/${encodeURIComponent(input.orgId)}/lightning-receiver`, {
       context: "reading org Lightning receiver",
@@ -537,6 +544,7 @@ export class OrgLightningReceiver {
 
   /** Delete the receiver (`DELETE …/lightning-receiver`); admin/owner plus step-up. Warns about releases still priced on Lightning. */
   async delete(input: { orgId: string }): Promise<LightningReceiverRemoved> {
+    // local-check: argument — orgId picks the URL
     if (!input?.orgId) throw new LocalError("orgs.lightningReceiver.delete requires { orgId }", "deleting org Lightning receiver");
     return this.client.request<LightningReceiverRemoved>(`/orgs/v1/${encodeURIComponent(input.orgId)}/lightning-receiver`, {
       method: "DELETE",
