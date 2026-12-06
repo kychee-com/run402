@@ -3311,16 +3311,13 @@ describe("CLI e2e happy path", () => {
     assert.equal(body.release_id, "rel_v2_test");
   });
 
-  it("deploy rejects malformed site.public_paths before gateway calls", async () => {
-    const { threw, stderr, deployCalled } = await deployApplyAndCapture(
+  it("deploy sends site.public_paths as written; the gateway owns its shape", async () => {
+    const { deployCalled, planBodies } = await deployApplyAndCapture(
       ["--spec", JSON.stringify({
         site: { public_paths: { mode: "implicit", replace: { "/events": { asset: "events.html" } } } },
       }), "--project", "prj_test123"]);
-    assert.ok(threw && /process\.exit\(1\)/.test(threw.message),
-      `should exit non-zero, got: ${threw && threw.message}`);
-    assert.equal(deployCalled, false, "must not POST to /apply/v1/plans with malformed public_paths");
-    const parsed = parseStderrEnvelope(stderr);
-    assert.match(parsed.message, /site\.public_paths\.replace|implicit mode/);
+    assert.equal(deployCalled, true, "public_paths reaches POST /apply/v1/plans (D-sdk-structured-local-errors-4)");
+    assert.equal(JSON.stringify(planBodies[0]).includes("/events"), true);
   });
 
   it("deploy rejects path-keyed route maps before gateway calls", async () => {
@@ -5286,23 +5283,20 @@ describe("CLI e2e happy path", () => {
     };
   }
 
-  it("email send raw mode requires both --subject and --html (GH-87)", async () => {
+  it("email send with --subject alone reaches the gateway, which owns the body rule", async () => {
     await seedTestProject();
     const { run } = await import("./cli/lib/email.mjs");
     const calls = [];
     const prevFetch = globalThis.fetch;
     globalThis.fetch = buildEmailFetch(calls);
-    let threw = null;
     captureStart();
     try {
       await run("send", ["--to", "user@example.com", "--subject", "Hi"]);
-    } catch (e) { threw = e; } finally {
+    } catch { /* the mock gateway's answer is not under test */ } finally {
       captureStop();
       globalThis.fetch = prevFetch;
     }
-    assert.equal(threw?.message, "process.exit(1)", "should exit non-zero on missing --html");
-    assert.ok(/Raw mode requires both/.test(capturedStderr()), `stderr should mention the validation rule, got: ${capturedStderr()}`);
-    assert.equal(calls.filter(c => c.method === "POST" && c.pathNoQuery.endsWith("/messages")).length, 0, "must not attempt to send");
+    assert.equal(calls.filter(c => c.method === "POST" && c.pathNoQuery.endsWith("/messages")).length, 1, "the send reaches the gateway (D-sdk-structured-local-errors-4)");
   });
 
   it("email send --from maps to from_address in the send body", async () => {

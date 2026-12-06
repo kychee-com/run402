@@ -1208,11 +1208,12 @@ describe("durable function runs CLI", () => {
     assert.equal(calls.length, 0, "invalid payload JSON must not hit the network");
   });
 
-  it("rejects ambiguous scheduling and extra positionals before network", async () => {
+  it("sends --delay with --run-at to the gateway, which owns that rule, and rejects extra positionals before network", async () => {
     const { run } = await import("./cli/lib/functions.mjs");
 
-    let err = await expectExit1(() =>
-      run("runs", [
+    captureStart();
+    try {
+      await run("runs", [
         "create",
         "prj_test123",
         "hello",
@@ -1224,11 +1225,17 @@ describe("durable function runs CLI", () => {
         "10m",
         "--run-at",
         "2026-07-01T00:10:00.000Z",
-      ]));
+      ]);
+    } catch { /* the mock gateway's answer is not under test */ } finally {
+      captureStop();
+    }
+    const call = calls.find((c) => c.path === "/functions/v1/hello/runs" && c.method === "POST");
+    assert.ok(call, "both scheduling flags reach the gateway (D-sdk-structured-local-errors-4)");
+    const body = requestJsonBody(call.init);
+    assert.equal(body.delay_seconds, 600);
+    assert.equal(body.run_at, "2026-07-01T00:10:00.000Z");
 
-    assert.equal(err.status, "error");
-    assert.equal(calls.length, 0, "ambiguous scheduling must not hit the network");
-
+    let err;
     calls = [];
     err = await expectExit1(() =>
       run("runs", ["list", "prj_test123", "hello", "surprise"]));

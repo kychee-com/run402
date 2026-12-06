@@ -89,13 +89,10 @@ describe("mintDevTestSession", () => {
     assert.ok(Date.parse(session.expires_at) <= Date.parse(BUNDLE.session.hard_expires_at));
   });
 
-  it("refuses an email as the label before any request", async () => {
+  it("sends the label as written; the gateway owns the label rule", async () => {
     const before = calls.length;
-    await assert.rejects(
-      mintDevTestSession({ projectId: "prj_family", label: "alice@example.com", keys: { anon_key: "a", service_key: "s" } }),
-      /label must match/,
-    );
-    assert.equal(calls.length, before);
+    await mintDevTestSession({ projectId: "prj_family", label: "alice@example.com", keys: { anon_key: "a", service_key: "s" } }).catch(() => {});
+    assert.ok(calls.length > before, "the label reaches POST /auth/v1/test-sessions (D-sdk-structured-local-errors-4)");
   });
 });
 
