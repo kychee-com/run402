@@ -231,7 +231,7 @@ export default async (req: Request) => {
 
 - `db(req)` — caller-context. Default choice. The `group` option of `db()` names the request's current group for `group_owns_rows` tables.
 - `db().sql(query, params?)` — SQL as the request's end user, under row-level security (`as_actor`); the answer carries `actor` and `role` (`anon` with no visitor, never silently the service key).
-- `db().sqlBatch(statements, opts?)` / `adminDb().sqlBatch(statements, opts?)` — 1 to 100 `{ sql, params? }` statements in one request, one connection and one transaction; one `results[i]` per statement. For statements that do not depend on each other; reads that depend on each other are one statement (a join or a CTE).
+- `db().sqlBatch(statements, opts?)` / `adminDb().sqlBatch(statements, opts?)` — 1 to 100 `{ sql, params? }` statements in one request, one connection and one transaction; one `results[i]` per statement. For statements that do not depend on each other; reads that depend on each other are one statement (a join or a CTE). Another count is the gateway's 400 (`R402DbError`, `details.field: "statements"`).
 - `adminDb()` — bypass RLS. Use only for audit logs, cron cleanup, webhook handlers, platform-authored writes.
 - `adminDb().sql(query, params?)` — raw parameterized SQL, always bypass RLS.
 - `ai.generateImage({ prompt, aspect? })` — live image generation from deployed functions, billed/rate-limited against the project organization through `RUN402_SERVICE_KEY`. Aspects: `square`, `landscape`, `portrait`; result: `{ image, content_type, aspect }`. For public routed functions, authenticate/rate-limit app users before calling it.

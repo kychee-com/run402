@@ -1752,6 +1752,8 @@ declare const slug: string;
 await cache.invalidate(new URL(`https://eagles.kychon.com/${slug}`));
 ```
 
+In a function, `cache.invalidatePrefix({ host, prefix })` sends `prefix` as given: one without a leading `/` is the gateway's 400 (`details.field: "prefix"`), thrown as `Run402ApiError` like every other refused `cache.invalidate*` call.
+
 There is no tag-based invalidation and no client-side (browser) invalidation — server-side function context only.
 
 ### `r.admin`
