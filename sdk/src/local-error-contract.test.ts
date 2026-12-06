@@ -73,8 +73,7 @@ test("public SDK source does not throw plain Error", () => {
   );
 });
 
-// specs/run402/sdk-structured-local-errors.md "Every local refusal states its
-// kind": the SDK refuses locally only what it alone knows (vision #13); every
+// Every local refusal states its kind: the SDK refuses locally only what it alone knows (vision #13); every
 // rule about what the API accepts is the gateway's. The comment names which
 // local knowledge a refusal rests on, so a copy of a gateway rule cannot pass
 // as one.
@@ -102,7 +101,7 @@ test("every LocalError the SDK builds states which local knowledge it rests on",
   assert.equal(
     findings.length,
     0,
-    `${findings.length} new LocalError(...) site(s) lack "// local-check: <${LOCAL_CHECK_KINDS.join(" | ")}> — <why>" on the line above. A rule about what the API accepts belongs to the gateway, not the SDK (specs/run402/sdk-structured-local-errors.md, vision #13):\n${findings.join("\n")}`,
+    `${findings.length} new LocalError(...) site(s) lack "// local-check: <${LOCAL_CHECK_KINDS.join(" | ")}> — <why>" on the line above. A rule about what the API accepts belongs to the gateway, not the SDK (vision #13):\n${findings.join("\n")}`,
   );
 });
 
