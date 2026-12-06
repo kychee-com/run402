@@ -2695,7 +2695,10 @@ The gateway rejected or could not complete the request. Its response carries the
 
 Owner: `public:sdk/src/namespaces/repos.ts`, `public:sdk/src/node/vault-writer-state.ts`, `gateway:packages/gateway/src/utils/error-envelope.ts`.
 
-The gateway rejected or could not complete the request. Its response carries the operation-specific explanation and repair fields. Follow those next actions using the intended principal and project. Inspect mutation outcome before retrying; payment challenges and permission denials require different repairs.
+The request broke one of the route's input rules; nothing was changed. `details.field` names the input at fault as you wrote it (a body path such as `attachments[2].content_type`, a query or path parameter such as `limit`, or `body` for the whole body), and `details` carries the rule when it has one: `min` / `max`, `limit_bytes`, `allowed`, `pattern`, or `accepted_fields` / `conflicting_fields` / `unknown_fields` for a rule about several fields. The value you sent is never echoed.
+
+**Suggested fix:** change the field `details.field` names to meet the rule, and send the request again. Branch on `details.field`, not on the message.
+
 
 <h2 id="VAULT_ACCESS_DENIED">VAULT_ACCESS_DENIED</h2>
 
