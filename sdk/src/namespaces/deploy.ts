@@ -3618,9 +3618,8 @@ function validateSecretsSpec(secrets: unknown): void {
     }
   }
 
-  // Key names, array shapes, and a key in both require and delete are the
-  // gateway's rules (INVALID_SPEC at plan). A key listed twice in one array
-  // is not refused there yet, so the SDK keeps that check.
+  // Key names, array shapes, a key listed twice, and a key in both require
+  // and delete are the gateway's rules (INVALID_SPEC at plan).
 }
 
 function invalidSecretSpec(message: string, resource: string): Run402DeployError {
