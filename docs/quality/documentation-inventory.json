@@ -70,7 +70,7 @@
       "purpose": "history",
       "interface": "historical",
       "exception": "Dated release records; add current entries without rewriting history.",
-      "sha256": "00714555b931ccd97bb87b545c59a471b43905ee2ec8844568d6f6e4aee6b105",
+      "sha256": "4630136a485cfb101e30192e86a29b4802c827b3450b0f1ac1a0ff5c48b8b2a6",
       "outputs": [],
       "url": null,
       "checks": [
