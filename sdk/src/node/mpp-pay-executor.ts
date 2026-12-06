@@ -403,6 +403,7 @@ function journalIntent(
   };
   try {
     if (!store.claim(record)) {
+      // local-check: protects_local — local payment journal collision before signing
       throw new LocalError("The generated MPP payment attempt id already exists.", "reserving MPP payment attempt", { code: "MPP_ATTEMPT_ID_COLLISION" });
     }
   } catch (cause) {

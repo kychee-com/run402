@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Run402 } from "../index.js";
-import { LocalError, ProjectCredentialNotFound } from "../errors.js";
+import { ApiError, LocalError, ProjectCredentialNotFound } from "../errors.js";
 import type { CredentialsProvider } from "../credentials.js";
 
 function creds(): CredentialsProvider {
@@ -61,17 +61,30 @@ describe("secrets", () => {
     assert.deepEqual(res.secrets, [{ key: "K", created_at: "c" }]);
   });
 
-  it("set validates keys and the 4 KiB UTF-8 value cap before fetch", async () => {
-    const { fetch, calls } = mockFetch(() => json({}));
-    await assert.rejects(
-      sdk(fetch).secrets.set("prj_k", "bad-key", { value: "v" }),
-      LocalError,
-    );
-    await assert.rejects(
-      sdk(fetch).secrets.set("prj_k", "BIG", { value: "x".repeat(4097) }),
-      LocalError,
-    );
-    assert.equal(calls.length, 0);
+  it("set sends a bad key and an oversized value and surfaces the gateway's refusal", async () => {
+    const refusals: Record<string, { status: number; code: string; message: string }> = {
+      "bad-key": { status: 400, code: "INVALID_SECRET_NAME", message: "Secret key must be uppercase alphanumeric + underscores" },
+      BIG: { status: 413, code: "SECRET_VALUE_TOO_LARGE", message: "Secret value exceeds 4096 byte limit" },
+    };
+    const { fetch, calls } = mockFetch((c) => {
+      const { key } = JSON.parse(c.body as string) as { key: string };
+      const r = refusals[key]!;
+      return json({ code: r.code, message: r.message, next_actions: [{ type: "edit_request", why: "fix it" }] }, r.status);
+    });
+    for (const [key, value] of [["bad-key", "v"], ["BIG", "x".repeat(4097)]] as const) {
+      await assert.rejects(
+        sdk(fetch).secrets.set("prj_k", key, { value }),
+        (err: unknown) => {
+          assert.ok(err instanceof ApiError);
+          assert.equal(err.status, refusals[key]!.status);
+          assert.equal(err.code, refusals[key]!.code);
+          assert.deepEqual(err.nextActions, [{ type: "edit_request", why: "fix it" }]);
+          return true;
+        },
+      );
+    }
+    assert.equal(calls.length, 2);
+    assert.deepEqual(JSON.parse(calls[1]!.body as string), { key: "BIG", value: "x".repeat(4097) });
   });
 
   it("delete DELETEs the secret path with URL-encoded key", async () => {

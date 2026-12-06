@@ -524,11 +524,9 @@ describe("Node deploy manifest helpers", () => {
     });
   });
 
-  it("refuses a repo route target without a repo name", async () => {
-    await assert.rejects(
-      () => normalizeDeployManifest({ project_id: "prj_manifest", routes: { replace: [{ pattern: "/data/*", target: { type: "repo" } }] } }),
-      /repo is required for repo route targets/,
-    );
+  it("carries a repo route target without a repo name for the gateway to judge", async () => {
+    const normalized = await normalizeDeployManifest({ project_id: "prj_manifest", routes: { replace: [{ pattern: "/data/*", target: { type: "repo" } }] } });
+    assert.deepEqual(normalized.spec.routes, { replace: [{ pattern: "/data/*", target: { type: "repo", repo: undefined } }] });
   });
 
   it("preserves a full i18n slice through manifest normalization", async () => {
@@ -636,13 +634,12 @@ describe("Node deploy manifest helpers", () => {
       sign_in_path: "/join",
     });
 
-    await assert.rejects(
-      () => normalizeDeployManifest({
-        project_id: "prj_manifest",
-        site: { sign_in_path: 42 },
-      } as unknown as Parameters<typeof normalizeDeployManifest>[0]),
-      /site\.sign_in_path/,
-    );
+    // A value of the wrong type is carried as written; the gateway refuses it (INVALID_SPEC).
+    const wrong = await normalizeDeployManifest({
+      project_id: "prj_manifest",
+      site: { sign_in_path: 42 },
+    } as unknown as Parameters<typeof normalizeDeployManifest>[0]);
+    assert.deepEqual(wrong.spec.site, { sign_in_path: 42 });
   });
 
   it("accepts site.noindex alone as true, false, or null, and beside other site keys", async () => {
@@ -664,14 +661,13 @@ describe("Node deploy manifest helpers", () => {
       noindex: true,
     });
 
+    // A value of the wrong type is carried as written; the gateway refuses it (INVALID_SPEC).
     for (const bad of ["true", 1]) {
-      await assert.rejects(
-        () => normalizeDeployManifest({
-          project_id: "prj_manifest",
-          site: { noindex: bad },
-        } as unknown as Parameters<typeof normalizeDeployManifest>[0]),
-        /site\.noindex/,
-      );
+      const carried = await normalizeDeployManifest({
+        project_id: "prj_manifest",
+        site: { noindex: bad },
+      } as unknown as Parameters<typeof normalizeDeployManifest>[0]);
+      assert.deepEqual(carried.spec.site, { noindex: bad });
     }
   });
 
@@ -852,15 +848,7 @@ describe("Node deploy manifest helpers", () => {
       },
       {
         project_id: "prj_manifest",
-        site: { replace: { "index.html": "hi" }, patch: { delete: ["old.html"] } },
-      },
-      {
-        project_id: "prj_manifest",
         site: { public_paths: { mode: "explicit", patch: {} } },
-      },
-      {
-        project_id: "prj_manifest",
-        site: { public_paths: { mode: "implicit", replace: { "/events": { asset: "events.html" } } } },
       },
       {
         "$schema": "https://run402.com/schemas/release-spec.v1.json",
@@ -872,7 +860,7 @@ describe("Node deploy manifest helpers", () => {
         () => normalizeDeployManifest(input as never),
         (err: unknown) => {
           assert.ok(err instanceof LocalError);
-          assert.match((err as Error).message, /Unknown|either replace or patch|implicit mode|asset/);
+          assert.match((err as Error).message, /Unknown/);
           return true;
         },
       );
@@ -909,55 +897,6 @@ describe("Node deploy manifest helpers", () => {
       [
         {
           project_id: "prj_manifest",
-          routes: { replace: [{ pattern: "/api/*", methods: [], target: { type: "function", name: "api" } }] },
-        },
-        /omit methods/,
-      ],
-      [
-        {
-          project_id: "prj_manifest",
-          routes: { replace: [{ pattern: "/api/*", methods: ["TRACE"], target: { type: "function", name: "api" } }] },
-        },
-        /unsupported method/,
-      ],
-      [
-        {
-          project_id: "prj_manifest",
-          routes: { replace: [{ pattern: "/api/*", target: { function: "api" } }] },
-        },
-        /target shorthand/,
-      ],
-      [
-        {
-          project_id: "prj_manifest",
-          routes: { replace: [{ pattern: "/events", methods: ["GET"], target: { type: "static", file: "/events.html" } }] },
-        },
-        /relative materialized static-site file path/,
-      ],
-      [
-        {
-          project_id: "prj_manifest",
-          routes: { replace: [{ pattern: "/events", methods: ["POST"], target: { type: "static", file: "events.html" } }] },
-        },
-        /static route targets must be/,
-      ],
-      [
-        {
-          project_id: "prj_manifest",
-          routes: { replace: [{ pattern: "/docs/*", methods: ["GET"], target: { type: "static", file: "docs/index.html" } }] },
-        },
-        /exact path pattern/,
-      ],
-      [
-        {
-          project_id: "prj_manifest",
-          routes: { replace: [{ pattern: "/api/*", methods: ["GET", "GET"], target: { type: "function", name: "api" } }] },
-        },
-        /duplicate method/,
-      ],
-      [
-        {
-          project_id: "prj_manifest",
           routes: { replace: [{ pattern: "/share/*", methods: ["GET"], target: { type: "function", name: "share" }, acknowledge_readonly: true }] },
         },
         /Unknown .*field: acknowledge_readonly/,
@@ -972,6 +911,39 @@ describe("Node deploy manifest helpers", () => {
         },
       );
     }
+  });
+
+  it("carries site and route values the gateway judges, as written", async () => {
+    // Each of these is refused by the gateway (400 INVALID_SPEC), not by the
+    // manifest adapter, so the normalized spec must carry the value unchanged.
+    const routes = [
+      { pattern: "/api/*", methods: [], target: { type: "function", name: "api" } },
+      { pattern: "/api/*", methods: ["TRACE"], target: { type: "function", name: "api" } },
+      { pattern: "/api/*", target: { function: "api" } },
+      { pattern: "/events", methods: ["GET"], target: { type: "static", file: "/events.html" } },
+      { pattern: "/events", methods: ["POST"], target: { type: "static", file: "events.html" } },
+      { pattern: "/docs/*", methods: ["GET"], target: { type: "static", file: "docs/index.html" } },
+      { pattern: "/api/*", methods: ["GET", "GET"], target: { type: "function", name: "api" } },
+    ];
+    for (const route of routes) {
+      const normalized = await normalizeDeployManifest({ project_id: "prj_manifest", routes: { replace: [route] } } as never);
+      assert.deepEqual(normalized.spec.routes, { replace: [route] });
+    }
+
+    const both = await normalizeDeployManifest({
+      project_id: "prj_manifest",
+      site: { replace: { "index.html": "hi" }, patch: { delete: ["old.html"] } },
+    } as never);
+    assert.deepEqual((both.spec.site as { patch?: unknown }).patch, { delete: ["old.html"] });
+    assert.ok((both.spec.site as { replace?: unknown }).replace);
+
+    const implicit = await normalizeDeployManifest({
+      project_id: "prj_manifest",
+      site: { public_paths: { mode: "implicit", replace: { "/events": { asset: "events.html" } } } },
+    } as never);
+    assert.deepEqual(implicit.spec.site, {
+      public_paths: { mode: "implicit", replace: { "/events": { asset: "events.html" } } },
+    });
   });
 
   it("passes function-level auth gates (requireAuth, requireRole) through manifest normalization", async () => {

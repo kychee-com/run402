@@ -26,10 +26,12 @@ export interface SignOrgAdoptOptions {
  */
 export async function signOrgAdopt(nonce: string, opts: SignOrgAdoptOptions = {}): Promise<string> {
   if (!nonce || typeof nonce !== "string") {
+    // local-check: argument — nonce is signed locally
     throw new LocalError("signOrgAdopt requires the challenge nonce", "signing org adopt");
   }
   const localWallet = readWallet(opts.walletPath);
   if (!localWallet || !localWallet.address || !walletCanSign(localWallet)) {
+    // local-check: local_state — no local wallet that can sign
     throw new LocalError(
       "No local wallet configured. Run `run402 init` before adopting an org.",
       "signing org adopt",
@@ -87,6 +89,7 @@ export async function adoptOrg(r: Run402, opts: AdoptOrgOptions = {}): Promise<A
   if (!token) {
     const session = loadLiveControlPlaneSession(opts.controlPlaneSessionPath);
     if (!session) {
+      // local-check: local_state — no live local sign-in session
       throw new LocalError(
         "No live sign-in session. Run `run402 login` (passkey-fresh) before adopting an org.",
         "adopting org",
@@ -99,6 +102,7 @@ export async function adoptOrg(r: Run402, opts: AdoptOrgOptions = {}): Promise<A
   if (!wallet) {
     const localWallet = readWallet(opts.walletPath);
     if (!localWallet || !localWallet.address) {
+      // local-check: local_state — no wallet given and no local wallet
       throw new LocalError(
         "No wallet specified and no local wallet address found. Pass { wallet } or run `run402 init`.",
         "adopting org",

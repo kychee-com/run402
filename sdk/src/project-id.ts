@@ -55,6 +55,7 @@ export function projectIdPathSegment(value: unknown, call: ProjectIdCall): strin
     type: "edit_request",
     why: `Pass the project id (prj_…) as \`${call.argument}\`: ${call.usage}. \`run402 projects list\` shows your project ids.`,
   };
+  // local-check: argument — the id goes into the request path; catches a swapped argument
   throw new LocalError(
     `${call.method}: \`${call.argument}\` must be a project id (prj_…); got ${describeReceived(value)}.`,
     call.context,

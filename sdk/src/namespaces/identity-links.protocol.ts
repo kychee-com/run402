@@ -23,6 +23,7 @@ const MAX_PAYLOAD_BYTES = 4 * 1024;
 const encoder = new TextEncoder();
 
 function fail(message: string, code = "IDENTITY_LINK_INVALID_EVENT", details?: Record<string, unknown>): never {
+  // local-check: sdk_normalization — local Nostr event and proof format checks
   throw new LocalError(message, "preparing Nostr identity link", { code, details });
 }
 

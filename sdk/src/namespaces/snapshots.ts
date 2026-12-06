@@ -150,6 +150,7 @@ export class Snapshots {
     assertProjectId(projectId, context);
     assertSnapshotId(snapshotId, context);
     if (!confirm || typeof confirm !== "string") {
+      // local-check: argument — required confirm token argument missing
       throw new LocalError("snapshots.restore requires a confirm token from snapshots.restorePlan", context);
     }
     const started = await this.client.request<SnapshotRestoreHandle | SnapshotRestoreResult>(
@@ -194,6 +195,7 @@ export class Snapshots {
         context,
       );
     }
+    // local-check: sdk_normalization — the SDK's own restore wait ran out of time
     // Still running when the wait ran out (or ready from a gateway that does
     // not record the result yet): the restore keeps going server-side.
     throw new LocalError(
@@ -215,6 +217,7 @@ export class Snapshots {
     assertProjectId(projectId, context);
     assertSnapshotId(snapshotId, context);
     if (!restoreId || typeof restoreId !== "string") {
+      // local-check: argument — restore id builds the request URL
       throw new LocalError("snapshots.getRestore requires a restoreId", context);
     }
     return this.client.request<SnapshotRestoreStatus>(
@@ -249,12 +252,14 @@ function restoreBody(opts: SnapshotRestoreOptions): Record<string, unknown> {
 
 function assertProjectId(value: string, context: string): void {
   if (!value || typeof value !== "string") {
+    // local-check: argument — project id builds the request URL
     throw new LocalError("snapshots helper requires a projectId", context);
   }
 }
 
 function assertSnapshotId(value: string, context: string): void {
   if (!value || typeof value !== "string") {
+    // local-check: argument — snapshot id builds the request URL
     throw new LocalError("snapshots helper requires a snapshotId", context);
   }
 }

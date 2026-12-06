@@ -16,7 +16,6 @@ import type {
 } from "../config.js";
 import { LocalError } from "../errors.js";
 import type { Run402AppHttpVerifySpec } from "../app-up.js";
-import { ROUTE_HTTP_METHODS } from "../namespaces/deploy.types.js";
 import type {
   AssetPutEntryInput,
   AssetSpec,
@@ -190,6 +189,7 @@ export function manifestFileMissingError(
       (rest > 0 ? ` and ${rest} more` : "") +
       "."
     : "Manifest references files that do not exist.";
+  // local-check: local_state — manifest names local files that do not exist
   return new LocalError(message, "checking manifest file references", {
     code: "MANIFEST_FILE_MISSING",
     details: {
@@ -249,6 +249,7 @@ export function manifestNotFoundError(path: string, context: string): LocalError
       },
     },
   };
+  // local-check: local_state — manifest path does not exist locally
   return new LocalError(
     `Manifest not found: ${path}. Check the --manifest path (it is resolved against the current directory) or create the file.`,
     context,
@@ -379,7 +380,6 @@ const MANIFEST_ROUTE_ENTRY_FIELDS = new Set(["pattern", "methods", "target", "pr
 const MANIFEST_FUNCTION_ROUTE_TARGET_FIELDS = new Set(["type", "name"]);
 const MANIFEST_STATIC_ROUTE_TARGET_FIELDS = new Set(["type", "file"]);
 const MANIFEST_REPO_ROUTE_TARGET_FIELDS = new Set(["type", "repo", "path", "requireAuth", "require_auth", "requireRole", "require_role"]);
-const ROUTE_METHOD_SET = new Set<string>(ROUTE_HTTP_METHODS);
 const DATA_MANIFEST_EXTENSIONS = new Set([".json"]);
 const EXECUTABLE_MANIFEST_EXTENSIONS = new Set([".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"]);
 const TYPESCRIPT_MANIFEST_EXTENSIONS = new Set([".ts", ".mts", ".cts"]);
@@ -613,6 +613,7 @@ export async function loadDeployManifest(
       : { ...normalized, manifestPath };
   }
   if (!DATA_MANIFEST_EXTENSIONS.has(extension)) {
+    // local-check: local_state — local manifest file extension unsupported
     throw new LocalError(
       `Unsupported deploy manifest extension '${extension || "(none)"}'. Use .json for data manifests or pass an explicit .ts/.js executable config.`,
       "loading deploy manifest",
@@ -627,6 +628,7 @@ export async function loadDeployManifest(
     raw = await readFile(manifestPath, "utf-8");
   } catch (err) {
     if (isMissingFileError(err)) throw manifestNotFoundError(manifestPath, "loading deploy manifest");
+    // local-check: local_state — local manifest file unreadable
     throw new LocalError(
       `Failed to read deploy manifest '${path}': ${(err as Error).message}`,
       "loading deploy manifest",
@@ -638,6 +640,7 @@ export async function loadDeployManifest(
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
+    // local-check: local_state — local manifest file is not JSON
     throw new LocalError(
       `Deploy manifest is not valid JSON: ${(err as Error).message}`,
       "parsing deploy manifest",
@@ -660,6 +663,7 @@ export async function loadExecutableDeployConfig(
   const manifestPath = isAbsolute(path) ? path : resolvePath(process.cwd(), path);
   const extension = extname(manifestPath).toLowerCase();
   if (!EXECUTABLE_MANIFEST_EXTENSIONS.has(extension)) {
+    // local-check: local_state — local executable config has the wrong extension
     throw new LocalError(
       `Executable deploy config must use .ts, .mts, .cts, .js, .mjs, or .cjs; got '${extension || "(none)"}'.`,
       "loading executable deploy config",
@@ -688,6 +692,7 @@ export async function loadExecutableDeployConfig(
         `4.11.1 (its exports map had no require/default conditions). Fix either side: ` +
         `upgrade @run402/sdk to >=4.11.1, or add "type": "module" to package.json.`;
     }
+    // local-check: local_state — local executable config failed to load
     throw new LocalError(
       message,
       "loading executable deploy config",
@@ -700,6 +705,7 @@ export async function loadExecutableDeployConfig(
   }
   const exported = resolveExecutableConfigExport(mod);
   if (exported === undefined) {
+    // local-check: local_state — local executable config has no usable export
     throw new LocalError(
       "Executable deploy config must export a default config object or a named `config` export.",
       "loading executable deploy config",
@@ -722,6 +728,7 @@ export async function loadExecutableDeployConfig(
       : exported;
   } catch (err) {
     if (err instanceof LocalError) throw err;
+    // local-check: local_state — local executable config threw while evaluating
     throw new LocalError(
       `Executable deploy config '${path}' failed while evaluating: ${(err as Error).message}`,
       "loading executable deploy config",
@@ -733,6 +740,7 @@ export async function loadExecutableDeployConfig(
     );
   }
   if (!isRecord(value) || Array.isArray(value)) {
+    // local-check: local_state — local executable config did not resolve to an object
     throw new LocalError(
       "Executable deploy config export must resolve to an object.",
       "loading executable deploy config",
@@ -777,6 +785,7 @@ function createConfigEnv(source: Record<string, string | undefined>): Run402Conf
         return (name: string): string => {
           const value = read(name);
           if (value === undefined || value === "") {
+            // local-check: local_state — required environment variable is unset
             throw new LocalError(
               `Required environment variable ${name} is not set.`,
               "evaluating executable deploy config",
@@ -863,6 +872,7 @@ const VERIFY_HINT =
   'Minimal valid shape: "verify": { "http": [{ "id": "home", "path": "/", "expect": { "status": 200 } }] }';
 
 function verifyError(message: string, field: string): LocalError {
+  // local-check: sdk_normalization — verify is the SDK's own post-deploy check, never sent
   return new LocalError(message, CONTEXT, {
     code: "INVALID_VERIFY_SPEC",
     details: { field, hint: VERIFY_HINT },
@@ -994,6 +1004,7 @@ function resolveProject(
     manifestProject !== undefined &&
     opts.project !== manifestProject
   ) {
+    // local-check: argument — override and manifest name different projects
     throw new LocalError(
       `project conflict: manifest project_id=${manifestProject} but override project=${opts.project}`,
       CONTEXT,
@@ -1002,6 +1013,7 @@ function resolveProject(
 
   const project = opts.project ?? manifestProject ?? opts.defaultProject;
   if (!project) {
+    // local-check: argument — project id needed to build the request
     throw new LocalError(
       "Deploy manifest requires project_id. Pass a project override or set a default project before normalizing.",
       CONTEXT,
@@ -1034,6 +1046,7 @@ async function mapDatabase(
   }
   if (raw.migrations !== undefined) {
     if (!Array.isArray(raw.migrations)) {
+      // local-check: sdk_normalization — the SDK iterates migrations to read sql files
       throw new LocalError(
         "Deploy manifest database.migrations must be an array",
         CONTEXT,
@@ -1064,14 +1077,17 @@ async function mapMigration(
   const hasName = Object.prototype.hasOwnProperty.call(migration, "name") && migration.name !== undefined;
   const label = migrationLabel(migration, index);
   if (hasId && hasName) {
+    // local-check: sdk_normalization — migration name is SDK-only, lowered to an id
     throw new LocalError(`${label} declares both id and name; use exactly one`, CONTEXT);
   }
   if (!hasId && !hasName) {
+    // local-check: sdk_normalization — migration name is SDK-only, lowered to an id
     throw new LocalError(`${label} must declare exactly one of id or name`, CONTEXT);
   }
   let out: NonNullable<NonNullable<ReleaseSpec["database"]>["migrations"]>[number];
   if (hasName) {
     if (typeof migration.name !== "string" || !MIGRATION_NAME_RE.test(migration.name)) {
+      // local-check: sdk_normalization — migration name is SDK-only, lowered to an id
       throw new LocalError(
         `${label}.name must match /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/`,
         CONTEXT,
@@ -1079,6 +1095,7 @@ async function mapMigration(
     }
     const firstIndex = seenNames.get(migration.name);
     if (firstIndex !== undefined) {
+      // local-check: sdk_normalization — migration name is SDK-only, lowered to an id
       throw new LocalError(
         `${label}.name duplicates database.migrations[${firstIndex}].name ${JSON.stringify(migration.name)}`,
         CONTEXT,
@@ -1087,10 +1104,7 @@ async function mapMigration(
     seenNames.set(migration.name, index);
     out = { name: migration.name };
   } else {
-    if (typeof migration.id !== "string" || migration.id.trim() === "") {
-      throw new LocalError(`${label}.id must be a non-empty string`, CONTEXT);
-    }
-    out = { id: migration.id };
+    out = { id: migration.id as string };
   }
   if (migration.sql !== undefined) out.sql = migration.sql;
   if (migration.sql_ref !== undefined) out.sql_ref = migration.sql_ref;
@@ -1103,6 +1117,7 @@ async function mapMigration(
     migration.sql_file !== undefined &&
     migration.sql_path !== migration.sql_file
   ) {
+    // local-check: sdk_normalization — sql_path and sql_file are the SDK's own aliases
     throw new LocalError(
       `${label} has both sql_path and sql_file with different values`,
       CONTEXT,
@@ -1118,6 +1133,7 @@ async function mapMigration(
         const typed = manifestFileMissingError([
           { field_path: `database.migrations[${index}].${field}`, path: abs, kind: "migration_sql" },
         ]);
+        // local-check: local_state — local migration sql file is missing
         throw new LocalError(
           `Failed to read migration ${field} '${sqlPath}' for ${label}: ${typed.message}`,
           CONTEXT,
@@ -1129,6 +1145,7 @@ async function mapMigration(
           },
         );
       }
+      // local-check: local_state — local migration sql file unreadable
       throw new LocalError(
         `Failed to read migration ${field} '${sqlPath}' for ${label}: ${(err as Error).message}`,
         CONTEXT,
@@ -1183,15 +1200,7 @@ function mapFunctions(
         opts,
       );
     }
-    if (patch.delete !== undefined) {
-      if (!Array.isArray(patch.delete)) {
-        throw new LocalError(
-          "Deploy manifest functions.patch.delete must be an array",
-          CONTEXT,
-        );
-      }
-      out.patch.delete = patch.delete;
-    }
+    if (patch.delete !== undefined) out.patch.delete = patch.delete as string[];
   }
   return out;
 }
@@ -1259,6 +1268,7 @@ function mapFunction(
   // validates each entry); left out, a deploy reads the function's source.
   if (raw.tools !== undefined) {
     if (!Array.isArray(raw.tools)) {
+      // local-check: sdk_normalization — the SDK maps tool entries and decides whether to read source
       throw new LocalError("Deploy manifest function tools must be an array of tool entries", CONTEXT);
     }
     out.tools = raw.tools.map((tool) => (tool && typeof tool === "object" && !Array.isArray(tool) ? { ...tool } : tool));
@@ -1274,10 +1284,9 @@ function mapFunction(
   }
   if (raw.class !== undefined) out.class = raw.class;
   if (rawRecord.capabilities !== undefined) {
-    if (!Array.isArray(rawRecord.capabilities) || rawRecord.capabilities.some((v) => typeof v !== "string")) {
-      throw new LocalError("Deploy manifest function capabilities must be an array of strings", CONTEXT);
-    }
-    out.capabilities = [...rawRecord.capabilities] as string[];
+    out.capabilities = (Array.isArray(rawRecord.capabilities)
+      ? [...rawRecord.capabilities]
+      : rawRecord.capabilities) as string[];
   }
   return out;
 }
@@ -1312,6 +1321,7 @@ async function importConfigModule(
     const reason = nativeError
       ? `Node's type stripping could not load it (${(nativeError as Error).message})`
       : `this Node (${process.version}) has no built-in type stripping`;
+    // local-check: local_state — no local TypeScript loader for the config
     throw new LocalError(
       `TypeScript deploy config '${manifestPath}' needs a TypeScript loader: ${reason}. Install tsx in the project (npm install --save-dev tsx), or use Node 22.18 or later with a config that only uses erasable types.`,
       "loading executable deploy config",
@@ -1436,6 +1446,7 @@ async function withConfigTimeout<T>(promise: Promise<T>, path: string, timeoutMs
       promise,
       new Promise<T>((_resolve, reject) => {
         timer = setTimeout(() => {
+          // local-check: local_state — local executable config timed out
           reject(new LocalError(
             `Executable deploy config '${path}' did not finish within ${timeoutMs}ms.`,
             "loading executable deploy config",
@@ -1468,6 +1479,7 @@ function assertNoUnsupportedTypeScriptFunctionSources(value: unknown, resource: 
       if (!isRecord(source) || typeof source.path !== "string") continue;
       const extension = extname(source.path).toLowerCase();
       if (TYPESCRIPT_FUNCTION_EXTENSIONS.has(extension)) {
+        // local-check: local_state — local function source is unbundled TypeScript
         throw new LocalError(
           `nodeFunction('${source.path}') points at TypeScript source. Pre-bundle it to JavaScript for now; Run402 will not upload unbundled function TypeScript.`,
           "loading executable deploy config",
@@ -1494,43 +1506,17 @@ function mapSite(
   // `site: {}` declares nothing, the same as no `site`; a manifest with
   // nothing else is then refused as MANIFEST_EMPTY like every empty spec.
   if (Object.keys(raw).length === 0) return undefined;
-  if (
-    Object.prototype.hasOwnProperty.call(raw, "replace") &&
-    Object.prototype.hasOwnProperty.call(raw, "patch")
-  ) {
-    throw new LocalError(
-      "Deploy manifest site must use either replace or patch, not both",
-      CONTEXT,
-    );
-  }
-  const publicPaths = Object.prototype.hasOwnProperty.call(raw, "public_paths")
-    ? mapSitePublicPaths(raw.public_paths)
-    : undefined;
-  // tenant-site-embedding: `null` clears, so presence (not truthiness) decides.
-  const embedding = Object.prototype.hasOwnProperty.call(raw, "embedding")
-    ? { embedding: mapSiteEmbedding(raw.embedding) }
-    : {};
-  // site.sign_in_path: same presence rule (`null` clears to the hosted page).
-  const signInPath = Object.prototype.hasOwnProperty.call(raw, "sign_in_path")
-    ? { sign_in_path: mapSiteSignInPath(raw.sign_in_path) }
-    : {};
-  // site.noindex: same presence rule (`false` or `null` clears to indexable).
-  const noindex = Object.prototype.hasOwnProperty.call(raw, "noindex")
-    ? { noindex: mapSiteNoindex(raw.noindex) }
-    : {};
+  // Every key the manifest set is carried; which combinations a site may use
+  // (replace with patch, for one) is the gateway's rule (INVALID_SPEC).
+  const out: Record<string, unknown> = {};
   if (Object.prototype.hasOwnProperty.call(raw, "replace")) {
     if (raw.replace === undefined) {
+      // local-check: sdk_normalization — undefined is not representable in the wire spec
       throw new LocalError("Deploy manifest site.replace is undefined", CONTEXT);
     }
-    return {
-      replace: isLocalDirRef(raw.replace)
-        ? resolveLocalDirRef(raw.replace, opts)
-        : mapFileSet(raw.replace as DeployManifestFileSet, opts),
-      ...(publicPaths ? { public_paths: publicPaths } : {}),
-      ...embedding,
-      ...signInPath,
-      ...noindex,
-    };
+    out.replace = isLocalDirRef(raw.replace)
+      ? resolveLocalDirRef(raw.replace, opts)
+      : mapFileSet(raw.replace as DeployManifestFileSet, opts);
   }
   if (Object.prototype.hasOwnProperty.call(raw, "patch")) {
     const patch: { put?: FileSet | LocalDirRef; delete?: string[] } = {};
@@ -1542,35 +1528,25 @@ function mapSite(
         ? resolveLocalDirRef(rawPatch.put, opts)
         : mapFileSet(rawPatch.put as DeployManifestFileSet, opts);
     }
-    if (rawPatch.delete !== undefined) {
-      if (!Array.isArray(rawPatch.delete)) {
-        throw new LocalError(
-          "Deploy manifest site.patch.delete must be an array",
-          CONTEXT,
-        );
-      }
-      patch.delete = rawPatch.delete as string[];
-    }
-    return {
-      patch,
-      ...(publicPaths ? { public_paths: publicPaths } : {}),
-      ...embedding,
-      ...signInPath,
-      ...noindex,
-    };
+    if (rawPatch.delete !== undefined) patch.delete = rawPatch.delete as string[];
+    out.patch = patch;
   }
-  if (publicPaths || "embedding" in embedding || "sign_in_path" in signInPath || "noindex" in noindex) {
-    return {
-      ...(publicPaths ? { public_paths: publicPaths } : {}),
-      ...embedding,
-      ...signInPath,
-      ...noindex,
-    } as NonNullable<ReleaseSpec["site"]>;
+  if (Object.prototype.hasOwnProperty.call(raw, "public_paths")) {
+    out.public_paths = mapSitePublicPaths(raw.public_paths);
   }
-  throw new LocalError(
-    "Deploy manifest site must include replace, patch, public_paths, embedding, sign_in_path, or noindex",
-    CONTEXT,
-  );
+  // tenant-site-embedding: `null` clears, so presence (not truthiness) decides.
+  if (Object.prototype.hasOwnProperty.call(raw, "embedding")) {
+    out.embedding = raw.embedding;
+  }
+  // site.sign_in_path: same presence rule (`null` clears to the hosted page).
+  if (Object.prototype.hasOwnProperty.call(raw, "sign_in_path")) {
+    out.sign_in_path = raw.sign_in_path;
+  }
+  // site.noindex: same presence rule (`false` or `null` clears to indexable).
+  if (Object.prototype.hasOwnProperty.call(raw, "noindex")) {
+    out.noindex = raw.noindex;
+  }
+  return out as NonNullable<ReleaseSpec["site"]>;
 }
 
 function resolveLocalDirRef(
@@ -1590,49 +1566,27 @@ function mapSitePublicPaths(value: unknown): SitePublicPathsSpec {
     "Deploy manifest site.public_paths",
     MANIFEST_SITE_PUBLIC_PATHS_FIELDS,
   );
-  if (value.mode !== "implicit" && value.mode !== "explicit") {
-    throw new LocalError(
-      'Deploy manifest site.public_paths.mode must be "implicit" or "explicit"',
-      CONTEXT,
+  // The mode, and whether it takes a replace table, are the gateway's rules
+  // (INVALID_SPEC); the manifest's values are carried as written.
+  const out: Record<string, unknown> = { mode: value.mode };
+  if (Object.prototype.hasOwnProperty.call(value, "replace")) {
+    assertPlainRecord(
+      value.replace,
+      "Deploy manifest site.public_paths.replace",
     );
-  }
-  if (value.mode === "implicit") {
-    if (Object.prototype.hasOwnProperty.call(value, "replace")) {
-      throw new LocalError(
-        "Deploy manifest site.public_paths.replace is invalid for implicit mode",
-        CONTEXT,
-      );
+    const replace: Record<string, Record<string, unknown>> = {};
+    for (const [publicPath, entry] of Object.entries(value.replace)) {
+      const label = `Deploy manifest site.public_paths.replace[${JSON.stringify(publicPath)}]`;
+      assertPlainRecord(entry, label);
+      assertKnownFields(entry, label, MANIFEST_PUBLIC_STATIC_PATH_FIELDS);
+      replace[publicPath] =
+        entry.cache_class === undefined
+          ? { asset: entry.asset }
+          : { asset: entry.asset, cache_class: entry.cache_class };
     }
-    return { mode: "implicit" };
+    out.replace = replace;
   }
-
-  if (!Object.prototype.hasOwnProperty.call(value, "replace")) {
-    throw new LocalError(
-      "Deploy manifest site.public_paths with mode explicit requires a complete replace map",
-      CONTEXT,
-    );
-  }
-  assertPlainRecord(
-    value.replace,
-    "Deploy manifest site.public_paths.replace",
-  );
-  const replace: Record<string, { asset: string; cache_class?: string }> = {};
-  for (const [publicPath, entry] of Object.entries(value.replace)) {
-    const label = `Deploy manifest site.public_paths.replace[${JSON.stringify(publicPath)}]`;
-    assertPlainRecord(entry, label);
-    assertKnownFields(entry, label, MANIFEST_PUBLIC_STATIC_PATH_FIELDS);
-    if (typeof entry.asset !== "string" || entry.asset.length === 0) {
-      throw new LocalError(`${label}.asset must be a non-empty release static asset path`, CONTEXT);
-    }
-    if (entry.cache_class !== undefined && typeof entry.cache_class !== "string") {
-      throw new LocalError(`${label}.cache_class must be a string`, CONTEXT);
-    }
-    replace[publicPath] =
-      entry.cache_class === undefined
-        ? { asset: entry.asset }
-        : { asset: entry.asset, cache_class: entry.cache_class };
-  }
-  return { mode: "explicit", replace };
+  return out as unknown as SitePublicPathsSpec;
 }
 
 function mapAssets(
@@ -1645,6 +1599,7 @@ function mapAssets(
 
   if (assets.put !== undefined) {
     if (!Array.isArray(assets.put)) {
+      // local-check: sdk_normalization — the SDK iterates put entries to resolve sources
       throw new LocalError(
         "Deploy manifest assets.put must be an array of put entries",
         CONTEXT,
@@ -1657,12 +1612,10 @@ function mapAssets(
       assertPlainRecord(rawEntry, label);
       assertKnownFields(rawEntry, label, MANIFEST_ASSETS_PUT_ENTRY_FIELDS);
       const entry = rawEntry as unknown as DeployManifestAssetPutEntry;
-      if (typeof entry.key !== "string" || entry.key.length === 0) {
-        throw new LocalError(`${label}.key is required and must be a non-empty string`, CONTEXT);
-      }
       const hasSource = entry.source !== undefined;
       const hasSha = entry.sha256 !== undefined;
       if (hasSource === hasSha) {
+        // local-check: sdk_normalization — source is the SDK-only input form, sha256 the wire form
         throw new LocalError(
           `${label} must include exactly one of \`source\` or \`sha256\``,
           CONTEXT,
@@ -1679,12 +1632,6 @@ function mapAssets(
         if (entry.immutable !== undefined) input.immutable = entry.immutable;
         put.push(input);
       } else {
-        if (typeof entry.size_bytes !== "number") {
-          throw new LocalError(
-            `${label}.size_bytes is required when using the wire form (sha256 set)`,
-            CONTEXT,
-          );
-        }
         // Wire shape — typed as AssetPutEntryInput but the SDK's
         // normalizeAssetSlice accepts the wire form too (it discriminates
         // on the presence of `source`).
@@ -1703,35 +1650,18 @@ function mapAssets(
   }
 
   if (assets.delete !== undefined) {
-    if (!Array.isArray(assets.delete)) {
-      throw new LocalError(
-        "Deploy manifest assets.delete must be an array of keys",
-        CONTEXT,
-      );
-    }
-    out.delete = [...assets.delete];
+    out.delete = (Array.isArray(assets.delete) ? [...assets.delete] : assets.delete) as string[];
   }
 
   if (assets.sync !== undefined) {
     assertPlainRecord(assets.sync, "Deploy manifest assets.sync");
     assertKnownFields(assets.sync, "Deploy manifest assets.sync", MANIFEST_ASSETS_SYNC_FIELDS);
     const rawSync = assets.sync as unknown as { prefix: unknown; prune: unknown; confirm?: unknown };
-    if (typeof rawSync.prefix !== "string" || rawSync.prefix.length === 0) {
-      throw new LocalError(
-        "Deploy manifest assets.sync.prefix is required",
-        CONTEXT,
-      );
-    }
-    if (rawSync.prune !== true) {
-      throw new LocalError(
-        "Deploy manifest assets.sync.prune must be `true`",
-        CONTEXT,
-      );
-    }
-    const sync: NonNullable<AssetSpec["sync"]> = {
+    // prefix, prune and confirm are carried as written; the gateway judges them (INVALID_SPEC).
+    const sync = {
       prefix: rawSync.prefix,
-      prune: true,
-    };
+      prune: rawSync.prune,
+    } as NonNullable<AssetSpec["sync"]>;
     if (rawSync.confirm !== undefined) {
       assertPlainRecord(rawSync.confirm, "Deploy manifest assets.sync.confirm");
       assertKnownFields(
@@ -1740,21 +1670,11 @@ function mapAssets(
         MANIFEST_ASSETS_SYNC_CONFIRM_FIELDS,
       );
       const confirm = rawSync.confirm as Record<string, unknown>;
-      if (
-        typeof confirm.base_revision !== "string" ||
-        typeof confirm.delete_set_digest !== "string" ||
-        typeof confirm.expected_delete_count !== "number"
-      ) {
-        throw new LocalError(
-          "Deploy manifest assets.sync.confirm requires base_revision (string), delete_set_digest (string), expected_delete_count (number)",
-          CONTEXT,
-        );
-      }
       sync.confirm = {
         base_revision: confirm.base_revision,
         delete_set_digest: confirm.delete_set_digest,
         expected_delete_count: confirm.expected_delete_count,
-      };
+      } as NonNullable<NonNullable<AssetSpec["sync"]>["confirm"]>;
     }
     out.sync = sync;
   }
@@ -1817,6 +1737,7 @@ function mapRoutes(routes: unknown): ReleaseRoutesSpec {
   assertPlainRecord(routes, "Deploy manifest routes");
   assertKnownFields(routes, "Deploy manifest routes", MANIFEST_ROUTES_FIELDS, routeShapeHints(routes));
   if (!Object.prototype.hasOwnProperty.call(routes, "replace")) {
+    // local-check: sdk_normalization — the SDK maps routes.replace entries
     throw new LocalError(
       "Deploy manifest routes must be null or { \"replace\": [{ \"pattern\": \"/api/*\", \"target\": { \"type\": \"function\", \"name\": \"api\" } }, { \"pattern\": \"/events\", \"methods\": [\"GET\"], \"target\": { \"type\": \"static\", \"file\": \"events.html\" } }] }. Path-keyed route maps are not supported.",
       CONTEXT,
@@ -1824,6 +1745,7 @@ function mapRoutes(routes: unknown): ReleaseRoutesSpec {
   }
   const replace = routes.replace;
   if (!Array.isArray(replace)) {
+    // local-check: sdk_normalization — the SDK maps routes.replace entries
     throw new LocalError("Deploy manifest routes.replace must be an array", CONTEXT);
   }
   replace.forEach((route, index) => validateManifestRouteEntry(route, index));
@@ -1863,102 +1785,16 @@ function validateManifestRouteEntry(route: unknown, index: number): void {
   const label = `Deploy manifest routes.replace[${index}]`;
   assertPlainRecord(route, label);
   assertKnownFields(route, label, MANIFEST_ROUTE_ENTRY_FIELDS);
-  if (typeof route.pattern !== "string" || route.pattern.length === 0) {
-    throw new LocalError(`${label}.pattern must be a non-empty string`, CONTEXT);
-  }
-  if (route.methods !== undefined) {
-    if (!Array.isArray(route.methods)) {
-      throw new LocalError(`${label}.methods must be an array of HTTP methods`, CONTEXT);
-    }
-    if (route.methods.length === 0) {
-      throw new LocalError(`${label}.methods must not be empty; omit methods to allow all supported methods`, CONTEXT);
-    }
-    for (const method of route.methods) {
-      if (typeof method !== "string" || !ROUTE_METHOD_SET.has(method)) {
-        throw new LocalError(
-          `${label}.methods contains unsupported method ${JSON.stringify(method)}. Supported methods: ${ROUTE_HTTP_METHODS.join(", ")}`,
-          CONTEXT,
-        );
-      }
-    }
-    const seen = new Set<string>();
-    for (const method of route.methods) {
-      if (seen.has(method as string)) {
-        throw new LocalError(`${label}.methods contains duplicate method ${JSON.stringify(method)}`, CONTEXT);
-      }
-      seen.add(method as string);
-    }
-  }
-  const targetType = validateManifestRouteTarget(route.target, `${label}.target`);
-  if (targetType === "static") validateManifestStaticRouteEntry(route, label);
+  // pattern, methods and the target's values are carried as written; the
+  // gateway judges and normalizes them (INVALID_SPEC).
+  validateManifestRouteTarget(route.target, `${label}.target`);
 }
 
-function validateManifestRouteTarget(target: unknown, label: string): "function" | "static" | "repo" {
+function validateManifestRouteTarget(target: unknown, label: string): void {
   assertPlainRecord(target, label);
-  if (
-    (Object.prototype.hasOwnProperty.call(target, "function") ||
-      Object.prototype.hasOwnProperty.call(target, "static")) &&
-    !Object.prototype.hasOwnProperty.call(target, "type")
-  ) {
-    throw new LocalError(`${label} uses unsupported target shorthand. Use { "type": "function", "name": "api" } or { "type": "static", "file": "events.html" }.`, CONTEXT);
-  }
-  if (target.type === undefined) {
-    throw new LocalError(`${label}.type is required; use "function" or "static"`, CONTEXT);
-  }
-  if (target.type === "function") {
-    assertKnownFields(target, label, MANIFEST_FUNCTION_ROUTE_TARGET_FIELDS);
-    if (typeof target.name !== "string" || target.name.length === 0) {
-      throw new LocalError(`${label}.name is required for function route targets`, CONTEXT);
-    }
-    return "function";
-  }
-  if (target.type === "static") {
-    assertKnownFields(target, label, MANIFEST_STATIC_ROUTE_TARGET_FIELDS);
-    if (typeof target.file !== "string" || target.file.length === 0) {
-      throw new LocalError(`${label}.file is required for static route targets`, CONTEXT);
-    }
-    validateManifestStaticTargetFile(target.file, `${label}.file`);
-    return "static";
-  }
-  if (target.type === "repo") {
-    assertKnownFields(target, label, MANIFEST_REPO_ROUTE_TARGET_FIELDS);
-    if (typeof target.repo !== "string" || target.repo.length === 0) {
-      throw new LocalError(`${label}.repo is required for repo route targets (an app repo name, e.g. "default")`, CONTEXT);
-    }
-    return "repo";
-  }
-  throw new LocalError(`${label}.type must be "function", "static" or "repo"; got ${JSON.stringify(target.type)}`, CONTEXT);
-}
-
-function validateManifestStaticRouteEntry(route: Record<string, unknown>, label: string): void {
-  const pattern = route.pattern as string;
-  if (pattern.includes("*")) {
-    throw new LocalError(`${label}.pattern uses a static route target, so it must be an exact path pattern; wildcard static route targets such as /docs/* are not supported`, CONTEXT);
-  }
-  if (route.methods === undefined) {
-    throw new LocalError(`${label}.methods is required for static route targets; use ["GET"] or ["GET", "HEAD"]`, CONTEXT);
-  }
-  const methods = route.methods as unknown[];
-  const methodSet = new Set(methods);
-  const valid =
-    methodSet.has("GET") &&
-    (methodSet.size === 1 || (methodSet.size === 2 && methodSet.has("HEAD")));
-  if (!valid) {
-    throw new LocalError(`${label}.methods for static route targets must be ["GET"] or ["GET", "HEAD"]; either form materializes effective GET plus HEAD`, CONTEXT);
-  }
-}
-
-function validateManifestStaticTargetFile(file: string, label: string): void {
-  const invalid =
-    file.startsWith("/") ||
-    file.includes("?") ||
-    file.includes("#") ||
-    file.includes("\\") ||
-    file.endsWith("/") ||
-    file.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
-  if (invalid) {
-    throw new LocalError(`${label} must be a relative materialized static-site file path without leading slash, query, fragment, traversal, empty segments, backslashes, or directory shorthand`, CONTEXT);
-  }
+  if (target.type === "function") assertKnownFields(target, label, MANIFEST_FUNCTION_ROUTE_TARGET_FIELDS);
+  else if (target.type === "static") assertKnownFields(target, label, MANIFEST_STATIC_ROUTE_TARGET_FIELDS);
+  else if (target.type === "repo") assertKnownFields(target, label, MANIFEST_REPO_ROUTE_TARGET_FIELDS);
 }
 
 function mapFileSet(
@@ -1996,6 +1832,7 @@ function fileEntryToContentSource(
     encoding !== "utf-8" &&
     encoding !== "base64"
   ) {
+    // local-check: sdk_normalization — the SDK decodes the entry's encoding itself
     throw new LocalError(
       `Unsupported encoding for ${label}: ${String(encoding)}`,
       CONTEXT,
@@ -2019,6 +1856,7 @@ function fileEntryToContentSource(
 
   if (encoding === "base64") {
     if (typeof rec.data !== "string") {
+      // local-check: sdk_normalization — the SDK decodes base64 data itself
       throw new LocalError(
         `Base64 file entry for ${label} must use a string data field`,
         CONTEXT,
@@ -2032,6 +1870,7 @@ function fileEntryToContentSource(
 
   if (Object.prototype.hasOwnProperty.call(rec, "data")) {
     if (rec.data === undefined) {
+      // local-check: sdk_normalization — data key present but undefined, nothing to upload
       throw new LocalError(`File entry for ${label} is missing data`, CONTEXT);
     }
     const data = rec.data as ContentSource;
@@ -2050,6 +1889,7 @@ function contentTypeFromManifestRecord(
   // A manifest is a wire document: one spelling, `content_type`. `contentType`
   // is the in-function JS option name only (first-deploy-agent-dx).
   if (rec.contentType !== undefined) {
+    // local-check: sdk_normalization — manifest spelling the SDK maps to contentType
     throw new LocalError(
       `${label}.contentType is not a manifest field — spell it content_type (wire fields are snake_case; contentType is only the in-function JS option)`,
       CONTEXT,
@@ -2057,6 +1897,7 @@ function contentTypeFromManifestRecord(
   }
   const snake = rec.content_type;
   if (snake !== undefined && typeof snake !== "string") {
+    // local-check: sdk_normalization — content_type the SDK attaches to the upload
     throw new LocalError(`${label}.content_type must be a string`, CONTEXT);
   }
   return typeof snake === "string" ? snake : undefined;
@@ -2107,6 +1948,7 @@ function assertPlainRecord(
   label: string,
 ): asserts value is Record<string, unknown> {
   if (!isRecord(value) || Array.isArray(value)) {
+    // local-check: sdk_normalization — the SDK walks this object while mapping
     throw new LocalError(`${label} must be a JSON object`, CONTEXT);
   }
 }
@@ -2120,6 +1962,7 @@ function assertKnownFields(
   for (const key of Object.keys(value)) {
     if (allowed.has(key)) continue;
     const hint = hints[key] ? ` ${hints[key]}` : "";
+    // local-check: sdk_normalization — mapping would silently drop unknown fields
     throw new LocalError(`Unknown ${label} field: ${key}.${hint}`, CONTEXT);
   }
 }
@@ -2169,42 +2012,4 @@ async function assertAuthoringFileReferences(input: unknown, baseDir: string, ma
     missing.push(ref);
   }
   if (missing.length) throw manifestFileMissingError(missing.sort((a, b) => Number(b.kind === "migration_sql") - Number(a.kind === "migration_sql")), { manifestPath });
-}
-
-/** tenant-site-embedding. Shape only; the gateway owns the catalog and names
- *  the valid keys in its INVALID_SPEC, so a new key never needs a client release. */
-function mapSiteEmbedding(value: unknown): SiteEmbeddingSpec | null {
-  if (value === null) return null;
-  assertPlainRecord(value, "Deploy manifest site.embedding");
-  assertKnownFields(value as Record<string, unknown>, "Deploy manifest site.embedding", new Set(["frame_ancestors"]));
-  const keys = (value as { frame_ancestors?: unknown }).frame_ancestors;
-  if (!Array.isArray(keys) || keys.length === 0 || keys.some((k) => typeof k !== "string")) {
-    throw new LocalError(
-      'Deploy manifest site.embedding.frame_ancestors must be a non-empty array of embedding catalog keys (e.g. ["localhost"]); omit site.embedding to carry the previous declaration forward or set it to null to deny framing',
-      CONTEXT,
-    );
-  }
-  return { frame_ancestors: keys as SiteEmbeddingSpec["frame_ancestors"] };
-}
-
-/** site.sign_in_path. Shape only (string or null); the SDK's spec validation
- *  and the gateway check the path itself. */
-function mapSiteSignInPath(value: unknown): string | null {
-  if (value === null) return null;
-  if (typeof value !== "string") {
-    throw new LocalError(
-      'Deploy manifest site.sign_in_path must be a same-origin path string (e.g. "/join") or null; omit it to carry the previous value forward or set it to null to use the hosted sign-in page',
-      CONTEXT,
-    );
-  }
-  return value;
-}
-
-/** site.noindex. true, false, or null; anything else is refused here. */
-function mapSiteNoindex(value: unknown): boolean | null {
-  if (value === null || typeof value === "boolean") return value;
-  throw new LocalError(
-    "Deploy manifest site.noindex must be true, false, or null; set true to add X-Robots-Tag: noindex, nofollow, nosnippet to every response of the host, false or null to make it indexable again, or omit it to carry the previous value forward",
-    CONTEXT,
-  );
 }

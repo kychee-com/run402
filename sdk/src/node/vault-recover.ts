@@ -67,6 +67,7 @@ import { hardenedGit, hasObject } from "./vault-snapshot.js";
 import type { VaultMirrorBackend } from "./vault-mirror-backend.js";
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: sdk_normalization — host-blind vault recovery checks only the SDK can make
   throw new LocalError(message, context, { code, details, ...(nextActions ? { next_actions: nextActions } : {}) });
 }
 

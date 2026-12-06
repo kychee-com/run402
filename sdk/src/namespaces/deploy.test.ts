@@ -1231,25 +1231,6 @@ describe("Deploy.apply (happy path)", () => {
     });
   });
 
-  it("refuses an app_repo trigger without a repo, and repo fields on other triggers", async () => {
-    const deploy = new Deploy(makeWiring().client);
-    const fn = (trigger: Record<string, unknown>) => ({
-      project_id: "prj_test",
-      functions: { replace: { worker: { runtime: "node22" as const, source: { sha256: "d".repeat(64), size: 1 }, triggers: [trigger as never] } } },
-    });
-    await assert.rejects(
-      () => deploy.plan(fn({ id: "t", type: "app_repo", run: { event_type: "x" } })),
-      /repo is required \(an app repo name, e\.g\. "default", or "\*" for every repo of the project\)/,
-    );
-    await assert.rejects(
-      () => deploy.plan(fn({ id: "t", type: "app_repo", repo: "default", paths: [], run: { event_type: "x" } })),
-      /paths must be a non-empty array/,
-    );
-    await assert.rejects(
-      () => deploy.plan(fn({ id: "t", type: "schedule", cron: "* * * * *", repo: "default", run: { event_type: "x" } })),
-      /cannot include repo or paths/,
-    );
-  });
 });
 
 describe("Deploy.apply (the commit's pre-migration snapshot outcome)", () => {
@@ -2416,21 +2397,6 @@ describe("Deploy rehearsal runs as an operation the SDK polls", () => {
 });
 
 describe("Deploy.apply (validation)", () => {
-  it("rejects multi-element subdomains.set with SUBDOMAIN_MULTI_NOT_SUPPORTED", async () => {
-    const w = makeWiring();
-    const deploy = new Deploy(w.client);
-    await assert.rejects(
-      () =>
-        deploy.apply({
-          project_id: "prj_test",
-          subdomains: { set: ["a", "b"] },
-        }),
-      (err: unknown) =>
-        err instanceof Run402DeployError &&
-        (err as Run402DeployError).code === "SUBDOMAIN_MULTI_NOT_SUPPORTED",
-    );
-  });
-
   it("requires a project field", async () => {
     const w = makeWiring();
     const deploy = new Deploy(w.client);
@@ -2630,62 +2596,6 @@ describe("Deploy.apply (validation)", () => {
     assert.deepEqual(body.spec.functions.replace.ssr.capabilities, ["astro.ssr.v1"]);
   });
 
-  it("rejects invalid function config integers before issuing gateway calls", async () => {
-    const w = makeWiring();
-    const deploy = new Deploy(w.client);
-    const specs = [
-      {
-        project_id: "prj_test",
-        functions: {
-          replace: {
-            hello: {
-              source: "export default async () => new Response('ok')",
-              config: { timeoutSeconds: 1.5 },
-            },
-          },
-        },
-      },
-      {
-        project_id: "prj_test",
-        functions: {
-          patch: {
-            set: {
-              hello: {
-                source: "export default async () => new Response('ok')",
-                config: { memoryMb: "256" },
-              },
-            },
-          },
-        },
-      },
-      {
-        project_id: "prj_test",
-        functions: {
-          replace: {
-            hello: {
-              source: "export default async () => new Response('ok')",
-              config: { timeoutSeconds: Number.POSITIVE_INFINITY },
-            },
-          },
-        },
-      },
-    ];
-
-    for (const spec of specs) {
-      await assert.rejects(
-        () => deploy.apply(spec as never),
-        (err: unknown) => {
-          assert(err instanceof Run402DeployError);
-          assert.equal(err.code, "INVALID_SPEC");
-          assert.equal(err.phase, "validate");
-          assert.match(err.message, /positive safe JSON integer/);
-          return true;
-        },
-      );
-    }
-    assert.equal(w.requests.length, 0);
-  });
-
   it("rejects no-op ReleaseSpecs before issuing gateway calls", async () => {
     const w = makeWiring();
     const deploy = new Deploy(w.client);
@@ -2728,64 +2638,6 @@ describe("Deploy.apply (validation)", () => {
       w.requests.some((r) => r.path.startsWith("/apply/v1/plans")),
       "an empty site.replace reaches the plan request",
     );
-  });
-
-  it("rejects malformed site.public_paths shapes before issuing gateway calls", async () => {
-    const w = makeWiring();
-    const deploy = new Deploy(w.client);
-    const cases: Array<[unknown, string, RegExp]> = [
-      [
-        { mode: "explicit", patch: {} },
-        "site.public_paths.patch",
-        /Unknown ReleaseSpec field/,
-      ],
-      [
-        { mode: "explicit" },
-        "site.public_paths.replace",
-        /requires a complete public_paths\.replace map/,
-      ],
-      [
-        { mode: "implicit", replace: { "/events": { asset: "events.html" } } },
-        "site.public_paths.replace",
-        /not allowed when mode is implicit/,
-      ],
-      [
-        { mode: "explicit", replace: { "/events": "events.html" } },
-        "site.public_paths.replace./events",
-        /must be an object/,
-      ],
-      [
-        { mode: "explicit", replace: { "/events": { cache_class: "html" } } },
-        "site.public_paths.replace./events.asset",
-        /asset must be a non-empty/,
-      ],
-      [
-        { mode: "explicit", replace: { "/events": { asset: "events.html", headers: {} } } },
-        "site.public_paths.replace./events.headers",
-        /Unknown ReleaseSpec field/,
-      ],
-    ];
-
-    for (const [publicPaths, resource, pattern] of cases) {
-      await assert.rejects(
-        () =>
-          deploy.plan(
-            {
-              project_id: "prj_test",
-              site: { public_paths: publicPaths as never },
-            },
-            { dryRun: true },
-          ),
-        (err: unknown) => {
-          assert(err instanceof Run402DeployError);
-          assert.equal(err.code, "INVALID_SPEC");
-          assert.equal(err.resource, resource);
-          assert.match(err.message, pattern);
-          return true;
-        },
-      );
-    }
-    assert.equal(w.requests.length, 0);
   });
 
   it("accepts implicit site public paths as deployable content", async () => {
@@ -3103,217 +2955,6 @@ describe("Deploy.apply (validation)", () => {
         return true;
       },
     );
-    assert.equal(w.requests.length, 0);
-  });
-
-  it("rejects malformed route entries before planning", async () => {
-    const w = makeWiring();
-    const deploy = new Deploy(w.client);
-    const badSpecs: Array<[unknown, string, RegExp]> = [
-      [
-        { replace: [{ pattern: "/api/*", methods: [], target: { type: "function", name: "api" } }] },
-        "routes.replace.0.methods",
-        /omit methods/,
-      ],
-      [
-        { replace: [{ pattern: "/api/*", methods: ["TRACE"], target: { type: "function", name: "api" } }] },
-        "routes.replace.0.methods",
-        /Unsupported route method/,
-      ],
-      [
-        { replace: [{ pattern: "/api/*", target: { type: "service", name: "api" } }] },
-        "routes.replace.0.target.type",
-        /function/,
-      ],
-      [
-        { replace: [{ pattern: "/api/*", target: { type: "function" } }] },
-        "routes.replace.0.target.name",
-        /name is required/,
-      ],
-      [
-        { replace: [{ pattern: "/api/*", target: { function: "api" } }] },
-        "routes.replace.0.target",
-        /target shorthand/,
-      ],
-      [
-        { replace: [{ pattern: "/api/*", target: { static: "events.html" } }] },
-        "routes.replace.0.target",
-        /target shorthand/,
-      ],
-      [
-        { replace: [{ pattern: "/api/*", extra: true, target: { type: "function", name: "api" } }] },
-        "routes.replace.0.extra",
-        /Unknown ReleaseSpec field/,
-      ],
-      [
-        { replace: [{ pattern: "/api/*", methods: ["GET", "GET"], target: { type: "function", name: "api" } }] },
-        "routes.replace.0.methods",
-        /duplicate method/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "sometimes", amount_usd_micros: 250000, pay_to: "org_default_payout" } }] },
-        "routes.replace.0.pricing.mode",
-        /must be "always"/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 0, pay_to: "org_default_payout" } }] },
-        "routes.replace.0.pricing.amount_usd_micros",
-        /positive safe JSON integer/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "seller_address" } }] },
-        "routes.replace.0.pricing.pay_to",
-        /org_default_payout/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "org_default_payout", receipt: "later" } }] },
-        "routes.replace.0.pricing.receipt",
-        /on_fulfillment/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "org_default_payout", networks: ["eip155:84532"] } }] },
-        "routes.replace.0.pricing.networks",
-        /Unsupported route pricing network/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "org_default_payout", networks: ["testnet", "testnet"] } }] },
-        "routes.replace.0.pricing.networks",
-        /duplicate network/,
-      ],
-      [
-        { replace: [{ pattern: "/api/sell-sats", methods: ["POST"], target: { type: "function", name: "sell" }, pricing: { mode: "always", amount_usd_micros: 20000000, amount_msat: 100000000, pay_to: "org_default_payout" } }] },
-        "routes.replace.0.pricing.amount_msat",
-        /requires a Lightning network/,
-      ],
-      [
-        { replace: [{ pattern: "/api/sell-sats", methods: ["POST"], target: { type: "function", name: "sell" }, pricing: { mode: "always", amount_usd_micros: 20000000, amount_msat: 0, pay_to: "org_default_payout", networks: ["lightning"] } }] },
-        "routes.replace.0.pricing.amount_msat",
-        /positive safe JSON integer/,
-      ],
-      [
-        { replace: [{ pattern: "/api/sell-sats", methods: ["POST"], target: { type: "function", name: "sell" }, pricing: { mode: "always", amount_usd_micros: 20000000, pay_to: "org_default_payout", networks: ["lightning"], receipt: "on_fulfillment" } }] },
-        "routes.replace.0.pricing.receipt",
-        /EVM entries only/,
-      ],
-      [
-        { replace: [{ pattern: "/api/report", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 20000, pay_to: "org_default_payout", networks: ["mainnet", "tempo"], receipt: "on_fulfillment" } }] },
-        "routes.replace.0.pricing.receipt",
-        /not issued for Tempo/,
-      ],
-      [
-        { replace: [{ pattern: "/api/report", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 20000, amount_msat: 100000, pay_to: "org_default_payout", networks: ["tempo-testnet"] } }] },
-        "routes.replace.0.pricing.amount_msat",
-        /requires a Lightning network/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "org_default_payout", extra: true } }] },
-        "routes.replace.0.pricing.extra",
-        /Unknown ReleaseSpec field/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "org_default_payout", discovery: { description: "" } } }] },
-        "routes.replace.0.pricing.discovery.description",
-        /non-empty string/,
-      ],
-      [
-        { replace: [{ pattern: "/api/credits", methods: ["POST"], target: { type: "function", name: "api" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "org_default_payout", discovery: "listed" } }] },
-        "routes.replace.0.pricing.discovery",
-        /./,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["GET"], target: { type: "static", file: "events.html" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "org_default_payout" } }] },
-        "routes.replace.0.pricing",
-        /only supported on function route targets/,
-      ],
-      [
-        { replace: [{ pattern: "/data/*", target: { type: "repo", repo: "default" }, pricing: { mode: "always", amount_usd_micros: 250000, pay_to: "org_default_payout" } }] },
-        "routes.replace.0.pricing",
-        /only supported on function route targets/,
-      ],
-      [
-        { replace: [{ pattern: "/data/*", methods: ["POST"], target: { type: "repo", repo: "default" } }] },
-        "routes.replace.0.methods",
-        /repo route targets must be/,
-      ],
-      [
-        { replace: [{ pattern: "/data/*", target: { type: "repo", path: "public/" } }] },
-        "routes.replace.0.target.repo",
-        /repo is required/,
-      ],
-      [
-        { replace: [{ pattern: "/data/*", target: { type: "repo", repo: "default", branch: "main" } }] },
-        "routes.replace.0.target.branch",
-        /Unknown ReleaseSpec field/,
-      ],
-      [
-        { replace: [{ pattern: "/share/*", methods: ["GET"], target: { type: "function", name: "share" }, acknowledge_readonly: true }] },
-        "routes.replace.0.acknowledge_readonly",
-        /Unknown ReleaseSpec field/,
-      ],
-      [
-        { replace: [{ pattern: "/docs/*", methods: ["GET"], target: { type: "static", file: "docs/index.html" } }] },
-        "routes.replace.0.pattern",
-        /exact path pattern/,
-      ],
-      [
-        { replace: [{ pattern: "/events", target: { type: "static", file: "events.html" } }] },
-        "routes.replace.0.methods",
-        /methods is required/,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["POST"], target: { type: "static", file: "events.html" } }] },
-        "routes.replace.0.methods",
-        /static route targets must be/,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["HEAD"], target: { type: "static", file: "events.html" } }] },
-        "routes.replace.0.methods",
-        /static route targets must be/,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["GET"], target: { type: "static", file: "/events.html" } }] },
-        "routes.replace.0.target.file",
-        /relative materialized static-site file path/,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["GET"], target: { type: "static", file: "page.html?slug=events" } }] },
-        "routes.replace.0.target.file",
-        /relative materialized static-site file path/,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["GET"], target: { type: "static", file: "../events.html" } }] },
-        "routes.replace.0.target.file",
-        /relative materialized static-site file path/,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["GET"], target: { type: "static", file: "a//b.html" } }] },
-        "routes.replace.0.target.file",
-        /relative materialized static-site file path/,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["GET"], target: { type: "static", file: "a\\b.html" } }] },
-        "routes.replace.0.target.file",
-        /relative materialized static-site file path/,
-      ],
-      [
-        { replace: [{ pattern: "/events", methods: ["GET"], target: { type: "static", file: "events/" } }] },
-        "routes.replace.0.target.file",
-        /relative materialized static-site file path/,
-      ],
-    ];
-
-    for (const [routes, resource, pattern] of badSpecs) {
-      await assert.rejects(
-        () => deploy.apply({ project_id: "prj_test", routes } as never),
-        (err: unknown) => {
-          assert(err instanceof Run402DeployError);
-          assert.equal(err.code, "INVALID_SPEC");
-          assert.equal(err.resource, resource);
-          assert.match(err.message, pattern);
-          return true;
-        },
-      );
-    }
     assert.equal(w.requests.length, 0);
   });
 
@@ -3809,34 +3450,6 @@ describe("Deploy.apply (validation)", () => {
     assert.equal(w.requests.length, 0);
   });
 
-  it("validates value-free secret declarations before gateway calls", async () => {
-    const w = makeWiring();
-    const deploy = new Deploy(w.client);
-    await assert.rejects(
-      () =>
-        deploy.apply({
-          project_id: "prj_test",
-          secrets: { require: ["bad-key"] },
-        }),
-      (err: unknown) =>
-        err instanceof Run402DeployError &&
-        err.code === "INVALID_SPEC" &&
-        err.resource === "secrets.require",
-    );
-    await assert.rejects(
-      () =>
-        deploy.apply({
-          project_id: "prj_test",
-          secrets: { require: ["API_KEY"], delete: ["API_KEY"] },
-        }),
-      (err: unknown) =>
-        err instanceof Run402DeployError &&
-        err.code === "INVALID_SPEC" &&
-        err.resource === "secrets",
-    );
-    assert.equal(w.requests.length, 0);
-  });
-
   it("requires sql or sql_ref on a migration", async () => {
     const w = makeWiring();
     const deploy = new Deploy(w.client);
@@ -3876,142 +3489,6 @@ describe("Deploy.apply (i18n validation)", () => {
       assert.equal(w.requests.length, 0);
     };
   }
-
-  it(
-    "rejects defaultLocale not in locales (byte-identical requirement)",
-    expectInvalidI18nSpec(
-      {
-        project_id: "prj_test",
-        i18n: { defaultLocale: "EN", locales: ["en", "es"] },
-      },
-      "i18n.defaultLocale",
-      /byte-identical to one entry/,
-    ),
-  );
-
-  it(
-    "rejects empty locales[]",
-    expectInvalidI18nSpec(
-      {
-        project_id: "prj_test",
-        i18n: { defaultLocale: "en", locales: [] },
-      },
-      "i18n.locales",
-      /at least one entry/,
-    ),
-  );
-
-  it(
-    "rejects locale tags that violate the safety regex",
-    expectInvalidI18nSpec(
-      {
-        project_id: "prj_test",
-        i18n: { defaultLocale: "en", locales: ["en", "es!"] },
-      },
-      "i18n.locales.1",
-      /must match/,
-    ),
-  );
-
-  it(
-    "rejects duplicate locale tags",
-    expectInvalidI18nSpec(
-      {
-        project_id: "prj_test",
-        i18n: { defaultLocale: "en", locales: ["en", "en"] },
-      },
-      "i18n.locales.1",
-      /duplicate entry/,
-    ),
-  );
-
-  it("rejects more than 50 locale entries", async () => {
-    const w = makeWiring();
-    const deploy = new Deploy(w.client);
-    const locales = Array.from({ length: 51 }, (_, i) => `loc${i}`);
-    await assert.rejects(
-      () =>
-        deploy.apply({
-          project_id: "prj_test",
-          i18n: { defaultLocale: "loc0", locales },
-        }),
-      (err: unknown) => {
-        assert(err instanceof Run402DeployError);
-        assert.equal(err.code, "INVALID_SPEC");
-        assert.equal(err.resource, "i18n.locales");
-        assert.match(err.message, /at most 50 entries/);
-        return true;
-      },
-    );
-  });
-
-  it(
-    "rejects unknown detect source",
-    expectInvalidI18nSpec(
-      {
-        project_id: "prj_test",
-        i18n: {
-          defaultLocale: "en",
-          locales: ["en"],
-          detect: ["header:x-locale"],
-        },
-      },
-      "i18n.detect.0",
-      /accept-language.*cookie/,
-    ),
-  );
-
-  it(
-    "rejects cookie source with invalid RFC 6265 cookie name",
-    expectInvalidI18nSpec(
-      {
-        project_id: "prj_test",
-        i18n: {
-          defaultLocale: "en",
-          locales: ["en"],
-          detect: ["cookie:bad name"],
-        },
-      },
-      "i18n.detect.0",
-      /RFC 6265/,
-    ),
-  );
-
-  it(
-    "rejects cookie source with empty cookie name",
-    expectInvalidI18nSpec(
-      {
-        project_id: "prj_test",
-        i18n: {
-          defaultLocale: "en",
-          locales: ["en"],
-          detect: ["cookie:"],
-        },
-      },
-      "i18n.detect.0",
-      /cookie name/,
-    ),
-  );
-
-  it("rejects more than 10 detect sources", async () => {
-    const w = makeWiring();
-    const deploy = new Deploy(w.client);
-    const detect = Array.from({ length: 11 }, () => "accept-language" as const);
-    await assert.rejects(
-      () =>
-        deploy.apply({
-          project_id: "prj_test",
-          i18n: { defaultLocale: "en", locales: ["en"], detect },
-        }),
-      (err: unknown) => {
-        assert(err instanceof Run402DeployError);
-        assert.equal(err.code, "INVALID_SPEC");
-        assert.equal(err.resource, "i18n.detect");
-        assert.match(err.message, /at most 10 entries/);
-        return true;
-      },
-    );
-  });
 
   it(
     "rejects unknown i18n field",
@@ -4415,27 +3892,6 @@ describe("Deploy.apply (validate-phase structured error context)", () => {
     );
   });
 
-  it("populates phase/resource/fix when subdomains.set has multiple entries", async () => {
-    const w = makeWiring();
-    const deploy = new Deploy(w.client);
-    await assert.rejects(
-      () =>
-        deploy.apply({
-          project_id: "prj_test",
-          subdomains: { set: ["a", "b"] },
-        }),
-      (err: unknown) => {
-        assert(err instanceof Run402DeployError);
-        const e = err as Run402DeployError;
-        assert.equal(e.code, "SUBDOMAIN_MULTI_NOT_SUPPORTED");
-        assert.equal(e.phase, "validate");
-        assert.equal(e.resource, "subdomains.set");
-        assert.deepEqual(e.fix, { action: "set_field", path: "subdomains.set" });
-        return true;
-      },
-    );
-  });
-
   it("populates phase/resource/fix when a migration has neither id nor name", async () => {
     const w = makeWiring();
     const deploy = new Deploy(w.client);
@@ -4656,33 +4112,6 @@ describe("Deploy.apply (byte source normalization)", () => {
 
     assert.equal(ids[0], ids[1]);
     assert.notEqual(ids[1], ids[2]);
-  });
-
-  it("rejects duplicate compiled migration ids before gateway requests", async () => {
-    const w = makeWiring();
-    const sql = "select 1;";
-    const id = `seed_${shaHex(sql).slice(0, 16)}`;
-
-    await assert.rejects(
-      () =>
-        new Deploy(w.client).apply({
-          project_id: "prj_test",
-          database: {
-            migrations: [
-              { name: "seed", sql },
-              { id, sql },
-            ],
-          },
-        }),
-      (err: unknown) => {
-        assert(err instanceof Run402DeployError);
-        assert.equal(err.code, "INVALID_SPEC");
-        assert.equal(err.resource, "database.migrations.1.id");
-        assert.match(err.message, /duplicates/);
-        return true;
-      },
-    );
-    assert.equal(w.requests.length, 0);
   });
 
   it("hashes Uint8Array sources", async () => {
@@ -7524,18 +6953,6 @@ describe("deploy.apply — site.embedding wire carry", () => {
     assert.deepEqual(planSite(w), { embedding: null });
   });
 
-  it("refuses an empty or non-array frame_ancestors before any request", async () => {
-    const w = wiring();
-    await assert.rejects(
-      () => new Deploy(w.client).apply({
-        project_id: "prj_test",
-        site: { embedding: { frame_ancestors: [] } },
-      }),
-      /site\.embedding\.frame_ancestors/,
-    );
-    assert.equal(w.requests.length, 0);
-  });
-
   // site.sign_in_path: the same presence rule as embedding (null clears to the
   // hosted sign-in page; omitted carries forward and is never sent).
   it("site.sign_in_path: a sign_in_path-only site is content and carries the string", async () => {
@@ -7568,20 +6985,6 @@ describe("deploy.apply — site.embedding wire carry", () => {
     assert.equal("sign_in_path" in site, false);
   });
 
-  for (const bad of [42, "join", "//evil.example/join", "/join?x=1", "/join#top", "/a b", "/x/https://evil.example"]) {
-    it(`site.sign_in_path: refuses ${JSON.stringify(bad)} before any request`, async () => {
-      const w = wiring();
-      await assert.rejects(
-        () => new Deploy(w.client).apply({
-          project_id: "prj_test",
-          site: { sign_in_path: bad as unknown as string },
-        }),
-        /site\.sign_in_path/,
-      );
-      assert.equal(w.requests.length, 0);
-    });
-  }
-
   // site.noindex: the same presence rule (false or null clears back to
   // indexable; omitted carries forward and is never sent).
   it("site.noindex: a noindex-only site is content and carries true", async () => {
@@ -7612,19 +7015,6 @@ describe("deploy.apply — site.embedding wire carry", () => {
     assert.equal("noindex" in site, false);
   });
 
-  for (const bad of ["true", 1, 0, {}]) {
-    it(`site.noindex: refuses ${JSON.stringify(bad)} before any request`, async () => {
-      const w = wiring();
-      await assert.rejects(
-        () => new Deploy(w.client).apply({
-          project_id: "prj_test",
-          site: { noindex: bad as unknown as boolean },
-        }),
-        /site\.noindex/,
-      );
-      assert.equal(w.requests.length, 0);
-    });
-  }
 });
 
 
@@ -7888,4 +7278,108 @@ describe("Deploy.apply (transient platform conditions, kychee-com/run402#628)", 
     assert.equal(result.release_id, "rel_p");
     assert.equal(reads, 3);
   });
+});
+
+describe("Deploy.apply (spec value rules are the gateway's answer)", () => {
+  // sdk-structured-local-errors (vision #13): the SDK refuses locally only what
+  // it alone knows. A value rule of the release spec is judged by the plan,
+  // so the value reaches POST /apply/v1/plans as written and the gateway's
+  // INVALID_SPEC reaches the caller with its resource and next actions.
+  const fn = (extra: Record<string, unknown>) => ({
+    replace: { worker: { runtime: "node22", source: { sha256: "d".repeat(64), size: 1 }, ...extra } },
+  });
+  const cases: Array<{ name: string; spec: Record<string, unknown>; sent: (body: Record<string, unknown>) => unknown; expected: unknown }> = [
+    {
+      name: "a multi-element subdomains.set",
+      spec: { subdomains: { set: ["a", "b"] }, site: { replace: { "index.html": "<h1>x</h1>" } } },
+      sent: (b) => (b.subdomains as Record<string, unknown>).set,
+      expected: ["a", "b"],
+    },
+    {
+      name: "a fractional function timeout",
+      spec: { functions: fn({ config: { timeoutSeconds: 1.5 } }) },
+      sent: (b) => ((b.functions as any).replace.worker.config.timeout_seconds),
+      expected: 1.5,
+    },
+    {
+      name: "an app_repo trigger without a repo",
+      spec: { functions: fn({ triggers: [{ id: "t", type: "app_repo", run: { event_type: "x" } }] }) },
+      sent: (b) => ((b.functions as any).replace.worker.triggers[0].type),
+      expected: "app_repo",
+    },
+    {
+      name: "a schedule trigger that carries repo",
+      spec: { functions: fn({ triggers: [{ id: "t", type: "schedule", cron: "* * * * *", repo: "default" }] }) },
+      sent: (b) => ((b.functions as any).replace.worker.triggers[0].repo),
+      expected: "default",
+    },
+    {
+      name: "an implicit public_paths with a replace table",
+      spec: { site: { public_paths: { mode: "implicit", replace: { "/e": { asset: "e.html" } } } } },
+      sent: (b) => ((b.site as any).public_paths.replace),
+      expected: { "/e": { asset: "e.html" } },
+    },
+    {
+      name: "a site with replace and patch",
+      spec: { site: { replace: { "index.html": "<h1>x</h1>" }, patch: { delete: ["old.html"] } } },
+      sent: (b) => ((b.site as any).patch),
+      expected: { delete: ["old.html"] },
+    },
+    {
+      name: "a route with duplicate methods",
+      spec: { routes: { replace: [{ pattern: "/api/*", methods: ["GET", "GET"], target: { type: "function", name: "api" } }] }, site: { replace: { "index.html": "x" } } },
+      sent: (b) => ((b.routes as any).replace[0].methods),
+      expected: ["GET", "GET"],
+    },
+    {
+      name: "a secret key that breaks the name rule",
+      spec: { secrets: { require: ["bad-key"] }, site: { replace: { "index.html": "x" } } },
+      sent: (b) => ((b.secrets as any).require),
+      expected: ["bad-key"],
+    },
+    {
+      name: "a defaultLocale missing from locales",
+      spec: { i18n: { defaultLocale: "EN", locales: ["en"] } },
+      sent: (b) => ((b.i18n as any).default_locale),
+      expected: "EN",
+    },
+    {
+      name: "a non-boolean site.noindex",
+      spec: { site: { noindex: "true" } },
+      sent: (b) => ((b.site as any).noindex),
+      expected: "true",
+    },
+  ];
+
+  for (const c of cases) {
+    it(`sends ${c.name} and surfaces the plan's INVALID_SPEC`, async () => {
+      const w = makeWiring();
+      const refusal = {
+        code: "INVALID_SPEC",
+        phase: "validate",
+        resource: "spec",
+        message: "refused by the plan",
+        retryable: false,
+        next_actions: [{ type: "edit_request", why: "Fix the flagged fields in the release spec, then re-submit the plan." }],
+      };
+      w.setHandler((req) => {
+        if (req.path === "/apply/v1/plans") throw new ApiError("refused by the plan", 400, refusal, "planning deploy");
+        throw new Error(`unexpected ${req.method ?? "GET"} ${req.path}`);
+      });
+      await assert.rejects(
+        () => new Deploy(w.client).apply({ project_id: "prj_test", ...c.spec } as never),
+        (err: unknown) => {
+          assert(err instanceof Run402DeployError);
+          assert.equal(err.code, "INVALID_SPEC");
+          assert.equal(err.status, 400);
+          assert.deepEqual(err.nextActions, refusal.next_actions);
+          return true;
+        },
+      );
+      const plan = w.requests.find((req) => req.path === "/apply/v1/plans");
+      assert.ok(plan, "the plan request is sent");
+      const spec = ((plan!.body as Record<string, unknown>).spec ?? plan!.body) as Record<string, unknown>;
+      assert.deepEqual(c.sent(spec), c.expected);
+    });
+  }
 });

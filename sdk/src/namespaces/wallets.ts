@@ -167,6 +167,7 @@ export class Wallets {
     const creator = this.client.credentials.createWallet;
     const saver = this.client.credentials.saveWallet;
     if (!creator || !saver) {
+      // local-check: local_state — credential provider cannot create wallets
       throw new LocalError(
         "This credential provider does not support wallet creation. Use @run402/sdk/node for local wallet management.",
         "creating wallet",
@@ -175,6 +176,7 @@ export class Wallets {
     if (reader) {
       const existing = await reader.call(this.client.credentials);
       if (existing) {
+        // local-check: protects_local — never overwrite an existing local wallet
         throw new LocalError(
           `Wallet already exists at ${
             this.client.credentials.getWalletPath?.call(this.client.credentials) ?? "(local path unknown)"
@@ -196,6 +198,7 @@ export class Wallets {
   async export(): Promise<string> {
     const reader = this.client.credentials.readWallet;
     if (!reader) {
+      // local-check: local_state — credential provider exposes no local wallet
       throw new LocalError(
         "This credential provider does not expose the local wallet.",
         "exporting wallet",
@@ -203,6 +206,7 @@ export class Wallets {
     }
     const data = await reader.call(this.client.credentials);
     if (!data) {
+      // local-check: local_state — no local wallet configured
       throw new LocalError("No local wallet is configured.", "exporting wallet");
     }
     return data.address;
@@ -222,6 +226,7 @@ export class Wallets {
     if (!resolvedAddress) {
       const reader = this.client.credentials.readWallet;
       if (!reader) {
+        // local-check: local_state — no address given and provider has no wallet
         throw new LocalError(
           "No address provided and no local wallet is available.",
           "requesting faucet funds",
@@ -229,6 +234,7 @@ export class Wallets {
       }
       const data = await reader.call(this.client.credentials);
       if (!data) {
+        // local-check: local_state — no address given and no local wallet
         throw new LocalError(
           "No address provided and no local wallet is configured.",
           "requesting faucet funds",

@@ -521,6 +521,7 @@ export class Transfers {
     const hasOrg = typeof toOrgId === "string" && toOrgId.length > 0;
     const recipientCount = Number(hasWallet) + Number(hasEmail) + Number(hasOrg);
     if (recipientCount !== 1) {
+      // local-check: argument — recipient picks which request body the SDK builds
       throw new LocalError(
         "Provide exactly one of toWallet, toEmail, or toOrgId.",
         "initiating project transfer",
@@ -528,12 +529,24 @@ export class Transfers {
       );
     }
     const path = `/projects/v1/${encodeURIComponent(input.projectId)}/transfers`;
+    // Every field the caller set is sent; which fields a recipient kind takes
+    // is the gateway's rule (400 VALIDATION_FAILED).
+    const extra = input as {
+      message?: string;
+      billingPolicy?: TransferBillingPolicy;
+      kysignedRecordId?: string;
+      retainMember?: { role: "developer" } | null;
+    };
+    const body: Record<string, unknown> = hasOrg
+      ? { to_org_id: toOrgId }
+      : hasEmail
+        ? { to_email: toEmail }
+        : { to_wallet: toWallet };
+    if (extra.billingPolicy !== undefined) body.billing_policy = extra.billingPolicy;
+    if (extra.message !== undefined) body.message = extra.message;
+    if (extra.kysignedRecordId !== undefined) body.kysigned_record_id = extra.kysignedRecordId;
+    if (extra.retainMember !== undefined) body.retain_member = extra.retainMember;
     if (hasOrg) {
-      rejectDefinedField(input, "billingPolicy", "org");
-      rejectDefinedField(input, "kysignedRecordId", "org");
-      rejectDefinedField(input, "retainMember", "org");
-      const body: Record<string, unknown> = { to_org_id: toOrgId };
-      if (input.message !== undefined) body.message = input.message;
       const result = await this.client.request<InitiateOrgTransferResult>(path, {
         method: "POST",
         body,
@@ -543,24 +556,12 @@ export class Transfers {
       return result;
     }
     if (hasEmail) {
-      rejectDefinedField(input, "billingPolicy", "email");
-      rejectDefinedField(input, "kysignedRecordId", "email");
-      const body: Record<string, unknown> = { to_email: toEmail };
-      if (input.message !== undefined) body.message = input.message;
-      const retain = (input as InitiateEmailTransferInput).retainMember;
-      if (retain !== undefined) body.retain_member = retain;
       return this.client.request<InitiateEmailTransferResult>(path, {
         method: "POST",
         body,
         context: "initiating project transfer",
       });
     }
-    const w = input as InitiateWalletTransferInput;
-    rejectDefinedField(w, "retainMember", "wallet");
-    const body: Record<string, unknown> = { to_wallet: toWallet };
-    if (w.billingPolicy !== undefined) body.billing_policy = w.billingPolicy;
-    if (w.message !== undefined) body.message = w.message;
-    if (w.kysignedRecordId !== undefined) body.kysigned_record_id = w.kysignedRecordId;
     return this.client.request<InitiateTransferResult>(path, {
       method: "POST",
       body,
@@ -684,20 +685,6 @@ async function persistProjectKeys(
     if (creds.setActiveProject) {
       await creds.setActiveProject(result.project_id);
     }
-  }
-}
-
-function rejectDefinedField(
-  input: InitiateTransferInput,
-  field: "billingPolicy" | "kysignedRecordId" | "retainMember",
-  recipient: "wallet" | "email" | "org",
-): void {
-  if ((input as unknown as Record<string, unknown>)[field] !== undefined) {
-    throw new LocalError(
-      `${field} is not supported for ${recipient}-addressed project transfers.`,
-      "initiating project transfer",
-      { code: "VALIDATION_ERROR", details: { field, recipient } },
-    );
   }
 }
 

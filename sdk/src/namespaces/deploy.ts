@@ -26,8 +26,6 @@ import { isGrantKeyCredentials } from "../grant-key-credentials.js";
 import { isKnownBinaryContent, isUtf8StringSource } from "../validation.js";
 import { assertCiDeployableSpec } from "./ci.js";
 import {
-  ROUTE_PRICING_NETWORKS,
-  ROUTE_HTTP_METHODS,
   isModernPlanMigrationDiff,
   normalizeDeployResolveRequest,
 } from "./deploy.types.js";
@@ -107,13 +105,7 @@ import {
   assertExifPolicy,
 } from "./assets-validation.js";
 import { withSiteRemovalSummaries } from "./site-removal-summary.js";
-import {
-  checkFunctionToolEntry,
-  findDuplicateToolName,
-  installedFunctionToolLifter,
-  toolDeclarationError,
-  type ToolNameGroup,
-} from "../function-tools.js";
+import { installedFunctionToolLifter } from "../function-tools.js";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -139,7 +131,6 @@ const CONTENT_COMMIT_POLL_TIMEOUT_MS = 60 * 60 * 1000;
  *  of holding the request for as long as a large promote takes (RFC 7240). */
 const CONTENT_COMMIT_PREFER = "respond-async, wait=20";
 const URL_REFRESH_AT_MS = 50 * 60 * 1000;
-const SECRET_KEY_RE = /^[A-Z_][A-Z0-9_]{0,127}$/;
 const APPLY_SAFE_RETRY_CODES = new Set<Run402DeployErrorCode>([
   "BASE_RELEASE_CONFLICT",
 ]);
@@ -163,7 +154,6 @@ const APPLY_TRANSIENT_RETRY_MAX_DELAY_MS = 15_000;
 /** A read or an idempotent request lost to a 502/503/504 or a dropped connection. */
 const TRANSIENT_REQUEST_MAX_ATTEMPTS = 3;
 const TRANSIENT_REQUEST_RETRY_BASE_DELAY_MS = 500;
-const EMAIL_TRIGGER_EVENTS = new Set(["reply_received", "delivery", "bounced", "complained", "mailbox_suspended", "sender_suspended"]);
 const STATIC_ACTIVATION_FAILURE_CODES = new Set<string>([
   "BAD_FIELD",
   "INVALID_SPEC",
@@ -246,6 +236,7 @@ export class Deploy {
       }
     }
 
+    // local-check: sdk_normalization — the SDK's own retry loop ended with no result
     throw new Run402DeployError("Deploy retry loop ended without a result", {
       code: "INTERNAL_ERROR",
       phase: "apply",
@@ -343,6 +334,7 @@ export class Deploy {
 
   async rehearse(planId: string, opts: RehearsePlanOptions = {}): Promise<RehearsePlanResult> {
     if (!planId || typeof planId !== "string") {
+      // local-check: argument — plan id builds the request URL
       throw new Run402DeployError(`Invalid plan id: "${String(planId)}"`, {
         code: "BAD_REQUEST",
         phase: "rehearsal",
@@ -370,6 +362,7 @@ export class Deploy {
     opts: { onEvent?: (event: DeployEvent) => void; project?: string } = {},
   ): Promise<DeployResult> {
     if (!operationId || !operationId.startsWith("op_")) {
+      // local-check: argument — operation id builds the request URL
       throw new Run402DeployError(`Invalid operation id: "${operationId}"`, {
         code: "OPERATION_NOT_FOUND",
         retryable: false,
@@ -423,6 +416,7 @@ export class Deploy {
     opts: PromoteOptions = {},
   ): Promise<PromoteResult> {
     if (!project || typeof project !== "string") {
+      // local-check: argument — project id picks the apikey headers
       throw new Run402DeployError(`Invalid project id: "${String(project)}"`, {
         code: "BAD_REQUEST",
         retryable: false,
@@ -430,6 +424,7 @@ export class Deploy {
       });
     }
     if (!releaseId || !releaseId.startsWith("rel_")) {
+      // local-check: argument — release id builds the request URL
       throw new Run402DeployError(`Invalid release id: "${releaseId}"`, {
         code: "BAD_REQUEST",
         retryable: false,
@@ -474,6 +469,7 @@ export class Deploy {
     opts: { project?: string } = {},
   ): Promise<OperationSnapshot> {
     if (!operationId || !operationId.startsWith("op_")) {
+      // local-check: argument — operation id builds the request URL
       throw new Run402DeployError(`Invalid operation id: "${operationId}"`, {
         code: "OPERATION_NOT_FOUND",
         retryable: false,
@@ -505,6 +501,7 @@ export class Deploy {
     const limit = typeof opts === "string" ? undefined : opts?.limit;
     const cursor = typeof opts === "string" ? undefined : opts?.cursor;
     if (!project) {
+      // local-check: argument — project id picks the apikey and URL
       throw new LocalError(
         "apply.list requires a project id (as a string or { project: 'prj_...' })",
         "listing deploy operations",
@@ -543,6 +540,7 @@ export class Deploy {
     opts: { project: string },
   ): Promise<DeployEventsResponse> {
     if (!operationId || !operationId.startsWith("op_")) {
+      // local-check: argument — operation id builds the request URL
       throw new Run402DeployError(`Invalid operation id: "${operationId}"`, {
         code: "OPERATION_NOT_FOUND",
         retryable: false,
@@ -570,6 +568,7 @@ export class Deploy {
     opts: { project: string },
   ): Promise<EdgeCoherenceReport> {
     if (!operationId || !operationId.startsWith("op_")) {
+      // local-check: argument — operation id builds the request URL
       throw new Run402DeployError(`Invalid operation id: "${operationId}"`, {
         code: "OPERATION_NOT_FOUND",
         retryable: false,
@@ -577,6 +576,7 @@ export class Deploy {
       });
     }
     if (!opts?.project) {
+      // local-check: argument — project id picks the apikey headers
       throw new LocalError(
         "apply.edgeCoherence requires a project id ({ project: 'prj_...' })",
         "verifying deploy edge coherence",
@@ -613,6 +613,7 @@ export class Deploy {
       "waiting for deploy edge coherence",
     ) ?? 1_000;
     if (!opts?.project) {
+      // local-check: argument — project id picks the apikey headers
       throw new LocalError(
         "apply.waitEdgeCoherent requires a project id ({ project: 'prj_...' })",
         "waiting for deploy edge coherence",
@@ -644,12 +645,14 @@ export class Deploy {
    */
   async getRelease(opts: ReleaseInventoryByIdOptions): Promise<ReleaseInventory> {
     if (!opts?.project) {
+      // local-check: argument — project id picks the apikey headers
       throw new LocalError(
         "apply.getRelease requires a project id ({ project: 'prj_...', releaseId: 'rel_...' })",
         "fetching release inventory",
       );
     }
     if (!opts.releaseId) {
+      // local-check: argument — release id builds the request URL
       throw new LocalError(
         "apply.getRelease requires a release id",
         "fetching release inventory",
@@ -680,6 +683,7 @@ export class Deploy {
     opts: ReleaseInventoryOptions,
   ): Promise<ActiveReleaseInventory> {
     if (!opts?.project) {
+      // local-check: argument — project id picks the apikey headers
       throw new LocalError(
         "apply.getActiveRelease requires a project id ({ project: 'prj_...' })",
         "fetching active release inventory",
@@ -706,6 +710,7 @@ export class Deploy {
    */
   async diff(opts: ReleaseDiffOptions): Promise<ReleaseToReleaseDiff> {
     if (!opts?.project) {
+      // local-check: argument — project id picks the apikey headers
       throw new LocalError(
         "apply.diff requires a project id ({ project: 'prj_...', from, to })",
         "diffing releases",
@@ -772,6 +777,7 @@ function normalizePositiveSafeIntegerQueryOption(
 ): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isSafeInteger(value) || value <= 0) {
+    // local-check: argument — numeric option type, also the SDK's own poll timing
     throw new LocalError(`${label} must be a positive safe integer`, context);
   }
   return value;
@@ -783,6 +789,7 @@ function requireNonEmptyStringQueryOption(
   context: string,
 ): string {
   if (typeof value !== "string" || value.length === 0) {
+    // local-check: argument — query option must be a string
     throw new LocalError(`${label} must be a non-empty string`, context);
   }
   return value;
@@ -860,6 +867,7 @@ async function rehearseBeforeCommit(
     durationMs: report.duration_ms,
   });
   if (report.status !== "passed") {
+    // local-check: protects_local — the SDK's own rehearsal failed, so it does not commit
     throw new Run402DeployError(
       `${report.branch_project_id ? "Rehearsal failed on a contained branch" : "Rehearsal failed"}; nothing was committed. ${describeRehearsalFailure(report)}`,
       {
@@ -967,6 +975,7 @@ async function pollRehearsal(
       throw translateGatewayError(snapshot.error, "rehearsal", planId, operationId);
     }
     if (Date.now() - start > REHEARSAL_POLL_TIMEOUT_MS) {
+      // local-check: sdk_normalization — the SDK's own rehearsal poll ran out of time
       throw new Run402DeployError(
         `Timed out waiting for rehearsal operation ${operationId} to finish`,
         {
@@ -1021,6 +1030,7 @@ async function applyOnce(
   const allowWarningCodes = normalizeAllowWarningCodes(opts.allowWarningCodes);
   const target: DeployTarget = opts.target === "core" ? "core" : "cloud";
   if (opts.vault && target === "core") {
+    // local-check: sdk_normalization — the vault gate is not available on the Core gateway this client talks to
     // Refuse rather than drop the hooks: silently committing without the
     // activation block would activate a `required` project unvaulted.
     throw new Run402DeployError(
@@ -1192,6 +1202,7 @@ async function applyOnce(
 function normalizeApplyMaxRetries(value: number | undefined): number {
   if (value === undefined) return APPLY_RETRY_DEFAULT_MAX_RETRIES;
   if (!Number.isInteger(value) || value < 0 || !Number.isFinite(value)) {
+    // local-check: argument — maxRetries drives the SDK's own retry loop
     throw new Run402DeployError("ApplyOptions.maxRetries must be a non-negative integer", {
       code: "INVALID_SPEC",
       phase: "validate",
@@ -1296,6 +1307,7 @@ function contentRefToCoreSpec(ref: ContentRef): Record<string, unknown> {
 
 function requireContentRef(ref: ContentRef | undefined, resource: string): ContentRef {
   if (ref) return ref;
+  // local-check: sdk_normalization — internal: a normalized entry lost its content ref
   throw new Run402DeployError(`Missing content ref for ${resource}`, {
     code: "INTERNAL_ERROR",
     phase: "validate",
@@ -1452,26 +1464,34 @@ function functionsToWire(functions: NormalizedFunctionsSpec): Record<string, unk
   };
 }
 
+function siteFileSlicesTo(
+  site: NormalizedSiteSpec,
+  toFiles: (map: Record<string, ContentRef>) => Record<string, Record<string, unknown>>,
+): Record<string, unknown> {
+  // replace and patch are each carried when present; a site with both is the
+  // gateway's to refuse (INVALID_SPEC), never silently narrowed here.
+  const raw = site as { replace?: Record<string, ContentRef>; patch?: { put?: Record<string, ContentRef>; delete?: string[] } };
+  return {
+    ...(raw.replace ? { replace: toFiles(raw.replace) } : {}),
+    ...(raw.patch
+      ? {
+          patch: {
+            ...(raw.patch.put ? { put: toFiles(raw.patch.put) } : {}),
+            ...(raw.patch.delete !== undefined ? { delete: raw.patch.delete } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
 function siteToCoreSpec(site: NormalizedSiteSpec): Record<string, unknown> {
-  if ("replace" in site && site.replace) {
-    return {
-      replace: fileSetToCoreSpec(site.replace),
-      ...(site.public_paths ? { public_paths: site.public_paths } : {}),
-    };
-  }
-  if ("patch" in site && site.patch) {
-    return {
-      patch: {
-        ...(site.patch.put ? { put: fileSetToCoreSpec(site.patch.put) } : {}),
-        ...(site.patch.delete ? { delete: site.patch.delete } : {}),
-      },
-      ...(site.public_paths ? { public_paths: site.public_paths } : {}),
-    };
-  }
   // tenant-site-embedding, site.sign_in_path, and site.noindex never reach
   // core: all three are gateway-owned and core validates site keys against
   // its own list.
-  return site.public_paths ? { public_paths: site.public_paths } : {};
+  return {
+    ...siteFileSlicesTo(site, fileSetToCoreSpec),
+    ...(site.public_paths ? { public_paths: site.public_paths } : {}),
+  };
 }
 
 function siteToWire(site: NormalizedSiteSpec): Record<string, unknown> {
@@ -1482,28 +1502,8 @@ function siteToWire(site: NormalizedSiteSpec): Record<string, unknown> {
   const embedding = "embedding" in site && site.embedding !== undefined ? { embedding: site.embedding } : {};
   const signInPath = "sign_in_path" in site && site.sign_in_path !== undefined ? { sign_in_path: site.sign_in_path } : {};
   const noindex = "noindex" in site && site.noindex !== undefined ? { noindex: site.noindex } : {};
-  if ("replace" in site && site.replace) {
-    return {
-      replace: fileSetToWire(site.replace),
-      ...(site.public_paths ? { public_paths: site.public_paths } : {}),
-      ...embedding,
-      ...signInPath,
-      ...noindex,
-    };
-  }
-  if ("patch" in site && site.patch) {
-    return {
-      patch: {
-        ...(site.patch.put ? { put: fileSetToWire(site.patch.put) } : {}),
-        ...(site.patch.delete ? { delete: site.patch.delete } : {}),
-      },
-      ...(site.public_paths ? { public_paths: site.public_paths } : {}),
-      ...embedding,
-      ...signInPath,
-      ...noindex,
-    };
-  }
   return {
+    ...siteFileSlicesTo(site, fileSetToWire),
     ...(site.public_paths ? { public_paths: site.public_paths } : {}),
     ...embedding,
     ...signInPath,
@@ -1597,6 +1597,7 @@ async function planInternal(
   if (inlineBytes <= PLAN_BODY_LIMIT_BYTES) {
     body = inlineBody;
   } else if (isCore) {
+    // local-check: sdk_normalization — the SDK spilled the spec to manifest_ref, which Core cannot take
     throw new Run402DeployError(
       "Core deploy planning requires an inline spec under the gateway body cap; manifest_ref is not supported by Run402 Core yet.",
       {
@@ -1609,6 +1610,7 @@ async function planInternal(
     );
   } else {
     if (dryRun || reviewedPlan || opts.requiredPlan) {
+      // local-check: sdk_normalization — the SDK spilled the spec to manifest_ref, which this flow cannot take
       throw new Run402DeployError(
         "Check/plan/require-plan deploy planning requires an inline spec under the gateway body cap; the normalized deploy plan would require manifest_ref.",
         {
@@ -1621,6 +1623,7 @@ async function planInternal(
       );
     }
     if (ciCredentials) {
+      // local-check: sdk_normalization — the SDK spilled the spec to manifest_ref, which CI cannot take
       throw new Run402DeployError(
         "CI deploys must use inline specs under the gateway body cap; the normalized deploy plan would require manifest_ref.",
         {
@@ -1807,6 +1810,7 @@ async function uploadMissing(
   for (const session of planRes.missing) {
     const reader = byteReaders.get(session.sha256);
     if (!reader) {
+      // local-check: sdk_normalization — internal: no local byte reader for a requested upload
       throw new Run402DeployError(
         `internal: no local byte reader for sha ${session.sha256.slice(0, 12)}…`,
         {
@@ -1931,10 +1935,12 @@ async function commitContentPlan(
   for (;;) {
     const status = state?.status;
     if (state && status !== "committing" && status !== "pending") {
+      // local-check: sdk_normalization — the content commit the SDK polls ended failed or expired
       if (status === "failed" || status === "expired") throw contentCommitStateError(planId, state);
       return;
     }
     if (Date.now() >= deadline) {
+      // local-check: sdk_normalization — the SDK's own content-commit poll ran out of time
       throw new Run402DeployError(
         `Content commit for plan ${planId} was still running after ${CONTENT_COMMIT_POLL_TIMEOUT_MS / 60_000} minutes; read GET ${planPath} for its state`,
         { code: "CONTENT_UPLOAD_FAILED", phase: "upload", retryable: true, planId, context: "committing content upload" },
@@ -2008,6 +2014,7 @@ async function uploadOne(
 ): Promise<UploadedPart[]> {
   if (entry.mode === "single") {
     if (entry.parts.length !== 1) {
+      // local-check: sdk_normalization — unexpected upload session shape from the gateway
       throw new Run402DeployError(
         `internal: single-mode upload for ${entry.sha256.slice(0, 12)}… returned ${entry.parts.length} parts`,
         {
@@ -2030,6 +2037,7 @@ async function uploadOne(
     const checksum = await sha256Base64(slice);
     const etag = await putToS3(fetchFn, part.url, slice, checksum, part.part_number);
     if (!etag) {
+      // local-check: sdk_normalization — S3 answered without an ETag
       throw new Run402DeployError(
         `S3 PUT succeeded for multipart part ${part.part_number} but did not return an ETag`,
         {
@@ -2095,6 +2103,7 @@ async function putToS3(
       body: body as BodyInit,
     });
   } catch (err) {
+    // local-check: sdk_normalization — the S3 PUT failed in transport
     throw new Run402DeployError(
       `S3 PUT failed for part ${partNumber}: ${(err as Error).message}`,
       {
@@ -2107,6 +2116,7 @@ async function putToS3(
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
+    // local-check: sdk_normalization — S3 refused the PUT
     throw new Run402DeployError(
       `S3 PUT failed for part ${partNumber} (HTTP ${res.status})${text ? ": " + text.slice(0, 200) : ""}`,
       {
@@ -2136,6 +2146,7 @@ async function pollUntilReady(
   }
   if (commit.status === "ready") {
     if (!commit.release_id || !commit.urls) {
+      // local-check: sdk_normalization — commit response is ready but carries no release
       throw new Run402DeployError(
         "Commit returned ready but no release_id/urls",
         {
@@ -2324,6 +2335,7 @@ async function pollSnapshotUntilReady(
 
     if (snapshot.status === SUCCESS_STATUS) {
       if (!snapshot.release_id || !snapshot.urls) {
+        // local-check: sdk_normalization — operation is ready but carries no release
         throw new Run402DeployError(
           "Operation reached ready but no release_id/urls available",
           {
@@ -2391,6 +2403,7 @@ async function pollSnapshotUntilReady(
     }
 
     if (Date.now() - start > COMMIT_POLL_TIMEOUT_MS) {
+      // local-check: sdk_normalization — the SDK's own operation poll ran out of time
       throw new Run402DeployError(
         `Timed out waiting for operation ${snapshot.operation_id} to reach ready`,
         {
@@ -2731,7 +2744,6 @@ const ROUTE_ENTRY_FIELDS = new Set(["pattern", "methods", "target", "pricing"]);
 const FUNCTION_ROUTE_TARGET_FIELDS = new Set(["type", "name"]);
 const STATIC_ROUTE_TARGET_FIELDS = new Set(["type", "file"]);
 const REPO_ROUTE_TARGET_FIELDS = new Set(["type", "repo", "path", "requireAuth", "requireRole"]);
-const ROUTE_METHOD_SET = new Set<string>(ROUTE_HTTP_METHODS);
 const ROUTE_PRICING_FIELDS = new Set([
   "mode",
   "amount_usd_micros",
@@ -2741,16 +2753,12 @@ const ROUTE_PRICING_FIELDS = new Set([
   "receipt",
   "discovery",
 ]);
-const ROUTE_PRICING_NETWORK_SET = new Set<string>(ROUTE_PRICING_NETWORKS);
 const I18N_SPEC_FIELDS = new Set(["defaultLocale", "locales", "detect", "unknownLocalePolicy"]);
-const I18N_LOCALE_TAG_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const I18N_COOKIE_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-const I18N_MAX_LOCALES = 50;
-const I18N_MAX_DETECT_SOURCES = 10;
 const MIGRATION_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
 function validateSpec(spec: ReleaseSpec): void {
   if (!spec || typeof spec !== "object") {
+    // local-check: argument — the spec argument must be an object
     throw new Run402DeployError("ReleaseSpec must be an object", {
       code: "INVALID_SPEC",
       phase: "validate",
@@ -2767,6 +2775,7 @@ function validateSpec(spec: ReleaseSpec): void {
   });
 
   if (!spec.project_id || typeof spec.project_id !== "string") {
+    // local-check: argument — project id picks the apikey and URL
     throw new Run402DeployError("ReleaseSpec.project_id is required", {
       code: "INVALID_SPEC",
       phase: "validate",
@@ -2783,27 +2792,11 @@ function validateSpec(spec: ReleaseSpec): void {
   validateSiteSpec(raw.site);
   validateSubdomainsSpec(raw.subdomains);
   validateRoutesSpec(raw.routes);
-  validateChecksSpec(raw.checks);
   validateSecretsSpec(raw.secrets);
   validateI18nSpec(raw.i18n);
 
-  const subdomains = raw.subdomains as Record<string, unknown> | undefined;
-  const set = subdomains?.set as string[] | undefined;
-  if (set && set.length > 1) {
-    throw new Run402DeployError(
-      "subdomains.set accepts at most one subdomain per project; multi-subdomain support is not yet available",
-      {
-        code: "SUBDOMAIN_MULTI_NOT_SUPPORTED",
-        phase: "validate",
-        resource: "subdomains.set",
-        retryable: false,
-        fix: { action: "set_field", path: "subdomains.set" },
-        context: "validating spec",
-      },
-    );
-  }
-
   if (!hasDeployableContent(raw)) {
+    // local-check: protects_local — an empty spec is refused before hashing and uploading
     throw new Run402DeployError(
       `ReleaseSpec contains no deployable sections. Expected at least one non-empty section: ${DEPLOYABLE_SPEC_FIELDS.join(", ")}`,
       {
@@ -2823,9 +2816,6 @@ function validateBaseSpec(base: unknown): void {
   if (base === undefined) return;
   const obj = requireObject(base, "base");
   validateKnownFields(obj, "base", BASE_SPEC_FIELDS);
-  if (hasOwn(obj, "release") && hasOwn(obj, "release_id")) {
-    throw invalidSpec("ReleaseSpec.base must use either release or release_id, not both", "base");
-  }
 }
 
 function validateDatabaseSpec(database: unknown): void {
@@ -2834,6 +2824,7 @@ function validateDatabaseSpec(database: unknown): void {
   validateKnownFields(obj, "database", DATABASE_SPEC_FIELDS);
   if (obj.migrations !== undefined) {
     if (!Array.isArray(obj.migrations)) {
+      // local-check: sdk_normalization — the SDK walks migrations to hash their SQL
       throw invalidSpec("ReleaseSpec.database.migrations must be an array", "database.migrations");
     }
     const seenNames = new Map<string, number>();
@@ -2857,12 +2848,14 @@ function validateMigrationIdentity(
   const hasId = hasOwn(migration, "id") && migration.id !== undefined;
   const hasName = hasOwn(migration, "name") && migration.name !== undefined;
   if (hasId && hasName) {
+    // local-check: sdk_normalization — migration name is SDK-only, lowered to an id
     throw invalidSpec(
       `ReleaseSpec.${resource} declares both id and name; use exactly one`,
       resource,
     );
   }
   if (!hasId && !hasName) {
+    // local-check: sdk_normalization — migration name is SDK-only, lowered to an id
     throw invalidSpec(
       `ReleaseSpec.${resource} must declare exactly one of id or name`,
       resource,
@@ -2870,6 +2863,7 @@ function validateMigrationIdentity(
   }
   if (hasName) {
     if (typeof migration.name !== "string" || !MIGRATION_NAME_RE.test(migration.name)) {
+      // local-check: sdk_normalization — migration name is SDK-only, lowered to an id
       throw invalidSpec(
         `ReleaseSpec.${resource}.name must match /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/`,
         `${resource}.name`,
@@ -2877,6 +2871,7 @@ function validateMigrationIdentity(
     }
     const firstIndex = seenNames.get(migration.name);
     if (firstIndex !== undefined) {
+      // local-check: sdk_normalization — migration name is SDK-only, lowered to an id
       throw invalidSpec(
         `ReleaseSpec.${resource}.name duplicates database.migrations.${firstIndex}.name ${JSON.stringify(migration.name)}`,
         `${resource}.name`,
@@ -2897,7 +2892,6 @@ function validateFunctionsSpec(functions: unknown): void {
     const patch = requireObject(obj.patch, "functions.patch");
     validateKnownFields(patch, "functions.patch", FUNCTIONS_PATCH_FIELDS);
     if (patch.set !== undefined) validateFunctionMap(patch.set, "functions.patch.set");
-    if (patch.delete !== undefined) validateStringArray(patch.delete, "functions.patch.delete");
   }
 }
 
@@ -2909,148 +2903,41 @@ function validateFunctionMap(value: unknown, resource: string): void {
     if (entry.config !== undefined) {
       const config = requireObject(entry.config, `${resource}.${name}.config`);
       validateKnownFields(config, `${resource}.${name}.config`, FUNCTION_CONFIG_FIELDS);
-      validateFunctionConfigInteger(
-        config.timeoutSeconds,
-        `${resource}.${name}.config.timeoutSeconds`,
-      );
-      validateFunctionConfigInteger(
-        config.memoryMb,
-        `${resource}.${name}.config.memoryMb`,
-      );
     }
     if (entry.files !== undefined) {
       requireObject(entry.files, `${resource}.${name}.files`);
     }
     validateFunctionTriggers(entry.triggers, `${resource}.${name}.triggers`);
-    validateFunctionTools(entry.tools, `${resource}.${name}.tools`, name);
+    validateFunctionTools(entry.tools, `${resource}.${name}.tools`);
   }
 }
 
 /**
- * `tools` passed as data obeys the rules a declaration read from source does,
- * and is refused with the same codes before any request.
+ * `tools` passed as data is sent as written; its entry rules are the
+ * gateway's (MCP_TOOL_* at plan). The SDK copies each entry, so it needs an array.
  */
-function validateFunctionTools(value: unknown, resource: string, functionName: string): void {
+function validateFunctionTools(value: unknown, resource: string): void {
   if (value === undefined) return;
+  // local-check: sdk_normalization — the SDK copies each tool entry
   if (!Array.isArray(value)) throw invalidSpec(`ReleaseSpec.${resource} must be an array`, resource);
-  for (const [index, entry] of value.entries()) {
-    const fieldPath = `${resource}[${index}]`;
-    const checked = checkFunctionToolEntry(entry, fieldPath);
-    if (!checked.ok) {
-      const name = isRecord(entry) && typeof entry.name === "string" ? entry.name : undefined;
-      throw toolDeclarationError(
-        { ...checked.problem, file: null, ...(name !== undefined ? { tool: name } : {}) },
-        { functionName },
-      );
-    }
-  }
 }
 
 function validateFunctionTriggers(value: unknown, resource: string): void {
   if (value === undefined) return;
+  // local-check: sdk_normalization — the SDK walks the trigger list to normalize it
   if (!Array.isArray(value)) throw invalidSpec(`ReleaseSpec.${resource} must be an array`, resource);
-  const seen = new Set<string>();
+  // Ids, types, cron, mailbox, events, repo, paths and run values are the
+  // gateway's rules (INVALID_SPEC at plan); every field is carried as written.
   for (const [index, trigger] of value.entries()) {
     const path = `${resource}.${index}`;
     const obj = requireObject(trigger, path);
     validateKnownFields(obj, path, FUNCTION_TRIGGER_FIELDS, {
       delivery: "Remove delivery; schedule triggers always start durable function runs.",
     });
-    // A schedule trigger may omit its id (the gateway derives one from the
-    // cron and timezone) and its run (D-scheduled-functions-5).
-    const isSchedule = obj.type === "schedule";
-    if (!(isSchedule && obj.id === undefined)) {
-      if (typeof obj.id !== "string" || obj.id.trim() === "") {
-        throw invalidSpec(`ReleaseSpec.${path}.id is required for ${String(obj.type)} triggers`, `${path}.id`);
-      }
-      if (seen.has(obj.id)) throw invalidSpec(`ReleaseSpec.${path}.id duplicates ${JSON.stringify(obj.id)}`, `${path}.id`);
-      seen.add(obj.id);
-    }
-    if (obj.type !== "app_repo" && (obj.repo !== undefined || obj.paths !== undefined)) {
-      throw invalidSpec(`ReleaseSpec.${path} ${String(obj.type)} triggers cannot include repo or paths`, path);
-    }
-    if (obj.type === "schedule") {
-      if (obj.mailbox !== undefined || obj.events !== undefined) {
-        throw invalidSpec(`ReleaseSpec.${path} schedule triggers cannot include mailbox or events`, path);
-      }
-      if (typeof obj.cron !== "string" || obj.cron.trim().split(/\s+/).length !== 5) {
-        throw invalidSpec(`ReleaseSpec.${path}.cron must be a 5-field cron expression`, `${path}.cron`);
-      }
-      if (obj.timezone !== undefined && typeof obj.timezone !== "string") {
-        throw invalidSpec(`ReleaseSpec.${path}.timezone must be a string`, `${path}.timezone`);
-      }
-      if (obj.misfire_policy !== undefined && obj.misfire_policy !== "skip") {
-        throw invalidSpec(`ReleaseSpec.${path}.misfire_policy must be "skip"`, `${path}.misfire_policy`);
-      }
-      if (obj.overlap_policy !== undefined && obj.overlap_policy !== "allow") {
-        throw invalidSpec(`ReleaseSpec.${path}.overlap_policy must be "allow"`, `${path}.overlap_policy`);
-      }
-    } else if (obj.type === "email") {
-      if (
-        obj.cron !== undefined ||
-        obj.timezone !== undefined ||
-        obj.misfire_policy !== undefined ||
-        obj.overlap_policy !== undefined
-      ) {
-        throw invalidSpec(`ReleaseSpec.${path} email triggers cannot include schedule fields`, path);
-      }
-      if (typeof obj.mailbox !== "string" || obj.mailbox.trim() === "") {
-        throw invalidSpec(`ReleaseSpec.${path}.mailbox is required`, `${path}.mailbox`);
-      }
-      if (!Array.isArray(obj.events) || obj.events.length === 0) {
-        throw invalidSpec(`ReleaseSpec.${path}.events must be a non-empty array`, `${path}.events`);
-      }
-      for (const [eventIndex, event] of obj.events.entries()) {
-        if (typeof event !== "string" || !EMAIL_TRIGGER_EVENTS.has(event)) {
-          throw invalidSpec(
-            `ReleaseSpec.${path}.events.${eventIndex} must be one of reply_received, delivery, bounced, complained, mailbox_suspended, sender_suspended`,
-            `${path}.events.${eventIndex}`,
-          );
-        }
-      }
-    } else if (obj.type === "app_repo") {
-      if (
-        obj.cron !== undefined ||
-        obj.timezone !== undefined ||
-        obj.misfire_policy !== undefined ||
-        obj.overlap_policy !== undefined ||
-        obj.mailbox !== undefined ||
-        obj.events !== undefined
-      ) {
-        throw invalidSpec(`ReleaseSpec.${path} app_repo triggers take only repo, paths and run`, path);
-      }
-      if (typeof obj.repo !== "string" || obj.repo.trim() === "") {
-        throw invalidSpec(`ReleaseSpec.${path}.repo is required (an app repo name, e.g. "default", or "*" for every repo of the project)`, `${path}.repo`);
-      }
-      if (obj.paths !== undefined) {
-        if (!Array.isArray(obj.paths) || obj.paths.length === 0) {
-          throw invalidSpec(`ReleaseSpec.${path}.paths must be a non-empty array of path prefixes; omit it for every commit`, `${path}.paths`);
-        }
-        for (const [pathIndex, prefix] of obj.paths.entries()) {
-          if (typeof prefix !== "string" || prefix === "") {
-            throw invalidSpec(`ReleaseSpec.${path}.paths.${pathIndex} must be a non-empty string`, `${path}.paths.${pathIndex}`);
-          }
-        }
-      }
-    } else {
-      throw invalidSpec(`ReleaseSpec.${path}.type must be "schedule", "email" or "app_repo"`, `${path}.type`);
-    }
-    if (isSchedule && obj.run === undefined) continue;
+    if (obj.run === undefined) continue;
     const run = requireObject(obj.run, `${path}.run`);
     validateKnownFields(run, `${path}.run`, FUNCTION_TRIGGER_RUN_FIELDS);
-    if (!(isSchedule && run.event_type === undefined) && (typeof run.event_type !== "string" || run.event_type.trim() === "")) {
-      throw invalidSpec(`ReleaseSpec.${path}.run.event_type is required`, `${path}.run.event_type`);
-    }
-    if (run.payload !== undefined) requireObject(run.payload, `${path}.run.payload`);
     if (run.retry !== undefined) requireObject(run.retry, `${path}.run.retry`);
-    if (
-      run.expires_after_seconds !== undefined &&
-      (typeof run.expires_after_seconds !== "number" ||
-        !Number.isSafeInteger(run.expires_after_seconds) ||
-        run.expires_after_seconds <= 0)
-    ) {
-      throw invalidSpec(`ReleaseSpec.${path}.run.expires_after_seconds must be a positive integer`, `${path}.run.expires_after_seconds`);
-    }
   }
 }
 
@@ -3104,6 +2991,7 @@ function assertNoAstroAdapterTreeInSite(
     if (offenders.length >= 3) break;
   }
   if (offenders.length === 0) return;
+  // local-check: protects_local — a local build tree would be uploaded as static content
   throw new Run402DeployError(
     `${resource} ships the @run402/astro adapter build tree (e.g. ${offenders
       .map((p) => `\`${p}\``)
@@ -3134,9 +3022,6 @@ function validateSiteSpec(site: unknown): void {
     file: "Use `site.replace` or `site.patch.put` with a path-keyed file map.",
     files: "Use `site.replace` or `site.patch.put` with a path-keyed file map.",
   });
-  if (hasOwn(obj, "replace") && hasOwn(obj, "patch")) {
-    throw invalidSpec("ReleaseSpec.site must use either replace or patch, not both", "site");
-  }
   if (obj.replace !== undefined) {
     requireObject(obj.replace, "site.replace");
     assertNoAstroAdapterTreeInSite(siteFileSetKeysForGuard(obj.replace), "site.replace");
@@ -3148,54 +3033,12 @@ function validateSiteSpec(site: unknown): void {
       requireObject(patch.put, "site.patch.put");
       assertNoAstroAdapterTreeInSite(siteFileSetKeysForGuard(patch.put), "site.patch.put");
     }
-    if (patch.delete !== undefined) validateStringArray(patch.delete, "site.patch.delete");
   }
   if (obj.public_paths !== undefined) {
     validateSitePublicPathsSpec(obj.public_paths, "site.public_paths");
   }
   if (obj.embedding !== undefined) {
     validateSiteEmbeddingSpec(obj.embedding, "site.embedding");
-  }
-  if (obj.sign_in_path !== undefined) {
-    validateSiteSignInPath(obj.sign_in_path, "site.sign_in_path");
-  }
-  if (obj.noindex !== undefined) {
-    validateSiteNoindex(obj.noindex, "site.noindex");
-  }
-}
-
-/** site.noindex. `true` = every response of the host carries
- *  `X-Robots-Tag: noindex, nofollow, nosnippet`; `false` or `null` clears back
- *  to indexable; omitted carries forward. */
-function validateSiteNoindex(value: unknown, resource: string): void {
-  if (value === null || typeof value === "boolean") return;
-  throw invalidSpec(
-    `ReleaseSpec.${resource} must be true, false, or null; send true to add X-Robots-Tag: noindex, nofollow, nosnippet to every response of the host, false or null to make it indexable again, or omit ${resource} to carry the previous value forward`,
-    resource,
-  );
-}
-
-/** site.sign_in_path. Structural check only (the gateway is authoritative on
- *  the reserved prefixes and the full rule set): a same-origin absolute path
- *  like "/join", or `null` to clear back to the hosted sign-in page. Omitted
- *  carries forward. */
-function validateSiteSignInPath(value: unknown, resource: string): void {
-  if (value === null) return;
-  const hint = `omit ${resource} to carry the previous value forward or send null to use the hosted sign-in page`;
-  if (typeof value !== "string") {
-    throw invalidSpec(`ReleaseSpec.${resource} must be a same-origin path string (e.g. "/join") or null; ${hint}`, resource);
-  }
-  if (
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.length > 512 ||
-    value.includes("://") ||
-    /[?#\\\s\u0000-\u001f\u007f]/.test(value)
-  ) {
-    throw invalidSpec(
-      `ReleaseSpec.${resource} must be a same-origin path starting with a single "/" (e.g. "/join"), at most 512 characters, with no query, fragment, whitespace, backslash, or scheme; ${hint}`,
-      resource,
-    );
   }
 }
 
@@ -3206,54 +3049,19 @@ function validateSiteEmbeddingSpec(value: unknown, resource: string): void {
   if (value === null) return;
   const obj = requireObject(value, resource);
   validateKnownFields(obj, resource, new Set(["frame_ancestors"]));
-  if (!Array.isArray(obj.frame_ancestors) || obj.frame_ancestors.length === 0) {
-    throw invalidSpec(`ReleaseSpec.${resource}.frame_ancestors must be a non-empty array of embedding catalog keys (e.g. ["localhost"]); omit ${resource} to carry the previous declaration forward or send null to deny`, `${resource}.frame_ancestors`);
-  }
-  validateStringArray(obj.frame_ancestors, `${resource}.frame_ancestors`);
 }
 
 function validateSitePublicPathsSpec(value: unknown, resource: string): void {
   const obj = requireObject(value, resource);
   validateKnownFields(obj, resource, SITE_PUBLIC_PATHS_FIELDS);
-  if (obj.mode !== "implicit" && obj.mode !== "explicit") {
-    throw invalidSpec(
-      `ReleaseSpec.${resource}.mode must be "implicit" or "explicit"`,
-      `${resource}.mode`,
-    );
-  }
-  if (obj.mode === "implicit") {
-    if (hasOwn(obj, "replace")) {
-      throw invalidSpec(
-        "ReleaseSpec.site.public_paths.replace is not allowed when mode is implicit",
-        `${resource}.replace`,
-      );
-    }
-    return;
-  }
-
-  if (!hasOwn(obj, "replace")) {
-    throw invalidSpec(
-      "ReleaseSpec.site.public_paths with mode explicit requires a complete public_paths.replace map",
-      `${resource}.replace`,
-    );
-  }
+  // mode, and whether it takes a replace table, and each asset value are the
+  // gateway's rules (INVALID_SPEC at plan); the table is carried as written.
+  if (obj.replace === undefined) return;
   const replace = requireObject(obj.replace, `${resource}.replace`);
   for (const [publicPath, entry] of Object.entries(replace)) {
     const entryResource = `${resource}.replace.${publicPath}`;
     const pathSpec = requireObject(entry, entryResource);
     validateKnownFields(pathSpec, entryResource, PUBLIC_STATIC_PATH_FIELDS);
-    if (typeof pathSpec.asset !== "string" || pathSpec.asset.length === 0) {
-      throw invalidSpec(
-        `ReleaseSpec.${entryResource}.asset must be a non-empty release static asset path`,
-        `${entryResource}.asset`,
-      );
-    }
-    if (pathSpec.cache_class !== undefined && typeof pathSpec.cache_class !== "string") {
-      throw invalidSpec(
-        `ReleaseSpec.${entryResource}.cache_class must be a string`,
-        `${entryResource}.cache_class`,
-      );
-    }
   }
 }
 
@@ -3261,9 +3069,6 @@ function validateSubdomainsSpec(subdomains: unknown): void {
   if (subdomains === undefined) return;
   const obj = requireObject(subdomains, "subdomains");
   validateKnownFields(obj, "subdomains", SUBDOMAINS_SPEC_FIELDS);
-  if (obj.set !== undefined) validateStringArray(obj.set, "subdomains.set");
-  if (obj.add !== undefined) validateStringArray(obj.add, "subdomains.add");
-  if (obj.remove !== undefined) validateStringArray(obj.remove, "subdomains.remove");
 }
 
 function validateRoutesSpec(routes: unknown): void {
@@ -3272,6 +3077,7 @@ function validateRoutesSpec(routes: unknown): void {
   const obj = requireObject(routes, "routes");
   for (const key of Object.keys(obj)) {
     if (key.startsWith("/")) {
+      // local-check: sdk_normalization — path-keyed route maps are a shape the SDK cannot walk
       throw invalidRouteSpec(
         `Unknown ReleaseSpec field: routes.${key}. ${routeShapeHints(obj)[key]}`,
         `routes.${key}`,
@@ -3280,12 +3086,14 @@ function validateRoutesSpec(routes: unknown): void {
   }
   validateKnownFields(obj, "routes", ROUTES_SPEC_FIELDS, routeShapeHints(obj));
   if (!hasOwn(obj, "replace")) {
+    // local-check: sdk_normalization — the route lint walks routes.replace
     throw invalidRouteSpec(
       "ReleaseSpec.routes must be null or { replace: [{ pattern, target: { type: \"function\", name } | { type: \"static\", file } }] }. Path-keyed route maps are not supported.",
       "routes",
     );
   }
   if (!Array.isArray(obj.replace)) {
+    // local-check: sdk_normalization — the route lint walks routes.replace
     throw invalidRouteSpec("ReleaseSpec.routes.replace must be an array of route entries", "routes.replace");
   }
   for (const [index, route] of obj.replace.entries()) {
@@ -3306,273 +3114,15 @@ function routeShapeHints(obj: Record<string, unknown>): Record<string, string> {
 function validateRouteEntry(route: unknown, resource: string): void {
   const entry = requireObject(route, resource);
   validateKnownFields(entry, resource, ROUTE_ENTRY_FIELDS);
-  if (typeof entry.pattern !== "string" || entry.pattern.length === 0) {
-    throw invalidRouteSpec(`ReleaseSpec.${resource}.pattern must be a non-empty string`, `${resource}.pattern`);
-  }
-  if (entry.methods !== undefined) {
-    if (!Array.isArray(entry.methods)) {
-      throw invalidRouteSpec(`ReleaseSpec.${resource}.methods must be an array of HTTP methods`, `${resource}.methods`);
-    }
-    if (entry.methods.length === 0) {
-      throw invalidRouteSpec(
-        `ReleaseSpec.${resource}.methods must not be empty; omit methods to allow all supported methods`,
-        `${resource}.methods`,
-      );
-    }
-    for (const method of entry.methods) {
-      if (typeof method !== "string" || !ROUTE_METHOD_SET.has(method)) {
-        throw invalidRouteSpec(
-          `Unsupported route method ${JSON.stringify(method)} at ReleaseSpec.${resource}.methods. Supported methods: ${ROUTE_HTTP_METHODS.join(", ")}`,
-          `${resource}.methods`,
-        );
-      }
-    }
-    const seen = new Set<string>();
-    for (const method of entry.methods) {
-      const methodString = method as string;
-      if (seen.has(methodString)) {
-        throw invalidRouteSpec(
-          `ReleaseSpec.${resource}.methods contains duplicate method ${JSON.stringify(method)}`,
-          `${resource}.methods`,
-        );
-      }
-      seen.add(methodString);
-    }
-  }
-  const targetType = validateRouteTarget(entry.target, `${resource}.target`);
-  validateRoutePricing(entry.pricing, resource, targetType);
-  if (targetType === "static") {
-    validateStaticRouteEntry(entry, resource);
-  }
-  if (targetType === "repo") {
-    validateRepoRouteEntry(entry, resource);
-  }
-}
-
-/** Shape only: the gateway checks that the repo exists and the path is valid. */
-function validateRepoRouteEntry(entry: Record<string, unknown>, resource: string): void {
-  if (entry.methods === undefined) return;
-  const methodSet = new Set(entry.methods as unknown[]);
-  const valid = methodSet.has("GET") && (methodSet.size === 1 || (methodSet.size === 2 && methodSet.has("HEAD")));
-  if (!valid) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.methods for repo route targets must be ["GET"] or ["GET", "HEAD"] (or omitted); a repo target serves GET and HEAD only`,
-      `${resource}.methods`,
-    );
-  }
-}
-
-function validateRoutePricing(
-  pricing: unknown,
-  resource: string,
-  targetType: "function" | "static" | "repo",
-): void {
-  if (pricing === undefined) return;
-  if (targetType !== "function") {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing is only supported on function route targets`,
-      `${resource}.pricing`,
-    );
-  }
-  const obj = requireObject(pricing, `${resource}.pricing`);
-  validateKnownFields(obj, `${resource}.pricing`, ROUTE_PRICING_FIELDS);
-  if (obj.mode !== "always") {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing.mode must be "always"`,
-      `${resource}.pricing.mode`,
-    );
-  }
-  if (typeof obj.amount_usd_micros !== "number" || !Number.isSafeInteger(obj.amount_usd_micros) || obj.amount_usd_micros <= 0) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing.amount_usd_micros must be a positive safe JSON integer`,
-      `${resource}.pricing.amount_usd_micros`,
-    );
-  }
-  if (obj.pay_to !== "org_default_payout") {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing.pay_to must be "org_default_payout"`,
-      `${resource}.pricing.pay_to`,
-    );
-  }
-  if (
-    obj.receipt !== undefined &&
-    obj.receipt !== "on_fulfillment"
-  ) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing.receipt must be "on_fulfillment"`,
-      `${resource}.pricing.receipt`,
-    );
-  }
-  if (obj.discovery !== undefined) {
-    // Shape only: the gateway owns the Bazaar limits and names the exact field
-    // it refuses (description length, tags, icon_url, schema refs, size).
-    const discovery = requireObject(obj.discovery, `${resource}.pricing.discovery`);
-    if (typeof discovery.description !== "string" || discovery.description.trim() === "") {
-      throw invalidRouteSpec(
-        `ReleaseSpec.${resource}.pricing.discovery.description must be a non-empty string`,
-        `${resource}.pricing.discovery.description`,
-      );
-    }
-  }
-  const networks = validateRoutePricingNetworks(obj.networks, resource);
-  const hasLightning = networks.some((network) => network === "lightning" || network === "lightning-testnet");
-  if (obj.amount_msat !== undefined) {
-    if (typeof obj.amount_msat !== "number" || !Number.isSafeInteger(obj.amount_msat) || obj.amount_msat <= 0) {
-      throw invalidRouteSpec(
-        `ReleaseSpec.${resource}.pricing.amount_msat must be a positive safe JSON integer`,
-        `${resource}.pricing.amount_msat`,
-      );
-    }
-    if (!hasLightning) {
-      throw invalidRouteSpec(
-        `ReleaseSpec.${resource}.pricing.amount_msat requires a Lightning network ("lightning" or "lightning-testnet") in pricing.networks`,
-        `${resource}.pricing.amount_msat`,
-      );
-    }
-  }
-  if (obj.receipt === "on_fulfillment" && hasLightning) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing.receipt covers EVM entries only; merchant evidence is not issued for Lightning networks`,
-      `${resource}.pricing.receipt`,
-    );
-  }
-  if (obj.receipt === "on_fulfillment" && networks.some((network) => network === "tempo" || network === "tempo-testnet")) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing.receipt covers x402 EVM entries only; merchant evidence is not issued for Tempo`,
-      `${resource}.pricing.receipt`,
-    );
-  }
-}
-
-/** The declared pricing networks, validated; `["mainnet"]` when omitted. */
-function validateRoutePricingNetworks(networks: unknown, resource: string): string[] {
-  if (networks === undefined) return ["mainnet"];
-  if (!Array.isArray(networks)) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing.networks must be an array`,
-      `${resource}.pricing.networks`,
-    );
-  }
-  if (networks.length === 0) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pricing.networks must not be empty; omit networks for production mainnet only`,
-      `${resource}.pricing.networks`,
-    );
-  }
-  const seen = new Set<string>();
-  for (const network of networks) {
-    if (typeof network !== "string" || !ROUTE_PRICING_NETWORK_SET.has(network)) {
-      throw invalidRouteSpec(
-        `Unsupported route pricing network ${JSON.stringify(network)} at ReleaseSpec.${resource}.pricing.networks. Supported networks: ${ROUTE_PRICING_NETWORKS.join(", ")}`,
-        `${resource}.pricing.networks`,
-      );
-    }
-    if (seen.has(network)) {
-      throw invalidRouteSpec(
-        `ReleaseSpec.${resource}.pricing.networks contains duplicate network ${JSON.stringify(network)}`,
-        `${resource}.pricing.networks`,
-      );
-    }
-    seen.add(network);
-  }
-  return [...seen];
-}
-
-function validateRouteTarget(target: unknown, resource: string): "function" | "static" | "repo" {
-  const obj = requireObject(target, resource);
-  if ((hasOwn(obj, "function") || hasOwn(obj, "static")) && !hasOwn(obj, "type")) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource} uses an unsupported target shorthand. Use { type: "function", name: "api" } or { type: "static", file: "events.html" }.`,
-      resource,
-    );
-  }
-  if (obj.type === undefined) {
-    throw invalidRouteSpec(`ReleaseSpec.${resource}.type is required; use "function" or "static"`, `${resource}.type`);
-  }
-  if (obj.type === "function") {
-    validateKnownFields(obj, resource, FUNCTION_ROUTE_TARGET_FIELDS);
-    if (typeof obj.name !== "string" || obj.name.length === 0) {
-      throw invalidRouteSpec(`ReleaseSpec.${resource}.name is required for function route targets`, `${resource}.name`);
-    }
-    return "function";
-  }
-  if (obj.type === "static") {
-    validateKnownFields(obj, resource, STATIC_ROUTE_TARGET_FIELDS);
-    if (typeof obj.file !== "string" || obj.file.length === 0) {
-      throw invalidRouteSpec(`ReleaseSpec.${resource}.file is required for static route targets`, `${resource}.file`);
-    }
-    validateStaticTargetFile(obj.file, `${resource}.file`);
-    return "static";
-  }
-  if (obj.type === "repo") {
-    validateKnownFields(obj, resource, REPO_ROUTE_TARGET_FIELDS);
-    if (typeof obj.repo !== "string" || obj.repo.length === 0) {
-      throw invalidRouteSpec(`ReleaseSpec.${resource}.repo is required for repo route targets (an app repo name, e.g. "default")`, `${resource}.repo`);
-    }
-    if (obj.path !== undefined && typeof obj.path !== "string") {
-      throw invalidRouteSpec(`ReleaseSpec.${resource}.path must be a string`, `${resource}.path`);
-    }
-    if (obj.requireAuth !== undefined && typeof obj.requireAuth !== "boolean") {
-      throw invalidRouteSpec(`ReleaseSpec.${resource}.requireAuth must be a boolean`, `${resource}.requireAuth`);
-    }
-    if (obj.requireRole !== undefined && obj.requireRole !== null) {
-      requireObject(obj.requireRole, `${resource}.requireRole`);
-    }
-    return "repo";
-  }
-  throw invalidRouteSpec(
-    `Unsupported route target type ${JSON.stringify(obj.type)} at ReleaseSpec.${resource}.type; route targets support "function", "static" and "repo"`,
-    `${resource}.type`,
-  );
-}
-
-function validateStaticRouteEntry(entry: Record<string, unknown>, resource: string): void {
-  const pattern = entry.pattern as string;
-  if (pattern.includes("*")) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.pattern uses a static route target, so it must be an exact path pattern (wildcard patterns such as /docs/* are not supported for static targets)`,
-      `${resource}.pattern`,
-    );
-  }
-  if (entry.methods === undefined) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.methods is required for static route targets; use ["GET"] or ["GET", "HEAD"]`,
-      `${resource}.methods`,
-    );
-  }
-  const methods = entry.methods as unknown[];
-  const methodSet = new Set(methods);
-  const valid =
-    methodSet.has("GET") &&
-    (methodSet.size === 1 || (methodSet.size === 2 && methodSet.has("HEAD")));
-  if (!valid) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource}.methods for static route targets must be ["GET"] or ["GET", "HEAD"]; either form materializes effective GET plus HEAD`,
-      `${resource}.methods`,
-    );
-  }
-}
-
-function validateStaticTargetFile(file: string, resource: string): void {
-  const invalid =
-    file.startsWith("/") ||
-    file.includes("?") ||
-    file.includes("#") ||
-    file.includes("\\") ||
-    file.endsWith("/") ||
-    file.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
-  if (invalid) {
-    throw invalidRouteSpec(
-      `ReleaseSpec.${resource} must be a relative materialized static-site file path without leading slash, query, fragment, traversal, empty segments, backslashes, or directory shorthand`,
-      resource,
-    );
-  }
-}
-
-function validateChecksSpec(checks: unknown): void {
-  if (checks === undefined) return;
-  if (!Array.isArray(checks)) {
-    throw invalidSpec("ReleaseSpec.checks must be an array", "checks");
+  // pattern, methods, target values and pricing values are the gateway's
+  // rules (INVALID_SPEC at plan); the route is carried as written.
+  const target = requireObject(entry.target, `${resource}.target`);
+  if (target.type === "function") validateKnownFields(target, `${resource}.target`, FUNCTION_ROUTE_TARGET_FIELDS);
+  else if (target.type === "static") validateKnownFields(target, `${resource}.target`, STATIC_ROUTE_TARGET_FIELDS);
+  else if (target.type === "repo") validateKnownFields(target, `${resource}.target`, REPO_ROUTE_TARGET_FIELDS);
+  if (entry.pricing !== undefined) {
+    const pricing = requireObject(entry.pricing, `${resource}.pricing`);
+    validateKnownFields(pricing, `${resource}.pricing`, ROUTE_PRICING_FIELDS);
   }
 }
 
@@ -3586,110 +3136,8 @@ function validateI18nSpec(i18n: unknown): void {
     locale: "Use `locales` (plural array) in i18n.",
   });
 
-  if (typeof obj.defaultLocale !== "string" || obj.defaultLocale.length === 0) {
-    throw invalidSpec(
-      "ReleaseSpec.i18n.defaultLocale is required and must be a non-empty string",
-      "i18n.defaultLocale",
-    );
-  }
-  if (!I18N_LOCALE_TAG_REGEX.test(obj.defaultLocale)) {
-    throw invalidSpec(
-      `ReleaseSpec.i18n.defaultLocale ${JSON.stringify(obj.defaultLocale)} must match /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`,
-      "i18n.defaultLocale",
-    );
-  }
-
-  if (!Array.isArray(obj.locales)) {
-    throw invalidSpec(
-      "ReleaseSpec.i18n.locales is required and must be a non-empty array of locale tags",
-      "i18n.locales",
-    );
-  }
-  if (obj.locales.length === 0) {
-    throw invalidSpec(
-      "ReleaseSpec.i18n.locales must contain at least one entry",
-      "i18n.locales",
-    );
-  }
-  if (obj.locales.length > I18N_MAX_LOCALES) {
-    throw invalidSpec(
-      `ReleaseSpec.i18n.locales accepts at most ${I18N_MAX_LOCALES} entries (got ${obj.locales.length})`,
-      "i18n.locales",
-    );
-  }
-  const seenLocales = new Set<string>();
-  for (let i = 0; i < obj.locales.length; i++) {
-    const tag = obj.locales[i];
-    const path = `i18n.locales.${i}`;
-    if (typeof tag !== "string" || tag.length === 0) {
-      throw invalidSpec(`ReleaseSpec.${path} must be a non-empty string`, path);
-    }
-    if (!I18N_LOCALE_TAG_REGEX.test(tag)) {
-      throw invalidSpec(
-        `ReleaseSpec.${path} (${JSON.stringify(tag)}) must match /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`,
-        path,
-      );
-    }
-    if (seenLocales.has(tag)) {
-      throw invalidSpec(
-        `ReleaseSpec.i18n.locales contains duplicate entry ${JSON.stringify(tag)}`,
-        path,
-      );
-    }
-    seenLocales.add(tag);
-  }
-  if (!seenLocales.has(obj.defaultLocale as string)) {
-    throw invalidSpec(
-      `ReleaseSpec.i18n.defaultLocale (${JSON.stringify(obj.defaultLocale)}) must be byte-identical to one entry in i18n.locales`,
-      "i18n.defaultLocale",
-    );
-  }
-
-  if (obj.detect !== undefined) {
-    if (!Array.isArray(obj.detect)) {
-      throw invalidSpec(
-        "ReleaseSpec.i18n.detect must be an array of detect sources",
-        "i18n.detect",
-      );
-    }
-    if (obj.detect.length > I18N_MAX_DETECT_SOURCES) {
-      throw invalidSpec(
-        `ReleaseSpec.i18n.detect accepts at most ${I18N_MAX_DETECT_SOURCES} entries (got ${obj.detect.length})`,
-        "i18n.detect",
-      );
-    }
-    for (let i = 0; i < obj.detect.length; i++) {
-      const source = obj.detect[i];
-      const path = `i18n.detect.${i}`;
-      if (typeof source !== "string" || source.length === 0) {
-        throw invalidSpec(
-          `ReleaseSpec.${path} must be a non-empty string ("accept-language" or "cookie:<name>")`,
-          path,
-        );
-      }
-      if (source === "accept-language") continue;
-      if (source.startsWith("cookie:")) {
-        const cookieName = source.slice("cookie:".length);
-        if (cookieName.length === 0) {
-          throw invalidSpec(
-            `ReleaseSpec.${path} cookie source is missing the cookie name (use "cookie:<name>")`,
-            path,
-          );
-        }
-        if (!I18N_COOKIE_NAME_REGEX.test(cookieName)) {
-          throw invalidSpec(
-            `ReleaseSpec.${path} cookie name ${JSON.stringify(cookieName)} must match the RFC 6265 cookie-name grammar /^[!#$%&'*+\\-.^_\`|~0-9A-Za-z]+$/`,
-            path,
-          );
-        }
-        continue;
-      }
-      throw invalidSpec(
-        `ReleaseSpec.${path} must be "accept-language" or "cookie:<name>" (got ${JSON.stringify(source)})`,
-        path,
-      );
-    }
-  }
+  // defaultLocale, locales and detect values are the gateway's rules
+  // (INVALID_SPEC at plan); the slice is carried as written.
 }
 
 function validateKnownFields(
@@ -3702,31 +3150,17 @@ function validateKnownFields(
     if (allowed.has(key)) continue;
     const field = resource === "spec" ? `spec.${key}` : `${resource}.${key}`;
     const hint = hints[key] ? ` ${hints[key]}` : "";
+    // local-check: sdk_normalization — normalization would silently drop unknown fields
     throw invalidSpec(`Unknown ReleaseSpec field: ${field}.${hint}`, field);
   }
 }
 
 function requireObject(value: unknown, resource: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
+    // local-check: sdk_normalization — the SDK walks this object while normalizing
     throw invalidSpec(`ReleaseSpec.${resource} must be an object`, resource);
   }
   return value as Record<string, unknown>;
-}
-
-function validateStringArray(value: unknown, resource: string): void {
-  if (!Array.isArray(value)) {
-    throw invalidSpec(`ReleaseSpec.${resource} must be an array`, resource);
-  }
-  if (value.some((entry) => typeof entry !== "string")) {
-    throw invalidSpec(`ReleaseSpec.${resource} entries must be strings`, resource);
-  }
-}
-
-function validateFunctionConfigInteger(value: unknown, resource: string): void {
-  if (value === undefined) return;
-  if (!Number.isSafeInteger(value) || (value as number) < 1) {
-    throw invalidSpec(`ReleaseSpec.${resource} must be a positive safe JSON integer`, resource);
-  }
 }
 
 function hasDeployableContent(spec: Record<string, unknown>): boolean {
@@ -3908,6 +3342,7 @@ function requirePersistedPlan(
   if (plan.plan_id && plan.operation_id) {
     return { planId: plan.plan_id, operationId: plan.operation_id };
   }
+  // local-check: protects_local — a dry-run plan has no rows to upload or commit
   throw new Run402DeployError(
     "Dry-run plan responses cannot be uploaded or committed because they do not create plan or operation rows.",
     {
@@ -3922,6 +3357,7 @@ function requirePersistedPlan(
 
 function requirePlanId(plan: PlanResponse, context: string): string {
   if (plan.plan_id) return plan.plan_id;
+  // local-check: sdk_normalization — plan response carries no plan_id
   throw new Run402DeployError(
     "Plan response cannot be committed because it does not include plan_id.",
     {
@@ -3952,6 +3388,7 @@ function requireCloudCommitResponse(
   context: string,
 ): CommitResponse {
   if (!isCoreCommitResponse(commit)) return commit;
+  // local-check: sdk_normalization — Core commit response on the Cloud polling path
   throw new Run402DeployError(
     "Core commit response reached a Cloud operation-polling path.",
     {
@@ -3973,6 +3410,7 @@ async function coreDeployResult(
   sliceKinds: ("release" | "asset")[] = [],
 ): Promise<DeployResult> {
   if (commit.status === "deferred") {
+    // local-check: sdk_normalization — Core commit response was deferred
     throw new Run402DeployError(
       commit.deferred_reason ?? "Core deploy commit deferred.",
       {
@@ -4059,8 +3497,8 @@ function clientRoutePlanWarnings(spec: NormalizedReleaseSpec): WarningEntry[] {
 
   const affected = routes.replace
     .filter((route) => {
-      if (route.target.type !== "function") return false;
-      if (!isFinalWildcardRoutePattern(route.pattern)) return false;
+      if (route.target?.type !== "function") return false;
+      if (typeof route.pattern !== "string" || !isFinalWildcardRoutePattern(route.pattern)) return false;
       if (!route.methods) return false;
       return isReadOnlyRouteMethods(route.methods);
     })
@@ -4097,6 +3535,7 @@ function isReadOnlyRouteMethods(methods: unknown): boolean {
 function normalizeAllowWarningCodes(value: unknown): Set<string> {
   if (value === undefined) return new Set();
   if (!Array.isArray(value)) {
+    // local-check: argument — allowWarningCodes drives the SDK's own warning gate
     throw new Run402DeployError("ApplyOptions.allowWarningCodes must be an array of warning-code strings", {
       code: "INVALID_SPEC",
       phase: "validate",
@@ -4108,6 +3547,7 @@ function normalizeAllowWarningCodes(value: unknown): Set<string> {
   const codes = new Set<string>();
   for (const code of value) {
     if (typeof code !== "string" || code.length === 0) {
+      // local-check: argument — allowWarningCodes drives the SDK's own warning gate
       throw new Run402DeployError("ApplyOptions.allowWarningCodes entries must be non-empty strings", {
         code: "INVALID_SPEC",
         phase: "validate",
@@ -4136,6 +3576,7 @@ function abortOnConfirmationWarnings(
   const missing = unacknowledged.find((w) => w.code === "MISSING_REQUIRED_SECRET");
   const first = missing ?? unacknowledged[0]!;
   const unacknowledgedCodes = Array.from(new Set(unacknowledged.map((w) => w.code))).sort();
+  // local-check: protects_local — stops before upload and commit until the caller acknowledges
   throw new Run402DeployError(
     `Deploy plan requires review of ${first.code}. Review the affected access or resources, then acknowledge only the reviewed warning codes.`,
     {
@@ -4159,6 +3600,7 @@ function abortOnConfirmationWarnings(
 function validateSecretsSpec(secrets: unknown): void {
   if (secrets === undefined) return;
   if (!secrets || typeof secrets !== "object" || Array.isArray(secrets)) {
+    // local-check: sdk_normalization — the SDK walks the secrets object
     throw invalidSecretSpec("ReleaseSpec.secrets must be an object", "secrets");
   }
 
@@ -4166,6 +3608,7 @@ function validateSecretsSpec(secrets: unknown): void {
   const allowed = new Set(["require", "delete"]);
   for (const key of Object.keys(obj)) {
     if (!allowed.has(key)) {
+      // local-check: sdk_normalization — unknown secrets fields, with the retired set/replace_all hint
       throw invalidSecretSpec(
         key === "set" || key === "replace_all"
           ? `ReleaseSpec.secrets.${key} is no longer supported; set values with the secrets API, then use secrets.require[] in the deploy spec.`
@@ -4175,39 +3618,9 @@ function validateSecretsSpec(secrets: unknown): void {
     }
   }
 
-  const required = validateSecretKeyArray(obj.require, "secrets.require");
-  const deleted = validateSecretKeyArray(obj.delete, "secrets.delete");
-  const deleteSet = new Set(deleted);
-  const conflict = required.find((key) => deleteSet.has(key));
-  if (conflict) {
-    throw invalidSecretSpec(
-      `Secret key ${conflict} cannot appear in both secrets.require and secrets.delete`,
-      "secrets",
-    );
-  }
-}
-
-function validateSecretKeyArray(value: unknown, resource: string): string[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value)) {
-    throw invalidSecretSpec(`${resource} must be an array of secret keys`, resource);
-  }
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const key of value) {
-    if (typeof key !== "string" || !SECRET_KEY_RE.test(key)) {
-      throw invalidSecretSpec(
-        `${resource} entries must match ${SECRET_KEY_RE.source}`,
-        resource,
-      );
-    }
-    if (seen.has(key)) {
-      throw invalidSecretSpec(`${resource} contains duplicate key ${key}`, resource);
-    }
-    seen.add(key);
-    out.push(key);
-  }
-  return out;
+  // Key names, array shapes, and a key in both require and delete are the
+  // gateway's rules (INVALID_SPEC at plan). A key listed twice in one array
+  // is not refused there yet, so the SDK keeps that check.
 }
 
 function invalidSecretSpec(message: string, resource: string): Run402DeployError {
@@ -4289,7 +3702,6 @@ async function normalizeReleaseSpec(
           normalizeMigration(client, spec.project_id, m, rememberRelease, opts),
         ),
       );
-      assertUniqueMigrationIds(db.migrations);
     }
     normalized.database = db;
   }
@@ -4306,7 +3718,6 @@ async function normalizeReleaseSpec(
       }
       if (spec.functions.patch.delete) fns.patch.delete = spec.functions.patch.delete;
     }
-    assertUniqueToolNames(fns);
     normalized.functions = fns;
   }
 
@@ -4325,34 +3736,26 @@ async function normalizeReleaseSpec(
     const noindex = "noindex" in spec.site && spec.site.noindex !== undefined
       ? { noindex: spec.site.noindex }
       : {};
-    if ("replace" in spec.site && spec.site.replace) {
-      const map = await normalizeFileSet(spec.site.replace, rememberRelease);
+    const rawSite = spec.site as { replace?: FileSet | LocalDirRef; patch?: { put?: FileSet | LocalDirRef; delete?: string[] } };
+    const files: { replace?: Record<string, ContentRef>; patch?: { put?: Record<string, ContentRef>; delete?: string[] } } = {};
+    if (rawSite.replace) {
+      files.replace = await normalizeFileSet(rawSite.replace, rememberRelease);
       // Re-check post-expansion so `dir("dist")` (a LocalDirRef whose keys are
       // unknown at validateSpec time) is caught too, not just literal FileSets.
-      assertNoAstroAdapterTreeInSite(Object.keys(map), "site.replace");
-      normalized.site = {
-        replace: map,
-        ...(publicPaths ? { public_paths: publicPaths } : {}),
-        ...embedding,
-        ...signInPath,
-        ...noindex,
-      } as NormalizedSiteSpec;
-    } else if ("patch" in spec.site && spec.site.patch) {
+      assertNoAstroAdapterTreeInSite(Object.keys(files.replace), "site.replace");
+    }
+    if (rawSite.patch) {
       const patch: { put?: Record<string, ContentRef>; delete?: string[] } = {};
-      if (spec.site.patch.put) {
-        patch.put = await normalizeFileSet(spec.site.patch.put, rememberRelease);
+      if (rawSite.patch.put) {
+        patch.put = await normalizeFileSet(rawSite.patch.put, rememberRelease);
         assertNoAstroAdapterTreeInSite(Object.keys(patch.put), "site.patch.put");
       }
-      if (spec.site.patch.delete) patch.delete = spec.site.patch.delete;
+      if (rawSite.patch.delete !== undefined) patch.delete = rawSite.patch.delete;
+      files.patch = patch;
+    }
+    if (files.replace || files.patch || publicPaths || "embedding" in embedding || "sign_in_path" in signInPath || "noindex" in noindex) {
       normalized.site = {
-        patch,
-        ...(publicPaths ? { public_paths: publicPaths } : {}),
-        ...embedding,
-        ...signInPath,
-        ...noindex,
-      } as NormalizedSiteSpec;
-    } else if (publicPaths || "embedding" in embedding || "sign_in_path" in signInPath || "noindex" in noindex) {
-      normalized.site = {
+        ...files,
         ...(publicPaths ? { public_paths: publicPaths } : {}),
         ...embedding,
         ...signInPath,
@@ -4483,33 +3886,6 @@ function fsPathOf(source: ContentSource): string | null {
  * refused here, naming both functions; the gateway checks the functions the
  * spec does not name.
  */
-function assertUniqueToolNames(fns: NormalizedFunctionsSpec): void {
-  const groups: ToolNameGroup[] = [];
-  const collect = (map: Record<string, NormalizedFunctionSpec> | undefined): void => {
-    for (const [name, fn] of Object.entries(map ?? {})) {
-      if (fn.tools && fn.tools.length > 0) groups.push({ owner: name, tools: fn.tools as FunctionToolSpec[], defaultName: name });
-    }
-  };
-  collect(fns.replace);
-  collect(fns.patch?.set);
-  const duplicate = findDuplicateToolName(groups);
-  if (!duplicate) return;
-  const [first, second] = duplicate.owners;
-  const where = first === second
-    ? `function \`${first}\` declares it twice`
-    : `functions \`${first}\` and \`${second}\` both declare it`;
-  throw toolDeclarationError(
-    {
-      code: "MCP_TOOL_NAME_DUPLICATE",
-      message: `Two tools are named \`${duplicate.name}\`: ${where}. A tool name is unique in a release; rename one.`,
-      file: null,
-      field_path: `functions.${second}.tools`,
-      tool: duplicate.name,
-    },
-    { functionName: second, functions: [...new Set(duplicate.owners)] },
-  );
-}
-
 function normalizeFunctionTriggers(
   triggers: NonNullable<FunctionSpecInput["triggers"]>,
 ): NonNullable<NormalizedFunctionSpec["triggers"]> {
@@ -4521,39 +3897,24 @@ function normalizeFunctionTriggers(
       ? { expires_after_seconds: run.expires_after_seconds }
       : {}),
   });
+  // Every field the caller set is carried (the gateway judges which fields a
+  // trigger type takes); only the schedule defaults and the event order are
+  // the SDK's.
   return triggers
     .map((trigger): FunctionTriggerSpec => {
-      if (trigger.type === "email") {
-        return {
-          id: trigger.id,
-          type: "email" as const,
-          mailbox: trigger.mailbox,
-          events: [...trigger.events].sort(),
-          run: runOf(trigger.run) as FunctionTriggerRunSpec,
-        };
+      const raw = trigger as unknown as Record<string, unknown>;
+      const out: Record<string, unknown> = { ...raw };
+      if (raw.run !== undefined) out.run = runOf(raw.run as Parameters<typeof runOf>[0]);
+      if (raw.type === "email" && Array.isArray(raw.events)) out.events = [...raw.events].sort();
+      if (raw.type === "app_repo" && Array.isArray(raw.paths)) out.paths = [...raw.paths];
+      if (raw.type === "schedule") {
+        out.timezone = raw.timezone ?? "UTC";
+        out.misfire_policy = raw.misfire_policy ?? "skip";
+        out.overlap_policy = raw.overlap_policy ?? "allow";
       }
-      if (trigger.type === "app_repo") {
-        return {
-          id: trigger.id,
-          type: "app_repo" as const,
-          repo: trigger.repo,
-          ...(trigger.paths !== undefined ? { paths: [...trigger.paths] } : {}),
-          run: runOf(trigger.run) as FunctionTriggerRunSpec,
-        };
-      }
-      // A schedule trigger's id and run are the gateway's to default
-      // (D-scheduled-functions-5): an omitted one is sent omitted.
-      return {
-        ...(trigger.id !== undefined ? { id: trigger.id } : {}),
-        type: "schedule" as const,
-        cron: trigger.cron,
-        timezone: trigger.timezone ?? "UTC",
-        misfire_policy: trigger.misfire_policy ?? "skip",
-        overlap_policy: trigger.overlap_policy ?? "allow",
-        ...(trigger.run !== undefined ? { run: runOf(trigger.run) } : {}),
-      };
+      return out as unknown as FunctionTriggerSpec;
     })
-    .sort((a, b) => (a.id ?? "").localeCompare(b.id ?? ""));
+    .sort((a, b) => String(a.id ?? "").localeCompare(String(b.id ?? "")));
 }
 
 async function normalizeFileSet(
@@ -4574,6 +3935,7 @@ async function normalizeFileSet(
       resolved.ref.contentType = guessContentType(path);
     }
     if (isUtf8StringSource(source) && isKnownBinaryContent(path, resolved.ref.contentType)) {
+      // local-check: protects_local — a string would hash and upload the wrong bytes for binary content
       throw binaryContentRequiresBytes(path, resolved.ref.contentType);
     }
     out[path] = remember(resolved);
@@ -4598,6 +3960,7 @@ async function expandLocalDirRef(ref: LocalDirRef): Promise<FileSet> {
   try {
     walker = (await import("../node/files.js")) as typeof import("../node/files.js");
   } catch {
+    // local-check: local_state — a local directory source needs a Node runtime
     throw new Run402DeployError(
       "site dir() is only supported in Node runtimes (received a LocalDirRef in a non-Node environment)",
       {
@@ -4750,11 +4113,13 @@ async function normalizeAssetSlice(
   const out: NormalizedAssetSpec = {};
 
   if (slice.put && slice.put.length > 0) {
-    const seenKeys = new Set<string>();
     const put: AssetPutEntry[] = [];
     for (let idx = 0; idx < slice.put.length; idx++) {
       const entry = slice.put[idx]!;
-      if (!entry.key || typeof entry.key !== "string") {
+      // A duplicate key, or a key both put and deleted, is the gateway's rule
+      // (ASSET_DUPLICATE_KEY_IN_PUT / ASSET_KEY_IN_PUT_AND_DELETE at plan).
+      if (isAssetPutEntryInput(entry) && (!entry.key || typeof entry.key !== "string")) {
+        // local-check: sdk_normalization — the SDK guesses the upload's content type from the key
         throw new Run402DeployError(
           `assets.put[${idx}] missing required \`key\``,
           {
@@ -4767,20 +4132,6 @@ async function normalizeAssetSlice(
           },
         );
       }
-      if (seenKeys.has(entry.key)) {
-        throw new Run402DeployError(
-          `assets.put contains duplicate key \`${entry.key}\``,
-          {
-            code: "ASSET_DUPLICATE_KEY_IN_PUT",
-            phase: "validate",
-            resource: `assets.put[${idx}]`,
-            retryable: false,
-            fix: { action: "set_field", path: `assets.put[${idx}].key` },
-            context: "validating spec",
-          },
-        );
-      }
-      seenKeys.add(entry.key);
 
       // v1.50: validate caller-supplied metadata / EXIF policy on BOTH
       // shapes BEFORE any HTTP traffic. Throws LocalError with the
@@ -4807,6 +4158,7 @@ async function normalizeAssetSlice(
           isUtf8StringSource(inputShape.source) &&
           isKnownBinaryContent(inputShape.key, contentType)
         ) {
+          // local-check: protects_local — a string would hash and upload the wrong bytes for binary content
           throw binaryContentRequiresBytes(inputShape.key, contentType, `assets.put[${idx}]`);
         }
         if (!resolved.ref.contentType) {
@@ -4847,28 +4199,9 @@ async function normalizeAssetSlice(
     out.put = put;
   }
 
-  if (slice.delete && slice.delete.length > 0) {
-    out.delete = [...slice.delete];
-  }
-
-  // Cross-slice invariant: a key may not be both `put` and `delete`-d.
-  if (out.put && out.delete) {
-    const putKeys = new Set(out.put.map((e) => e.key));
-    for (const k of out.delete) {
-      if (putKeys.has(k)) {
-        throw new Run402DeployError(
-          `assets.put and assets.delete both reference key \`${k}\``,
-          {
-            code: "ASSET_KEY_IN_PUT_AND_DELETE",
-            phase: "validate",
-            resource: `assets`,
-            retryable: false,
-            fix: { action: "remove_field", path: `assets.delete[\`${k}\`]` },
-            context: "validating spec",
-          },
-        );
-      }
-    }
+  if (slice.delete !== undefined && !(Array.isArray(slice.delete) && slice.delete.length === 0)) {
+    // Carried as written; its shape and keys are the gateway's to judge.
+    out.delete = Array.isArray(slice.delete) ? [...slice.delete] : slice.delete;
   }
 
   if (slice.sync) {
@@ -4916,6 +4249,7 @@ async function normalizeMigration(
   const originalId = "id" in m ? m.id : undefined;
   const name = "name" in m ? m.name : undefined;
   if (!originalId && !name) {
+    // local-check: sdk_normalization — the SDK derives the migration id from id or name
     throw new Run402DeployError("MigrationSpec.id or MigrationSpec.name is required", {
       code: "INVALID_SPEC",
       phase: "validate",
@@ -4948,6 +4282,7 @@ async function normalizeMigration(
     }
     checksum = m.checksum ?? sha256;
   } else {
+    // local-check: sdk_normalization — the SDK hashes the migration SQL for its checksum
     throw new Run402DeployError(
       `MigrationSpec ${identityLabel} must include sql or sql_ref`,
       {
@@ -4973,27 +4308,6 @@ async function normalizeMigration(
   // projectId / client params reserved for future content-presence preflight.
   void client;
   void projectId;
-}
-
-function assertUniqueMigrationIds(migrations: NormalizedMigrationSpec[]): void {
-  const seen = new Map<string, number>();
-  for (const [index, migration] of migrations.entries()) {
-    const firstIndex = seen.get(migration.id);
-    if (firstIndex !== undefined) {
-      throw new Run402DeployError(
-        `ReleaseSpec.database.migrations.${index}.id duplicates database.migrations.${firstIndex}.id ${JSON.stringify(migration.id)}`,
-        {
-          code: "INVALID_SPEC",
-          phase: "validate",
-          resource: `database.migrations.${index}.id`,
-          retryable: false,
-          fix: { action: "set_field", path: `database.migrations.${index}.id` },
-          context: "validating spec",
-        },
-      );
-    }
-    seen.set(migration.id, index);
-  }
 }
 
 // ─── Content source resolution ───────────────────────────────────────────────
@@ -5058,6 +4372,7 @@ async function resolveContent(
     return makeMemResolved(bytes, undefined, label);
   }
 
+  // local-check: argument — byte source of an unsupported JS type
   throw new Run402DeployError(
     `Unsupported byte source for ${label}`,
     {
@@ -5091,6 +4406,7 @@ async function resolveFsFile(
   try {
     fsMod = (await import("node:fs/promises")) as typeof import("node:fs/promises");
   } catch {
+    // local-check: local_state — a filesystem source needs a Node runtime
     throw new Run402DeployError(
       "FsFileSource is only supported in Node runtimes (received in a non-Node environment)",
       {
@@ -5131,6 +4447,7 @@ function makeBytesReader(
 
 function makeUnreadableReader(sha256: string, label: string): ByteReader {
   const reader: ByteReader = async () => {
+    // local-check: sdk_normalization — a pre-resolved ref the gateway lacks has no local bytes to upload
     throw new Run402DeployError(
       `ContentRef ${sha256.slice(0, 12)}… was passed pre-resolved but the gateway reports it missing — provide bytes inline instead`,
       {

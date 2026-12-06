@@ -7,9 +7,6 @@ import type { Client } from "../kernel.js";
 import { LocalError } from "../errors.js";
 import { requireProjectCredentials } from "../project-credentials.js";
 
-const SECRET_KEY_RE = /^[A-Z_][A-Z0-9_]{0,127}$/;
-const SECRET_VALUE_LIMIT_BYTES = 4 * 1024;
-
 export interface SecretSetOptions {
   value: string;
 }
@@ -35,7 +32,6 @@ export class Secrets {
   /** Set or overwrite a project secret. Injected as `process.env.KEY` in deployed functions. */
   async set(projectId: string, key: string, opts: SecretSetOptions): Promise<void> {
     const value = opts.value;
-    validateSecretKey(key, "setting secret");
     validateSecretValue(value);
     const project = await requireProjectCredentials(this.client, projectId, "setting secret");
 
@@ -79,25 +75,10 @@ export class Secrets {
   }
 }
 
-function validateSecretKey(key: string, context: string): void {
-  if (typeof key !== "string" || !SECRET_KEY_RE.test(key)) {
-    throw new LocalError(
-      `Secret key must match ${SECRET_KEY_RE.source}`,
-      context,
-    );
-  }
-}
-
 function validateSecretValue(value: string): void {
   if (typeof value !== "string") {
+    // local-check: argument — value must be a JS string
     throw new LocalError("Secret value must be a string", "setting secret");
-  }
-  const bytes = new TextEncoder().encode(value).byteLength;
-  if (bytes > SECRET_VALUE_LIMIT_BYTES) {
-    throw new LocalError(
-      `Secret value is ${bytes} bytes; maximum is ${SECRET_VALUE_LIMIT_BYTES} UTF-8 bytes`,
-      "setting secret",
-    );
   }
 }
 

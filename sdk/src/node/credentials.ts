@@ -201,6 +201,7 @@ export class NodeCredentialsProvider implements CredentialsProvider {
   async signPersonalMessage(message: string): Promise<{ address: string; signature: string }> {
     const localWallet = coreReadWallet(this.options.walletPath);
     if (!localWallet) {
+      // local-check: local_state — no local wallet to sign with
       throw new LocalError(
         "No active wallet is available for EIP-191 signing",
         "signing EIP-191 identity-link proof",

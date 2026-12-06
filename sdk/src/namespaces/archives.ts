@@ -59,9 +59,11 @@ export class Archives {
     const pollIntervalMs = opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 100) {
+      // local-check: argument — poll interval the SDK's own wait loop uses
       throw new LocalError("archives.wait pollIntervalMs must be an integer >= 100", "waiting for project archive");
     }
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) {
+      // local-check: argument — timeout the SDK's own wait loop uses
       throw new LocalError("archives.wait timeoutMs must be a positive integer", "waiting for project archive");
     }
 
@@ -72,6 +74,7 @@ export class Archives {
       if (archive.status === "ready") return archive;
       if (archive.status === "failed" || archive.status === "expired") return archive;
       if (Date.now() - started >= timeoutMs) {
+        // local-check: sdk_normalization — the SDK's own wait loop ran out of time
         throw new LocalError(
           `Timed out waiting for archive ${archiveId}`,
           "waiting for project archive",
@@ -86,13 +89,6 @@ export class Archives {
     assertProjectId(projectId, "downloading project archive");
     assertArchiveId(archiveId, "downloading project archive");
     const archive = await this.get(projectId, archiveId);
-    if (archive.status !== "ready") {
-      throw new LocalError(
-        `Archive ${archiveId} is ${archive.status}, not ready for download`,
-        "downloading project archive",
-        { code: archive.status === "expired" ? "ARCHIVE_EXPIRED" : "ARCHIVE_NOT_READY", details: { archive_id: archiveId, status: archive.status } },
-      );
-    }
 
     const path = `${archivePath(projectId, archiveId)}/download`;
     const auth = await this.client.credentials.getAuth(path, {
@@ -128,6 +124,7 @@ export class Archives {
       ? created
       : await this.wait(projectId, created.archive_id, opts);
     if (archive.status !== "ready") {
+      // local-check: sdk_normalization — export helper reports its composed run ended unready
       throw new LocalError(
         `Archive export ended with status ${archive.status}`,
         "exporting project archive",
@@ -150,12 +147,14 @@ function archivePath(projectId: string, archiveId: string): string {
 
 function assertProjectId(value: string, context: string): void {
   if (!value || typeof value !== "string") {
+    // local-check: argument — project id builds the request URL
     throw new LocalError("archive helper requires a projectId", context);
   }
 }
 
 function assertArchiveId(value: string, context: string): void {
   if (!value || typeof value !== "string") {
+    // local-check: argument — archive id builds the request URL
     throw new LocalError("archive helper requires an archiveId", context);
   }
 }

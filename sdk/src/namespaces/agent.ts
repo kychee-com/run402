@@ -52,6 +52,7 @@ export class AgentLightningWallets {
       const wallet = await this.get();
       if (wallet.status !== "minting") return wallet;
       if (Date.now() + intervalMs > deadline) {
+        // local-check: sdk_normalization — the SDK's own wait loop ran out of time
         throw new LocalError(
           `The Lightning wallet is still minting after ${Math.round(timeoutMs / 1000)} s; read it again later with agent.lightningWallet.get().`,
           "waiting for the Lightning wallet",

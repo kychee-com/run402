@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Run402, TransferFreezeError, isTransferFreezeError } from "../index.js";
+import { ApiError } from "../errors.js";
 import type { CredentialsProvider } from "../credentials.js";
 
 interface FetchCall {
@@ -191,24 +192,38 @@ describe("admin.transfers.initiate (owned org)", () => {
     assert.equal(calls.length, 1);
   });
 
-  it("rejects wallet/email-only options on org transfers locally", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("sends wallet/email-only options on org transfers and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({
+      code: "VALIDATION_FAILED",
+      message: "retain_member is only supported for email-addressed transfers.",
+      next_actions: [{ type: "edit_request", why: "Fix the flagged fields and re-submit." }],
+    }, 400));
     const r = makeSdk(fetch);
-    for (const extra of [
-      { billingPolicy: "migrate" },
-      { kysignedRecordId: "ks_1" },
-      { retainMember: { role: "developer" } },
-    ]) {
+    const cases: Array<[Record<string, unknown>, Record<string, unknown>]> = [
+      [{ billingPolicy: "migrate" }, { billing_policy: "migrate" }],
+      [{ kysignedRecordId: "ks_1" }, { kysigned_record_id: "ks_1" }],
+      [{ retainMember: { role: "developer" } }, { retain_member: { role: "developer" } }],
+    ];
+    for (const [extra] of cases) {
       await assert.rejects(
         () => (r.admin.transfers.initiate as (i: unknown) => Promise<unknown>)({
           projectId: "prj_abc",
           toOrgId: "org_9",
           ...extra,
         }),
-        (e: unknown) => (e as { code?: string }).code === "VALIDATION_ERROR",
+        (e: unknown) => {
+          assert.ok(e instanceof ApiError);
+          assert.equal(e.status, 400);
+          assert.equal(e.code, "VALIDATION_FAILED");
+          assert.equal(e.nextActions?.[0]?.type, "edit_request");
+          return true;
+        },
       );
     }
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 3);
+    cases.forEach(([, wire], i) => {
+      assert.deepEqual(JSON.parse(String(calls[i]!.body)), { to_org_id: "org_9", ...wire });
+    });
   });
 });
 

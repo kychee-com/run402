@@ -198,21 +198,18 @@ describe("@run402/sdk/node reads a function's tools from its source", () => {
     assert.deepEqual(requests, []);
   });
 
-  it("refuses two functions whose sources declare the same tool name", async () => {
-    const { deploy, requests } = wiring();
-    await assert.rejects(
-      deploy.plan({
-        project_id: "prj_test",
-        functions: {
-          replace: {
-            list_events: { source: `export const tool = { description: "d", input: { type: "object" } };` },
-            portal: { source: SEVERAL },
-          },
+  it("sends two functions whose sources declare the same tool name: the plan refuses it (MCP_TOOL_NAME_DUPLICATE)", async () => {
+    const fns = await plannedFunctions({
+      project_id: "prj_test",
+      functions: {
+        replace: {
+          list_events: { source: `export const tool = { description: "d", input: { type: "object" } };` },
+          portal: { source: SEVERAL },
         },
-      }),
-      (err: unknown) => isDeployError(err) && err.code === "MCP_TOOL_NAME_DUPLICATE" && /`list_events` and `portal`/.test(err.message),
-    );
-    assert.deepEqual(requests, []);
+      },
+    });
+    assert.deepEqual((fns.list_events!.tools as Array<{ name?: string }>).map((t) => t.name ?? "list_events"), ["list_events"]);
+    assert.ok((fns.portal!.tools as Array<{ name?: string }>).some((t) => t.name === "list_events"));
   });
 });
 

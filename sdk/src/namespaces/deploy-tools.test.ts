@@ -2,8 +2,8 @@
  * `functions.<name>.tools` through the isomorphic deploy engine.
  *
  * This file never loads `@run402/sdk/node`, so no source reader is installed:
- * `tools` is data the caller passes, checked before any request and forwarded
- * as written. (The Node entry's reading of a function's source is covered by
+ * `tools` is data the caller passes, forwarded as written (its entry rules
+ * are the gateway's, MCP_TOOL_* at plan). (The Node entry's reading of a function's source is covered by
  * `node/tool-lift.test.ts`.)
  */
 
@@ -93,38 +93,19 @@ describe("functions.<name>.tools as data", () => {
     assert.equal(r.requests, 0);
   });
 
-  it("refuses a bad entry with the gateway's code, before any request", async () => {
-    const cases: Array<[Record<string, unknown>, string, string]> = [
-      [{ input: { type: "object" } }, "MCP_TOOL_SCHEMA_INVALID", "functions.replace.api.tools[0].description"],
-      [{ description: "d", input: { type: "array" } }, "MCP_TOOL_SCHEMA_INVALID", "functions.replace.api.tools[0].input.type"],
-      [{ description: "d", input: { type: "object" }, inputSchema: {} }, "MCP_TOOL_SCHEMA_INVALID", "functions.replace.api.tools[0].inputSchema"],
-      [{ description: "d", input: { type: "object" }, method: "HEAD" }, "MCP_TOOL_SCHEMA_INVALID", "functions.replace.api.tools[0].method"],
-      [{ description: "d", input: { type: "object" }, annotations: { readOnlyHint: 1 } }, "MCP_TOOL_SCHEMA_INVALID", "functions.replace.api.tools[0].annotations.readOnlyHint"],
-      [{ name: "has space", description: "d", input: { type: "object" } }, "MCP_TOOL_NAME_INVALID", "functions.replace.api.tools[0].name"],
-      [{ description: "d", input: { type: "object" }, path: "/files/*" }, "MCP_TOOL_PATH_UNSUPPORTED", "functions.replace.api.tools[0].path"],
-    ];
-    for (const [entry, code, fieldPath] of cases) {
-      const r = await refusal({ project_id: "prj_test", functions: { replace: { api: { source: SOURCE, tools: [entry as never] } } } });
-      assert.equal(r.code, code, JSON.stringify(entry));
-      assert.equal((r.details as { field_path?: string }).field_path, fieldPath);
-      assert.equal((r.details as { function?: string }).function, "api");
-      assert.equal(r.requests, 0);
-    }
-  });
-
-  it("refuses two tools of one spec that share a name, naming both functions", async () => {
-    const r = await refusal({
+  it("forwards a bad entry and a duplicate name to the plan as written: the gateway judges them (MCP_TOOL_*)", async () => {
+    const bad = { description: "d", input: { type: "array" } };
+    const { deploy, requests } = wiring();
+    await deploy.plan({
       project_id: "prj_test",
       functions: {
-        replace: { search: { source: SOURCE, tools: [{ description: "Unnamed: takes the function name.", input: { type: "object" } }] } },
-        patch: { set: { portal: { source: SOURCE, tools: [LIST, { ...ADD, name: "search" }] } } },
+        replace: { search: { source: SOURCE, tools: [bad as never] } },
+        patch: { set: { portal: { source: SOURCE, tools: [LIST, { ...ADD, name: "list_notes" }] } } },
       },
     });
-    assert.equal(r.code, "MCP_TOOL_NAME_DUPLICATE");
-    assert.equal(r.resource, "functions.portal.tools.search");
-    assert.deepEqual((r.details as { functions?: string[] }).functions, ["search", "portal"]);
-    assert.match(r.message, /`search` and `portal`/);
-    assert.equal(r.requests, 0);
+    const fns = plannedFunctions(requests);
+    assert.deepEqual(fns.replace?.search?.tools, [bad]);
+    assert.deepEqual(fns.patch?.set?.portal?.tools, [LIST, { ...ADD, name: "list_notes" }]);
   });
 });
 
