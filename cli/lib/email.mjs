@@ -3,30 +3,12 @@ import { basename } from "node:path";
 import { resolveProjectId } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail, parseFlagJson } from "./sdk-errors.mjs";
-import { assertKnownFlags, flagValue, normalizeArgv, parseIntegerFlag, positionalArgs, failUnknownSubcommand } from "./argparse.mjs";
+import { assertKnownFlags, flagValue, normalizeArgv, positionalArgs, failUnknownSubcommand, parseIntegerArg } from "./argparse.mjs";
 import { describeRejectedValue } from "../core-dist/redact.js";
 
-// Extension → content-type for `--attach <path>` without an explicit `:type`.
-const ATTACH_EXT_CONTENT_TYPES = {
-  pdf: "application/pdf",
-  csv: "text/csv",
-  txt: "text/plain",
-  json: "application/json",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  zip: "application/zip",
-  html: "text/html",
-  xml: "application/xml",
-};
+// A `:content-type` suffix is recognized only when the tail after the last `:`
+// looks like a MIME type, so a path with a colon (a Windows drive) is not split.
 const ATTACH_MIME_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
-
-function inferAttachmentContentType(path) {
-  const ext = (path.split(".").pop() ?? "").toLowerCase();
-  return ATTACH_EXT_CONTENT_TYPES[ext] ?? "application/octet-stream";
-}
 
 /**
  * Parse repeatable `--attach <path>[:content-type]` flags into the SDK
@@ -62,7 +44,7 @@ export function parseAttachments(args) {
     out.push({
       filename: basename(path),
       content_base64: bytes.toString("base64"),
-      content_type: contentType ?? inferAttachmentContentType(path),
+      ...(contentType ? { content_type: contentType } : {}),
     });
   }
   return out;
@@ -139,7 +121,7 @@ Subcommands:
                                       --output is required: bytes are written
                                       to the file; stdout receives a JSON
                                       envelope { message_id, bytes, output }.
-  reply  <message_id> --html "..." [--text "..."] [--subject "..."] [--from-name "..."] [--from <address>] [--project <project_id>]
+  reply  <message_id> (--html "..." | --text "..." | both) [--subject "..."] [--from-name "..."] [--from <address>] [--project <project_id>]
                                       Reply to an inbound message (threads via In-Reply-To)
   delete [<slug|mailbox_id>] --confirm [--project <project_id>]
                                       Delete the project's mailbox (irreversible)
@@ -160,8 +142,8 @@ Webhook subcommands:
 
 Send modes:
   Template:  --template <name> --var key=value [--var ...]  OR --vars '{"k":"v",...}'
-  Raw HTML:  --subject "..." --html "..." [--text "..."]    (both --subject and --html required)
-  Raw HTML also supports: --attach <path>[:content-type] (repeatable; max 100, 15 MB total)
+  Raw:       --subject "..." with --html "..." and/or --text "..."
+  Raw also supports: --attach <path>[:content-type] (repeatable; max 100, 15 MB total)
   and --inline <content_id>=<path>[:content-type] (an image shown in the body as cid:<content_id>)
   Both modes support: --from-name "Display Name" --from <address> --project <project_id>
   --from <address> sends as another local part of a custom domain; only that
@@ -224,7 +206,7 @@ const SUB_HELP = {
 Usage:
   run402 email send --to <email> --template <name> --var key=value [--var ...]
   run402 email send --to <email> --template <name> --vars '{"k":"v",...}'
-  run402 email send --to <email> --subject "..." --html "..." [--text "..."] [--attach <path> ...]
+  run402 email send --to <email> --subject "..." (--html "..." | --text "..." | both) [--attach <path> ...]
   run402 email send --to <email> --bcc <email> [--bcc <email> ...] [mode flags]
 
 Options:
@@ -235,13 +217,14 @@ Options:
                       notification
   --var key=value     Template variable (repeatable)
   --vars '<json>'     All template variables as a single JSON object
-  --subject "..."     Subject line (raw HTML mode; required with --html)
-  --html "..."        HTML body (raw HTML mode; required with --subject)
-  --text "..."        Plain-text body (raw HTML mode; optional)
-  --attach <path>[:content-type]  Attach a file (raw HTML mode only; repeatable;
-                      max 100, each and all together ≤ 15 MB). Content-type is
-                      inferred from the extension when the :content-type
-                      suffix is omitted.
+  --subject "..."     Subject line (raw mode)
+  --html "..."        HTML body (raw mode; --html, --text or both)
+  --text "..."        Plain-text body (raw mode; --html, --text or both)
+  --attach <path>[:content-type]  Attach a file (raw mode only; repeatable;
+                      max 100, each and all together ≤ 15 MB). Without
+                      :content-type the platform reads the type from the file
+                      (its bytes, then its extension); the result's
+                      attachments_meta names the type it used.
   --inline <content_id>=<path>[:content-type]  An image shown inside the
                       html body where it says <img src="cid:<content_id>">
                       (repeatable). PNG, JPEG or GIF; without :content-type the
@@ -265,7 +248,7 @@ Usage:
   reply: `run402 email reply — Reply to an inbound message (threaded via In-Reply-To)
 
 Usage:
-  run402 email reply <message_id> --html "..." [--text "..."] [options]
+  run402 email reply <message_id> (--html "..." | --text "..." | both) [options]
 `,
   delete: `run402 email delete — Delete the project's mailbox (irreversible)
 
@@ -625,27 +608,6 @@ async function updateMailbox(args) {
       message: "Use either positional <slug|id> or --mailbox, not both.",
     });
   }
-  if (footerPolicy == null && inboundPolicy == null && inboundAllowlistFlag == null) {
-    fail({
-      code: "BAD_USAGE",
-      message: "Pass --footer-policy, --inbound-policy, and/or --inbound-allowlist.",
-      hint: "run402 email update <slug|id> --inbound-policy allowlist --inbound-allowlist \"*@example.com\"",
-    });
-  }
-  if (footerPolicy != null && !["run402_transparency", "none"].includes(footerPolicy)) {
-    fail({
-      code: "BAD_USAGE",
-      message: "--footer-policy must be one of: run402_transparency, none.",
-      details: { footer_policy: footerPolicy },
-    });
-  }
-  if (inboundPolicy != null && !["reply_only", "allowlist", "open"].includes(inboundPolicy)) {
-    fail({
-      code: "BAD_USAGE",
-      message: "--inbound-policy must be one of: reply_only, allowlist, open.",
-      details: { inbound_policy: inboundPolicy },
-    });
-  }
 
   try {
     const data = await getSdk().email.updateMailbox(projectId, {
@@ -700,6 +662,7 @@ async function send(args) {
       message_id: data.message_id,
       to: data.to,
       ...(data.bcc ? { bcc: data.bcc } : {}),
+      ...(data.attachments_meta ? { attachments_meta: data.attachments_meta } : {}),
       template: data.template,
       subject: data.subject,
       status: data.status,
@@ -723,7 +686,7 @@ async function list(args) {
   const direction = strictFlagValue(args, "--direction");
   try {
     const data = await getSdk().email.list(projectId, {
-      limit: limit ? parseIntegerFlag("--limit", limit) : undefined,
+      limit: limit ? parseIntegerArg("--limit", limit) : undefined,
       after: after ?? undefined,
       direction: direction ?? undefined,
       mailbox: mailbox ?? undefined,
@@ -806,12 +769,6 @@ async function reply(args) {
       code: "BAD_USAGE",
       message: "Missing message_id.",
       hint: 'run402 email reply <message_id> --html "..."',
-    });
-  }
-  if (!html && !text) {
-    fail({
-      code: "BAD_USAGE",
-      message: "Provide --html and/or --text for the reply body",
     });
   }
 

@@ -44,6 +44,7 @@ import {
   resolveProjectSelector,
   failUnknownSubcommand,
   validateRegularFile,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
 /**
@@ -102,7 +103,7 @@ Lifecycle:
 
 Maintenance:
   run402 repos fsck   [--project <project_id>] [--repo <repo_id>] [--mirror] [--budget <n>] [--no-write] [--human]
-  run402 repos gc     [--project <project_id>] [--repo <repo_id>] [--force-headroom] [--submit --intent-core <path> --verifier-receipt <path> [--wait]]
+  run402 repos gc     [--project <project_id>] [--repo <repo_id>] [--submit --intent-core <path> --verifier-receipt <path> [--wait]]
   run402 repos daemon <status|stop>   The resident helper engine (vault-persistent-helper) — inspect or retire it; nothing requires either
   run402 repos access [--project <project_id>] [--repo <repo_id>] [--human]
   run402 repos access repair [--project <project_id>] [--repo <repo_id>] --recipient-state-version <n> --recipient-revocation-version <n>
@@ -486,13 +487,6 @@ Options:
                     gc: r402s-verify's verifier_receipt over that same core.
   --wait            gc: poll the submitted intent until the control-plane-
                     signed completion appears, instead of returning immediately
-  --force-headroom  gc: compact even when the storage preflight says the org's
-                    pooled tier storage cannot hold the transient footprint.
-                    Compaction holds BOTH the new checkpoint and the
-                    not-yet-pruned history until a prune completes -- roughly
-                    2x source_bytes -- so an org near its cap can otherwise be
-                    refused mid-upload. The platform's own quota enforcement
-                    stays authoritative either way.
   --reason <why>    policy: why the policy is changing — recorded in the
                     audit event. REQUIRED for \`grandfathered\`.
   -v, --verbose     Print one stderr summary line of this call's request
@@ -733,19 +727,6 @@ async function formatRepoHuman(s, mirror) {
 }
 
 // ─── name inference ──────────────────
-
-function validateProjectName(name) {
-  if (name === "") {
-    fail({ code: "BAD_PROJECT_NAME", message: "the repo name must not be empty.", details: { field: "name" } });
-  }
-  if (name.length > 128) {
-    fail({ code: "BAD_PROJECT_NAME", message: `the repo name must be 1-128 characters, got ${name.length}.`, details: { field: "name", length: name.length, max: 128 } });
-  }
-  // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x1f\x7f]/.test(name)) {
-    fail({ code: "BAD_PROJECT_NAME", message: "the repo name contains control characters (newline, tab, etc).", details: { field: "name" } });
-  }
-}
 
 /**
  * Best-effort slugify for the address-form repo name (the address-form
@@ -1065,7 +1046,6 @@ async function create(args) {
   }
 
   if (name == null) name = await inferRepoName(dir);
-  validateProjectName(name);
   return createProvision(name, dir, a);
 }
 
@@ -1753,7 +1733,7 @@ async function handoff(args) {
 
   const note = await readHandoffNoteInput(a);
   const ttlRaw = flagValue(a, "--ttl");
-  const ttlSeconds = ttlRaw != null ? parseIntegerFlag("--ttl", ttlRaw, { min: 60, max: 86400 }) : undefined;
+  const ttlSeconds = ttlRaw != null ? parseIntegerArg("--ttl", ttlRaw) : undefined;
   const role = flagValue(a, "--role");
   const includeSensitive = flagValues(a, "--include-sensitive");
   const target = await vaultTarget(a);
@@ -1988,7 +1968,7 @@ async function invite(args) {
 
   const note = await readInviteNoteInput(a);
   const ttlRaw = flagValue(a, "--ttl");
-  const ttlSeconds = ttlRaw != null ? parseIntegerFlag("--ttl", ttlRaw, { min: 60, max: 86400 }) : undefined;
+  const ttlSeconds = ttlRaw != null ? parseIntegerArg("--ttl", ttlRaw) : undefined;
   const role = flagValue(a, "--role");
   const includeSensitive = flagValues(a, "--include-sensitive");
   const roomKey = flagValue(a, "--room");
@@ -2249,14 +2229,6 @@ async function policy(args) {
     });
   }
   const reason = flagValue(a, "--reason");
-  if (requested === "grandfathered" && (reason == null || reason.trim() === "")) {
-    fail({
-      code: "BAD_USAGE",
-      message: "`grandfathered` needs --reason <why>.",
-      hint: "It weakens the activation guarantee for this project and is recorded in the audit event. Say why, e.g. --reason \"migrating CI to a vaulted client\".",
-      details: { policy: requested },
-    });
-  }
 
   const target = await vaultTarget(a);
   try {
@@ -2556,11 +2528,7 @@ const GC_VALUE_FLAGS = [...COMMON_VALUE_FLAGS, "--intent-core", "--verifier-rece
 function printHeadroomNote(headroom) {
   if (!headroom) return;
   const mib = (n) => `${(n / (1024 * 1024)).toFixed(1)} MiB`;
-  const verdict = headroom.overridden
-    ? "OVER the pooled cap — proceeding because --force-headroom was passed; the platform's own quota stays authoritative"
-    : headroom.ok
-      ? "fits"
-      : "does NOT fit";
+  const verdict = headroom.ok ? "fits" : "does NOT fit";
   console.error(
     `storage headroom: ${mib(headroom.pool_used_bytes)} used of ${mib(headroom.pool_limit_bytes)} pooled; ` +
     `compaction transiently adds about ${mib(headroom.vault_source_bytes)} (it holds both the new checkpoint and the ` +
@@ -2570,7 +2538,7 @@ function printHeadroomNote(headroom) {
 
 async function gc(args) {
   const a = normalizeArgv(args);
-  assertKnownFlags(a, [...GC_VALUE_FLAGS, "--submit", "--wait", "--force-headroom", "-v", "--verbose", "--help", "-h"], GC_VALUE_FLAGS);
+  assertKnownFlags(a, [...GC_VALUE_FLAGS, "--submit", "--wait", "-v", "--verbose", "--help", "-h"], GC_VALUE_FLAGS);
   requirePositionalCount(a, GC_VALUE_FLAGS, { min: 0, max: 0, command: "run402 repos gc", missing: "" });
   const sdk = getSdk();
   const submitting = a.includes("--submit");
@@ -2622,7 +2590,7 @@ async function gc(args) {
       return;
     }
 
-    const checkpoint = await sdk.repos.compact({ ...target, ...(a.includes("--force-headroom") ? { ignoreHeadroom: true } : {}) });
+    const checkpoint = await sdk.repos.compact(target);
     const prune = await sdk.repos.prune(target);
     const nextActions = [];
     if (!prune.blocked_reason && prune.object_candidates.length > 0) {

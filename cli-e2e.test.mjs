@@ -1233,7 +1233,7 @@ describe("CLI billing validation regressions", () => {
     assert.match(parsed.message, /missing --amount/i);
   });
 
-  for (const threshold of ["abc", "1.5", "-1"]) {
+  for (const threshold of ["abc", "1.5"]) {
     it(`billing auto-recharge rejects malformed threshold ${threshold} locally (GH-274)`, async () => {
       const parsed = await runBillingExpectingValidationError("auto-recharge", [
         "org_abc",
@@ -1249,7 +1249,7 @@ describe("CLI billing validation regressions", () => {
 
   // prepaid-metered-usage: dollar flags are whole or decimal US dollars,
   // refused locally before any org resolution or network hop.
-  for (const cap of ["abc", "-1", "0", "1.2345678", "5,00"]) {
+  for (const cap of ["abc", "-1", "1.2345678", "5,00"]) {
     it(`billing metering rejects malformed --cap ${cap} locally`, async () => {
       const parsed = await runBillingExpectingValidationError("metering", [
         "11111111-2222-3333-4444-555555555555",
@@ -1451,78 +1451,6 @@ describe("CLI e2e happy path", () => {
     assert.ok(store.projects && store.projects["prj_test123"], "project should be saved locally");
     const state = JSON.parse(readFileSync(join(tempDir, "state.json"), "utf-8"));
     assert.equal(state.active_project_id, "prj_test123");
-  });
-
-  // GH-176: --name validation rejects empty string, control chars, over-length.
-  // Validation runs before any network call, so wallet state is irrelevant.
-  it("projects provision --name '' rejects empty name (GH-176)", async () => {
-    const { run } = await import("./cli/lib/projects.mjs");
-    let threw = null;
-    captureStart();
-    try {
-      await run("provision", ["--name", ""]);
-    } catch (e) {
-      threw = e;
-    } finally {
-      captureStop();
-    }
-    assert.ok(threw && /process\.exit\(1\)/.test(threw.message),
-      `should exit non-zero, got: ${threw && threw.message}`);
-    const stderr = capturedStderr();
-    const line = stderr.split("\n").map(s => s.trim()).find(s => s.startsWith("{") && s.endsWith("}"));
-    assert.ok(line, `should emit a JSON error line on stderr, got: ${stderr}`);
-    const parsed = JSON.parse(line);
-    assert.equal(parsed.status, "error");
-    assert.equal(parsed.code, "BAD_PROJECT_NAME");
-    assert.ok(/empty/i.test(parsed.message),
-      `message should mention "empty", got: ${parsed.message}`);
-  });
-
-  it("projects provision --name with control char rejects (GH-176)", async () => {
-    const { run } = await import("./cli/lib/projects.mjs");
-    let threw = null;
-    captureStart();
-    try {
-      await run("provision", ["--name", "ab\ncd"]);
-    } catch (e) {
-      threw = e;
-    } finally {
-      captureStop();
-    }
-    assert.ok(threw && /process\.exit\(1\)/.test(threw.message),
-      `should exit non-zero, got: ${threw && threw.message}`);
-    const stderr = capturedStderr();
-    const line = stderr.split("\n").map(s => s.trim()).find(s => s.startsWith("{") && s.endsWith("}"));
-    assert.ok(line, `should emit a JSON error line on stderr, got: ${stderr}`);
-    const parsed = JSON.parse(line);
-    assert.equal(parsed.status, "error");
-    assert.equal(parsed.code, "BAD_PROJECT_NAME");
-    assert.ok(/control/i.test(parsed.message),
-      `message should mention "control" characters, got: ${parsed.message}`);
-  });
-
-  it("projects provision --name over 128 chars rejects (GH-176)", async () => {
-    const { run } = await import("./cli/lib/projects.mjs");
-    const tooLong = "a".repeat(129);
-    let threw = null;
-    captureStart();
-    try {
-      await run("provision", ["--name", tooLong]);
-    } catch (e) {
-      threw = e;
-    } finally {
-      captureStop();
-    }
-    assert.ok(threw && /process\.exit\(1\)/.test(threw.message),
-      `should exit non-zero, got: ${threw && threw.message}`);
-    const stderr = capturedStderr();
-    const line = stderr.split("\n").map(s => s.trim()).find(s => s.startsWith("{") && s.endsWith("}"));
-    assert.ok(line, `should emit a JSON error line on stderr, got: ${stderr}`);
-    const parsed = JSON.parse(line);
-    assert.equal(parsed.status, "error");
-    assert.equal(parsed.code, "BAD_PROJECT_NAME");
-    assert.ok(/128|length|characters/i.test(parsed.message),
-      `message should mention length or 128, got: ${parsed.message}`);
   });
 
   it("projects provision with no --name skips validation (GH-176)", async () => {
@@ -2420,14 +2348,14 @@ describe("CLI e2e happy path", () => {
     };
   }
 
-  for (const badLimit of ["abc", "0", "-1", "1.5"]) {
+  for (const badLimit of ["abc", "-1", "1.5"]) {
     it(`deploy list rejects --limit ${badLimit} before network (GH-265)`, async () => {
       const result = await runDeployListLimit(badLimit);
       assert.equal(result.threw?.message, "process.exit(1)");
       assert.equal(result.deployListCalled, false, "must not call deploy list with invalid --limit");
       const parsed = JSON.parse(result.stderr);
       assert.equal(parsed.code, "BAD_USAGE");
-      assert.match(parsed.message, /--limit must be a positive integer/);
+      assert.match(parsed.message, /--limit must be a whole number/);
       assert.deepEqual(parsed.details, { flag: "--limit", value: badLimit });
     });
   }
@@ -2439,7 +2367,7 @@ describe("CLI e2e happy path", () => {
       assert.equal(result.deployListCalled, false, "must not call deploy list with malformed --limit");
       const parsed = JSON.parse(result.stderr);
       assert.equal(parsed.code, "BAD_USAGE");
-      assert.match(parsed.message, /--limit must be a positive integer/);
+      assert.match(parsed.message, /--limit must be a whole number/);
       assert.deepEqual(parsed.details, { flag: "--limit", value: badLimit });
     });
   }
@@ -3101,10 +3029,11 @@ describe("CLI e2e happy path", () => {
     assert.equal(deployCalled, false, "must not POST to /apply/v1/plans on empty manifest");
     const parsed = parseStderrEnvelope(stderr);
     assert.equal(parsed.status, "error");
+    // The CLI holds no empty-manifest rule of its own: this is the SDK's
+    // refusal (the gateway owns the same rule), printed as received.
     assert.equal(parsed.code, "MANIFEST_EMPTY");
     assert.ok(parsed.message && /no deployable sections/i.test(parsed.message),
       `message should explain no deployable sections, got: ${parsed.message}`);
-    assert.ok(parsed.hint, `hint should be present, got: ${JSON.stringify(parsed)}`);
   });
 
   it("deploy rejects --spec '{}' (GH-232)", async () => {
@@ -3152,13 +3081,12 @@ describe("CLI e2e happy path", () => {
       `the plan carries require_role: null, got: ${JSON.stringify(entry)}`);
   });
 
-  it("deploy still rejects a section that is itself null (GH-232)", async () => {
-    const { threw, stderr, deployCalled } = await deployApplyAndCapture(
+  it("deploy holds no rule of its own about a section that is itself null (GH-232)", async () => {
+    // The CLI hands the spec to the SDK; whatever refuses it (the SDK's spec
+    // check or the gateway) is printed as received, never a CLI MANIFEST_EMPTY.
+    const { stderr } = await deployApplyAndCapture(
       ["--spec", JSON.stringify({ site: null }), "--project", "prj_test123"]);
-    assert.ok(threw && /process\.exit\(1\)/.test(threw.message),
-      `should exit non-zero, got: ${threw && threw.message}`);
-    assert.equal(deployCalled, false);
-    assert.equal(parseStderrEnvelope(stderr).code, "MANIFEST_EMPTY");
+    assert.doesNotMatch(stderr, /Manifest contains no deployable sections/);
   });
 
   it("deploy accepts an explicit empty site.replace: it takes the static files offline", async () => {
@@ -5588,25 +5516,6 @@ describe("CLI e2e happy path", () => {
     assert.deepEqual(stdout.inbound_allowlist, ["*@example.com", "partner@example.org"]);
   });
 
-  it("email update refuses an unknown --inbound-policy before any request", async () => {
-    await seedTestProject();
-    const { run } = await import("./cli/lib/email.mjs");
-    const calls = [];
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = buildEmailFetch(calls);
-    let threw = null;
-    captureStart();
-    try {
-      await run("update", ["test", "--inbound-policy", "everyone"]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      globalThis.fetch = prevFetch;
-    }
-    assert.ok(threw, "must refuse");
-    assert.match(capturedStderr(), /--inbound-policy must be one of: reply_only, allowlist, open/);
-    assert.equal(calls.length, 0);
-  });
-
   it("email delete without --confirm refuses to mutate (GH-87)", async () => {
     await seedTestProject();
     const { run } = await import("./cli/lib/email.mjs");
@@ -6459,20 +6368,19 @@ describe("CLI domains connect --catch-all", () => {
     });
   });
 
-  it("refuses --catch-all with a --mailbox-addresses other than primary", async () => {
-    const { threw, calls } = await runConnect([
+  it("sends --catch-all with another --mailbox-addresses mode as given; the gateway judges the pair", async () => {
+    const { threw, post } = await runConnect([
       "kinvestigator.com", "--email-receive", "--mailbox-addresses", "alias", "--addresses", "info", "--catch-all", "letters",
     ]);
-    assert.equal(threw?.message, "process.exit(1)");
-    assert.match(capturedStderr(), /--catch-all needs --mailbox-addresses primary/);
-    assert.equal(calls.length, 0, "must not call the gateway");
+    assert.equal(threw, null, `should reach the gateway, got: ${threw?.message || ""} / ${capturedStderr()}`);
+    assert.equal(post.body.desired.email.mailbox_addresses.mode, "alias");
+    assert.equal(post.body.desired.email.mailbox_addresses.catch_all, "letters");
   });
 
-  it("refuses a --catch-all that is not a mailbox slug", async () => {
-    const { threw, calls } = await runConnect(["kinvestigator.com", "--email-receive", "--catch-all", "Letters@x"]);
-    assert.equal(threw?.message, "process.exit(1)");
-    assert.match(capturedStderr(), /--catch-all must be a mailbox slug/);
-    assert.equal(calls.length, 0, "must not call the gateway");
+  it("sends a --catch-all value unchanged; the gateway judges the slug", async () => {
+    const { threw, post } = await runConnect(["kinvestigator.com", "--email-receive", "--catch-all", "Letters@x"]);
+    assert.equal(threw, null, `should reach the gateway, got: ${threw?.message || ""} / ${capturedStderr()}`);
+    assert.equal(post.body.desired.email.mailbox_addresses.catch_all, "Letters@x");
   });
 });
 
@@ -6581,11 +6489,8 @@ describe("CLI subdomains list --project", () => {
 // `bytes_sent` so callers can confirm the payload size that landed.
 
 describe("CLI message send size cap (GH-175)", () => {
-  // The cap check must run BEFORE the wallet check so that oversize
-  // payloads surface MESSAGE_TOO_LONG regardless of wallet state. We
-  // still seed a wallet here so the happy-path 8192-byte / "hi" tests
-  // can reach the SDK call (otherwise the missing-wallet early exit fires
-  // first).
+  // The size cap is the gateway's; the CLI sends the message and reports
+  // bytes_sent. A wallet is seeded so the sends reach the SDK call.
   before(async () => {
     const { saveWallet } = await import("./cli/lib/config.mjs");
     saveWallet({
@@ -6618,50 +6523,6 @@ describe("CLI message send size cap (GH-175)", () => {
       get count() { return postCount; },
     };
   }
-
-  it("rejects 200 KB message with MESSAGE_TOO_LONG and does NOT call admin.sendFeedback", async () => {
-    const { run } = await import("./cli/lib/feedback.mjs");
-    const big = "a".repeat(200000);
-    const tracker = trackMessagePosts();
-    let threw = null;
-    captureStart();
-    try {
-      await run("send", [big]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      tracker.restore();
-    }
-    assert.equal(threw?.message, "process.exit(1)",
-      `should exit non-zero, got: ${threw?.message}`);
-    const parsed = parseStderrJson();
-    assert.equal(parsed.status, "error");
-    assert.equal(parsed.code, "MESSAGE_TOO_LONG");
-    assert.ok(/200000/.test(parsed.message),
-      `message should mention actual byte count, got: ${parsed.message}`);
-    assert.ok(/8192/.test(parsed.message),
-      `message should mention 8192 byte limit, got: ${parsed.message}`);
-    assert.equal(tracker.count, 0,
-      "must NOT POST to /feedback/v1 when payload exceeds the cap");
-  });
-
-  it("rejects 8193 bytes (one byte over cap) with MESSAGE_TOO_LONG", async () => {
-    const { run } = await import("./cli/lib/feedback.mjs");
-    const justOver = "b".repeat(8193);
-    const tracker = trackMessagePosts();
-    let threw = null;
-    captureStart();
-    try {
-      await run("send", [justOver]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      tracker.restore();
-    }
-    assert.equal(threw?.message, "process.exit(1)",
-      `should exit non-zero, got: ${threw?.message}`);
-    const parsed = parseStderrJson();
-    assert.equal(parsed.code, "MESSAGE_TOO_LONG");
-    assert.equal(tracker.count, 0, "must NOT POST when payload is one byte over cap");
-  });
 
   it("accepts exactly 8192 bytes and echoes bytes_sent", async () => {
     const { run } = await import("./cli/lib/feedback.mjs");
@@ -6739,22 +6600,6 @@ describe("CLI message send size cap (GH-175)", () => {
     assert.deepEqual(JSON.parse(line).next_actions, [registerContact]);
   });
 
-  it("rejects a --return-address over 256 characters with BAD_FLAG and does NOT POST", async () => {
-    const { run } = await import("./cli/lib/feedback.mjs");
-    const tracker = trackMessagePosts();
-    let threw = null;
-    captureStart();
-    try {
-      await run("send", ["hi", "--return-address", "x".repeat(257)]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      tracker.restore();
-    }
-    assert.equal(threw?.message, "process.exit(1)");
-    assert.equal(parseStderrJson().code, "BAD_FLAG");
-    assert.equal(tracker.count, 0);
-  });
-
   it("accepts a short message and echoes bytes_sent", async () => {
     const { run } = await import("./cli/lib/feedback.mjs");
     const tracker = trackMessagePosts();
@@ -6775,28 +6620,6 @@ describe("CLI message send size cap (GH-175)", () => {
     assert.equal(parsed.sent, true);
     assert.equal(parsed.bytes_sent, 2, `bytes_sent should be 2 for "hi", got: ${parsed.bytes_sent}`);
   });
-
-  it("counts bytes (not characters) — multibyte UTF-8 over cap is rejected", async () => {
-    // Each "é" is 2 bytes in UTF-8. 4097 chars = 8194 bytes, which exceeds 8192.
-    const { run } = await import("./cli/lib/feedback.mjs");
-    const multibyte = "é".repeat(4097); // 8194 bytes
-    const tracker = trackMessagePosts();
-    let threw = null;
-    captureStart();
-    try {
-      await run("send", [multibyte]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      tracker.restore();
-    }
-    assert.equal(threw?.message, "process.exit(1)",
-      `multibyte string over byte-cap should exit non-zero, got: ${threw?.message}`);
-    const parsed = parseStderrJson();
-    assert.equal(parsed.code, "MESSAGE_TOO_LONG");
-    assert.ok(/8194/.test(parsed.message),
-      `message should report byte count (8194), not char count (4097), got: ${parsed.message}`);
-    assert.equal(tracker.count, 0);
-  });
 });
 
 // ── Webhook URL scheme validation (GH-192) ─────────────────────────────────
@@ -6805,7 +6628,7 @@ describe("CLI message send size cap (GH-175)", () => {
 // being shipped to the gateway. Server-side SSRF defenses (private-IP
 // filtering, DNS rebinding, IMDS blocking) are out of scope for the CLI fix.
 
-describe("CLI webhook URL scheme validation (GH-192)", () => {
+describe("CLI webhook URL flags (GH-192: the URL rule is the gateway's)", () => {
   function parseStderrJson() {
     const stderr = capturedStderr();
     const line = stderr.split("\n").map(s => s.trim()).find(s => s.startsWith("{"));
@@ -6834,94 +6657,6 @@ describe("CLI webhook URL scheme validation (GH-192)", () => {
   }
 
   // ── email webhooks register ─────────────────────────────────────────────
-
-  it("email webhooks register --url javascript:alert(1) is rejected locally", async () => {
-    await seedTestProject();
-    const { run } = await import("./cli/lib/webhooks.mjs");
-    const calls = [];
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = buildSpyFetch(calls);
-    let threw = null;
-    captureStart();
-    try {
-      await run("register", ["--url", "javascript:alert(1)", "--events", "delivered"]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      globalThis.fetch = prevFetch;
-    }
-    assert.equal(threw?.message, "process.exit(1)", "should exit non-zero");
-    assert.equal(calls.length, 0, "must not make a network call");
-    const parsed = parseStderrJson();
-    assert.equal(parsed.status, "error");
-    assert.equal(parsed.code, "BAD_WEBHOOK_URL");
-    assert.equal(parsed.field, "--url");
-    assert.ok(/https:\/\//.test(parsed.message), `message should mention https://, got: ${parsed.message}`);
-  });
-
-  it("email webhooks register --url http://example.com/hook is rejected (must be https)", async () => {
-    await seedTestProject();
-    const { run } = await import("./cli/lib/webhooks.mjs");
-    const calls = [];
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = buildSpyFetch(calls);
-    let threw = null;
-    captureStart();
-    try {
-      await run("register", ["--url", "http://example.com/hook", "--events", "delivered"]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      globalThis.fetch = prevFetch;
-    }
-    assert.equal(threw?.message, "process.exit(1)");
-    assert.equal(calls.length, 0, "must not make a network call");
-    const parsed = parseStderrJson();
-    assert.equal(parsed.code, "BAD_WEBHOOK_URL");
-    assert.equal(parsed.field, "--url");
-    assert.ok(/https:\/\//.test(parsed.message), `message should mention https://, got: ${parsed.message}`);
-  });
-
-  it("email webhooks register --url file:///etc/passwd is rejected", async () => {
-    await seedTestProject();
-    const { run } = await import("./cli/lib/webhooks.mjs");
-    const calls = [];
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = buildSpyFetch(calls);
-    let threw = null;
-    captureStart();
-    try {
-      await run("register", ["--url", "file:///etc/passwd", "--events", "delivered"]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      globalThis.fetch = prevFetch;
-    }
-    assert.equal(threw?.message, "process.exit(1)");
-    assert.equal(calls.length, 0, "must not make a network call");
-    const parsed = parseStderrJson();
-    assert.equal(parsed.code, "BAD_WEBHOOK_URL");
-    assert.equal(parsed.field, "--url");
-  });
-
-  it("email webhooks register --url not-a-url is rejected with 'not a valid URL'", async () => {
-    await seedTestProject();
-    const { run } = await import("./cli/lib/webhooks.mjs");
-    const calls = [];
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = buildSpyFetch(calls);
-    let threw = null;
-    captureStart();
-    try {
-      await run("register", ["--url", "not-a-url", "--events", "delivered"]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      globalThis.fetch = prevFetch;
-    }
-    assert.equal(threw?.message, "process.exit(1)");
-    assert.equal(calls.length, 0, "must not make a network call");
-    const parsed = parseStderrJson();
-    assert.equal(parsed.code, "BAD_WEBHOOK_URL");
-    assert.equal(parsed.field, "--url");
-    assert.ok(/not a valid URL/.test(parsed.message), `message should mention 'not a valid URL', got: ${parsed.message}`);
-  });
 
   it("email webhooks register --url https://valid.com/hook passes URL validation", async () => {
     // The URL validator must NOT block a valid https:// URL. The command may
@@ -6954,29 +6689,6 @@ describe("CLI webhook URL scheme validation (GH-192)", () => {
   });
 
   // ── email webhooks update ───────────────────────────────────────────────
-
-  it("email webhooks update <webhook_id> --url javascript:alert(1) is rejected locally", async () => {
-    await seedTestProject();
-    const { run } = await import("./cli/lib/webhooks.mjs");
-    const calls = [];
-    const prevFetch = globalThis.fetch;
-    globalThis.fetch = buildSpyFetch(calls);
-    let threw = null;
-    captureStart();
-    try {
-      await run("update", ["whk_123", "--url", "javascript:alert(1)"]);
-    } catch (e) { threw = e; } finally {
-      captureStop();
-      globalThis.fetch = prevFetch;
-    }
-    assert.equal(threw?.message, "process.exit(1)");
-    assert.equal(calls.length, 0, "must not make a network call");
-    const parsed = parseStderrJson();
-    assert.equal(parsed.code, "BAD_WEBHOOK_URL");
-    assert.equal(parsed.field, "--url");
-  });
-
-  // ── agent contact ────────────────────────────────────────────────────────
 
   it("agent contact --webhook is an unknown flag (the webhook is run402 contacts webhook set)", async () => {
     const { run } = await import("./cli/lib/agent.mjs");
@@ -7623,13 +7335,14 @@ describe("CLI errors verdict + promote gate", () => {
     assert.match(r.stderr, /Missing <fingerprint_id>/);
   });
 
-  it("list --status passes the status through and refuses a fourth one locally", async () => {
+  it("list --status passes any status through; the gateway judges it", async () => {
     const calls = [];
     const ok = await runCaptured("list", ["--project", TEST_PROJECT.project_id, "--status", "open"], buildErrorsSpyFetch({ calls, listResponse: ERRORS_PAGE_CLEAN }));
     assert.equal(ok.threw, null, ok.stderr);
     assert.equal(new URL(calls.find((c) => c.method === "GET").url).searchParams.get("status"), "open");
-    const bad = await runCaptured("list", ["--project", TEST_PROJECT.project_id, "--status", "fixed"], buildErrorsSpyFetch({ calls: [], listResponse: ERRORS_PAGE_CLEAN }));
-    assert.equal(bad.threw?.message, "process.exit(1)");
+    const other = [];
+    await runCaptured("list", ["--project", TEST_PROJECT.project_id, "--status", "fixed"], buildErrorsSpyFetch({ calls: other, listResponse: ERRORS_PAGE_CLEAN }));
+    assert.equal(new URL(other.find((c) => c.method === "GET").url).searchParams.get("status"), "fixed");
   });
 
   it("gate: a group reopened under the release exits 1 and is named as reopened", async () => {

@@ -460,65 +460,8 @@ describe("ai argv validation (GH-280)", () => {
   });
 });
 
-describe("projects costs argv validation", () => {
-  it("rejects invalid --window before network", async () => {
-    const { run } = await import("./cli/lib/projects.mjs");
-    const err = await expectExit1(() => run("costs", ["--window", "1y"]));
-
-    assert.equal(err.code, "BAD_FLAG");
-    assert.equal(err.details.flag, "--window");
-    assert.equal(calls.length, 0, "bad --window must not hit the network");
-  });
-});
-
-describe("contracts wei argv validation", () => {
-  for (const thresholdWei of ["abc", "1.5", "-1", "1e18"]) {
-    it(`set-alert rejects malformed --threshold-wei ${JSON.stringify(thresholdWei)} before network`, async () => {
-      const { run } = await import("./cli/lib/contracts.mjs");
-      const err = await expectExit1(() =>
-        run("set-alert", ["prj_test123", "cwlt_test", "--threshold-wei", thresholdWei]));
-
-      assert.equal(err.code, "BAD_FLAG");
-      assert.equal(err.details.flag, "--threshold-wei");
-      assert.equal(calls.length, 0, "bad --threshold-wei must not hit the network");
-    });
-  }
-
-  for (const valueWei of ["abc", "1.5", "-1", "1e18"]) {
-    it(`call rejects malformed --value-wei ${JSON.stringify(valueWei)} before network`, async () => {
-      const { run } = await import("./cli/lib/contracts.mjs");
-      const err = await expectExit1(() =>
-        run("call", [
-          "prj_test123",
-          "cwlt_test",
-          "--to",
-          "0x4444444444444444444444444444444444444444",
-          "--abi",
-          "[]",
-          "--fn",
-          "noop",
-          "--args",
-          "[]",
-          "--value-wei",
-          valueWei,
-        ]));
-
-      assert.equal(err.code, "BAD_FLAG");
-      assert.equal(err.details.flag, "--value-wei");
-      assert.equal(calls.length, 0, "bad --value-wei must not hit the network");
-    });
-  }
-});
-
 describe("2026-05 CLI bug backlog argv validation", () => {
   const invalidCases = [
-    {
-      issue: "GH-319",
-      name: "blob sign rejects TTL below signed URL minimum",
-      module: "./cli/lib/assets.mjs",
-      call: (run) => run("sign", ["reports/a.pdf", "--project", "prj_test123", "--ttl", "59"]),
-      code: "BAD_FLAG",
-    },
     {
       issue: "GH-318",
       name: "blob get rejects extra positional keys",
@@ -546,13 +489,6 @@ describe("2026-05 CLI bug backlog argv validation", () => {
       module: "./cli/lib/assets.mjs",
       call: (run) => run("put", ["./a.txt", "./b.txt", "--key", "release/current.txt"]),
       code: "BAD_USAGE",
-    },
-    {
-      issue: "GH-305",
-      name: "cdn wait-fresh rejects invalid SHA values",
-      module: "./cli/lib/cdn.mjs",
-      call: (run) => run("wait-fresh", ["https://example.com/a.png", "--sha", "not-a-sha"]),
-      code: "BAD_FLAG",
     },
     {
       issue: "GH-305",
@@ -632,13 +568,6 @@ describe("2026-05 CLI bug backlog argv validation", () => {
       code: "BAD_USAGE",
     },
     {
-      issue: "GH-294",
-      name: "image generate rejects invalid aspect values",
-      module: "./cli/lib/image.mjs",
-      call: (run) => run("generate", ["prompt", "--aspect", "panorama"]),
-      code: "BAD_FLAG",
-    },
-    {
       issue: "GH-293",
       name: "image generate rejects extra prompt words",
       module: "./cli/lib/image.mjs",
@@ -657,20 +586,6 @@ describe("2026-05 CLI bug backlog argv validation", () => {
       name: "subdomains add rejects missing flag values",
       module: "./cli/lib/subdomains.mjs",
       call: (run) => run("add", ["site-a", "--deployment"]),
-      code: "BAD_FLAG",
-    },
-    {
-      issue: "GH-287",
-      name: "contracts drain rejects malformed destination addresses",
-      module: "./cli/lib/contracts.mjs",
-      call: (run) => run("drain", ["prj_test123", "cwlt_1", "--to", "0xabc", "--confirm"]),
-      code: "BAD_FLAG",
-    },
-    {
-      issue: "GH-286",
-      name: "contracts provision-signer rejects unsupported chains",
-      module: "./cli/lib/contracts.mjs",
-      call: (run) => run("provision-signer", ["prj_test123", "--chain", "polygon"]),
       code: "BAD_FLAG",
     },
     {
@@ -904,26 +819,6 @@ describe("function log filter validation", () => {
     assert.equal(err.code, "BAD_USAGE");
     assert.equal(err.details.flag, "--since");
     assert.equal(calls.length, 0, "bad --since must not hit the network");
-  });
-
-  it("functions logs rejects invalid --request-id before network", async () => {
-    const { run } = await import("./cli/lib/functions.mjs");
-    const err = await expectExit1(() =>
-      run("logs", ["prj_test123", "hello", "--request-id", "trace_abc"]));
-
-    assert.equal(err.code, "BAD_USAGE");
-    assert.equal(err.details.flag, "--request-id");
-    assert.equal(calls.length, 0, "bad --request-id must not hit the network");
-  });
-
-  it("functions logs rejects --tail above the gateway bound before network", async () => {
-    const { run } = await import("./cli/lib/functions.mjs");
-    const err = await expectExit1(() =>
-      run("logs", ["prj_test123", "hello", "--tail", "1001"]));
-
-    assert.equal(err.code, "BAD_FLAG");
-    assert.equal(err.details.flag, "--tail");
-    assert.equal(calls.length, 0, "bad --tail must not hit the network");
   });
 
   it("functions logs follow dedupes same-millisecond entries by event identity", async () => {
@@ -1209,13 +1104,9 @@ describe("function log origin filter + request-id fan-out (app-first logs)", () 
     assert.equal(calls.length, 0);
   });
 
-  it("logs rejects a malformed request id and a missing selector before network", async () => {
+  it("logs rejects a missing selector before network", async () => {
     const { run } = await import("./cli/lib/logs.mjs");
-    let err = await expectExit1(() => run("--request-id", ["trace_abc123", "--project", "prj_test123"]));
-    assert.equal(err.code, "BAD_USAGE");
-    assert.equal(err.details.flag, "--request-id");
-
-    err = await expectExit1(() => run("--project", ["prj_test123"]));
+    let err = await expectExit1(() => run("--project", ["prj_test123"]));
     assert.equal(err.code, "BAD_USAGE");
     assert.match(err.message, /--request-id/);
 
@@ -1468,7 +1359,7 @@ describe("function list/delete argv validation", () => {
 describe("numeric flag validation", () => {
   it("blob ls validates --limit before network (GH-186)", async () => {
     const { run } = await import("./cli/lib/assets.mjs");
-    for (const value of ["notanumber", "0", "999999"]) {
+    for (const value of ["notanumber", "1.5"]) {
       calls = [];
       const err = await expectExit1(() => run("ls", ["--project", "prj_test123", "--limit", value]));
       assert.equal(err.code, "BAD_FLAG");
@@ -1479,30 +1370,13 @@ describe("numeric flag validation", () => {
 
   it("blob sign validates --ttl before network (GH-186)", async () => {
     const { run } = await import("./cli/lib/assets.mjs");
-    for (const value of ["abc", "-1", "99999999"]) {
+    for (const value of ["abc", "1.5"]) {
       calls = [];
       const err = await expectExit1(() => run("sign", ["reports/a.pdf", "--project", "prj_test123", "--ttl", value]));
       assert.equal(err.code, "BAD_FLAG");
       assert.match(err.message, /--ttl/);
       assert.equal(calls.length, 0, `bad --ttl ${value} must not hit network`);
     }
-  });
-
-  it("blob sign validates --variant before network", async () => {
-    const { run } = await import("./cli/lib/assets.mjs");
-    calls = [];
-    const err = await expectExit1(() => run("sign", ["family/photo.jpg", "--project", "prj_test123", "--variant", "huge"]));
-    assert.equal(err.code, "BAD_FLAG");
-    assert.match(err.message, /--variant must be one of thumb, medium, large, display_jpeg, video_web, video_poster, video_transcript/);
-    assert.equal(calls.length, 0, "bad --variant must not hit network");
-  });
-
-  it("blob sign validates every comma-separated --variant before network", async () => {
-    const { run } = await import("./cli/lib/assets.mjs");
-    calls = [];
-    const err = await expectExit1(() => run("sign", ["family/photo.jpg", "--project", "prj_test123", "--variant", "thumb,huge"]));
-    assert.equal(err.code, "BAD_FLAG");
-    assert.equal(calls.length, 0, "bad --variant must not hit network");
   });
 
   it("blob put refuses the removed --concurrency and --no-resume flags before upload init", async () => {
@@ -1517,11 +1391,11 @@ describe("numeric flag validation", () => {
     }
   });
 
-  it("blob put validates --content-type before upload init (GH-237)", async () => {
+  it("blob put requires a --content-type value before upload init (GH-237)", async () => {
     const { run } = await import("./cli/lib/assets.mjs");
     const file = join(tempDir, "bad-mime.txt");
     writeFileSync(file, "hello");
-    for (const value of ["", "image", "/svg", "image/"]) {
+    for (const value of [""]) {
       calls = [];
       const argv = value === ""
         ? [file, "--project", "prj_test123", "--content-type"]
@@ -1766,18 +1640,6 @@ describe("v1.50 assets — --meta / --exif-policy / --sort / --filter argv (issu
     assert.equal(calls.length, 0);
   });
 
-  it("blob put rejects invalid --exif-policy before any network call", async () => {
-    const { run } = await import("./cli/lib/assets.mjs");
-    const file = join(tempDir, "v150-bad-exif.txt");
-    writeFileSync(file, "x");
-    const err = await expectExit1(() => run("put", [
-      file, "--project", "prj_test123", "--exif-policy", "drop",
-    ]));
-    assert.equal(err.code, "BAD_FLAG");
-    assert.match(err.message, /--exif-policy must be 'keep' or 'strip'/);
-    assert.equal(calls.length, 0);
-  });
-
   it("assets ls --sort + --filter serialize into the request query", async () => {
     const { run } = await import("./cli/lib/assets.mjs");
     const prevFetch = globalThis.fetch;
@@ -1826,16 +1688,6 @@ describe("v1.50 assets — --meta / --exif-policy / --sort / --filter argv (issu
     assert.equal(u.searchParams.get("cursor"), "photos/k0999.jpg");
     assert.equal(u.searchParams.get("prefix"), "photos/");
     assert.equal(u.searchParams.get("limit"), "1000");
-  });
-
-  it("assets ls rejects invalid --sort before any network call", async () => {
-    const { run } = await import("./cli/lib/assets.mjs");
-    const err = await expectExit1(() => run("ls", [
-      "--project", "prj_test123", "--sort", "size:asc",
-    ]));
-    assert.equal(err.code, "INVALID_SORT");
-    assert.match(err.message, /--sort must be one of/);
-    assert.equal(calls.length, 0);
   });
 
   it("assets ls rejects unknown --filter key before any network call", async () => {
@@ -2468,13 +2320,13 @@ describe("email --attach parsing", () => {
     rmSync(attachDir, { recursive: true, force: true });
   });
 
-  it("parses a single --attach and infers content-type from the extension", async () => {
+  it("parses a single --attach and sends no content-type, leaving it to the gateway", async () => {
     const { parseAttachments } = await import("./cli/lib/email.mjs");
     const p = join(attachDir, "foo.pdf");
     writeFileSync(p, "PDFDATA");
     const out = parseAttachments(["--attach", p]);
     assert.deepEqual(out, [
-      { filename: "foo.pdf", content_base64: Buffer.from("PDFDATA").toString("base64"), content_type: "application/pdf" },
+      { filename: "foo.pdf", content_base64: Buffer.from("PDFDATA").toString("base64") },
     ]);
   });
 
@@ -2486,11 +2338,11 @@ describe("email --attach parsing", () => {
     writeFileSync(b, "PNG");
     const out = parseAttachments(["--attach", a, "--attach", b]);
     assert.equal(out.length, 2);
-    assert.equal(out[0].content_type, "text/csv");
-    assert.equal(out[1].content_type, "image/png");
+    assert.deepEqual(out.map((e) => e.filename), ["a.csv", "b.png"]);
+    assert.ok(out.every((e) => !("content_type" in e)));
   });
 
-  it("honors an explicit :content-type suffix over the extension", async () => {
+  it("sends an explicit :content-type suffix as given", async () => {
     const { parseAttachments } = await import("./cli/lib/email.mjs");
     const p = join(attachDir, "data.bin");
     writeFileSync(p, "raw");
@@ -2768,41 +2620,6 @@ describe("deploy verify edge coherence", () => {
   });
 });
 
-describe("transfer retain-member argv validation", () => {
-  it("transfer init rejects an invalid --retain-member role before network", async () => {
-    const { run } = await import("./cli/lib/transfer.mjs");
-    const err = await expectExit1(() =>
-      run("init", ["--to", "alice@example.com", "--retain-member", "owner"]),
-    );
-    assert.equal(err.code, "BAD_FLAG");
-    assert.match(err.message, /retain-member/);
-  });
-
-  it("transfer init rejects --retain-member on the wallet rail before network", async () => {
-    const { run } = await import("./cli/lib/transfer.mjs");
-    const err = await expectExit1(() =>
-      run("init", [
-        "--to",
-        "0xC0ffee0000000000000000000000000000000000",
-        "--retain-member",
-        "developer",
-      ]),
-    );
-    assert.equal(err.code, "BAD_FLAG");
-    assert.match(err.message, /email recipients/);
-  });
-
-  it("transfer init rejects --retain-member on the owned-org rail before network", async () => {
-    const { run } = await import("./cli/lib/transfer.mjs");
-    const err = await expectExit1(() =>
-      run("init", ["--to-org", "org_123", "--retain-member", "developer"]),
-    );
-    assert.equal(err.code, "BAD_FLAG");
-    assert.match(err.message, /email recipients/);
-    assert.equal(calls.length, 0, "invalid argv must not hit the network");
-  });
-});
-
 describe("transfer accept argv (the one completion)", () => {
   it("accept rejects the deleted --into flag before network", async () => {
     const { run } = await import("./cli/lib/transfer.mjs");
@@ -2880,22 +2697,43 @@ describe("transfer owned-org init argv plumbing (GH-469)", () => {
     assert.equal(calls.length, 0, "invalid argv must not hit the network");
   });
 
-  it("transfer init rejects wallet-only flags on non-wallet rails before network", async () => {
+  it("transfer init sends --retain-member as given; the gateway judges the role", async () => {
+    const { saveWallet } = await import("./cli/core-dist/wallet.js");
+    saveWallet({
+      address: "0x0000000000000000000000000000000000000001",
+      privateKey: "0x" + "11".repeat(32),
+      rail: "x402",
+      funded: true,
+      created: new Date().toISOString(),
+    });
     const { run } = await import("./cli/lib/transfer.mjs");
-    let err = await expectExit1(() =>
-      run("init", ["--to-org", "org_123", "--kysigned", "ks_1"]),
-    );
-    assert.equal(err.code, "BAD_FLAG");
-    assert.match(err.message, /wallet recipients/);
-    assert.equal(calls.length, 0, "invalid argv must not hit the network");
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const info = requestInfo(input, init);
+      const body =
+        input instanceof Request
+          ? await input.clone().text()
+          : (init?.body ?? null);
+      calls.push({ ...info, body });
+      return json({ transfer_id: "ptx_1", status: "pending", project_id: "prj_test123" });
+    };
 
-    calls = [];
-    err = await expectExit1(() =>
-      run("init", ["--to", "alice@example.com", "--billing-policy", "migrate"]),
-    );
-    assert.equal(err.code, "BAD_FLAG");
-    assert.match(err.message, /wallet recipients/);
-    assert.equal(calls.length, 0, "invalid argv must not hit the network");
+    captureStart();
+    try {
+      await run("init", [
+        "--to", "alice@example.com", "--project", "prj_test123", "--retain-member", "owner",
+      ]);
+    } finally {
+      captureStop();
+      globalThis.fetch = prevFetch;
+    }
+
+    const call = calls.find((c) => c.path === "/projects/v1/prj_test123/transfers");
+    assert.ok(call, `expected transfer init request, got ${JSON.stringify(calls)}`);
+    assert.deepEqual(JSON.parse(String(call.body)), {
+      to_email: "alice@example.com",
+      retain_member: { role: "owner" },
+    });
   });
 });
 

@@ -953,7 +953,7 @@ The gateway rejected or could not complete the request. Its response carries the
 
 <h2 id="IDENTITY_LINK_INVALID_JSON">IDENTITY_LINK_INVALID_JSON</h2>
 
-Owner: `public:cli/lib/identity.mjs`, `gateway:packages/gateway/src/utils/error-envelope.ts`.
+Owner: `gateway:packages/gateway/src/utils/error-envelope.ts`.
 
 The gateway rejected or could not complete the request. Its response carries the operation-specific explanation and repair fields. Follow those next actions using the intended principal and project. Inspect mutation outcome before retrying; payment challenges and permission denials require different repairs.
 
@@ -1241,7 +1241,7 @@ The gateway rejected or could not complete the request. Its response carries the
 
 <h2 id="INVALID_SORT">INVALID_SORT</h2>
 
-Owner: `public:sdk/src/namespaces/assets-validation.ts`, `public:cli/lib/assets.mjs`, `gateway:packages/gateway/src/utils/error-envelope.ts`.
+Owner: `public:sdk/src/namespaces/assets-validation.ts`, `gateway:packages/gateway/src/utils/error-envelope.ts`.
 
 The gateway rejected or could not complete the request. Its response carries the operation-specific explanation and repair fields. Follow those next actions using the intended principal and project. Inspect mutation outcome before retrying; payment challenges and permission denials require different repairs.
 
@@ -1427,7 +1427,7 @@ The gateway rejected or could not complete the request. Its response carries the
 
 <h2 id="MCP_TOOL_NAME_DUPLICATE">MCP_TOOL_NAME_DUPLICATE</h2>
 
-Owner: `public:astro/src/endpoint-tools.ts`, `public:sdk/src/namespaces/deploy.ts`, `gateway:packages/gateway/src/utils/error-envelope.ts`.
+Owner: `public:astro/src/endpoint-tools.ts`, `gateway:packages/gateway/src/utils/error-envelope.ts`.
 
 Two tools share a name. Tool names are unique in a release. Raised before any request when two functions of one spec, two keys of one `tools`, or two endpoint files of one Astro build declare the same name (`details.functions` or the message names both), and by the gateway at the plan (HTTP 422) when the name collides with a function the deploy does not touch. A tool with no `name` takes its function's name.
 

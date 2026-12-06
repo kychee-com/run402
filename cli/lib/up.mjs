@@ -162,8 +162,6 @@ Options:
   --quiet             Suppress action progress events on stderr.
 `;
 
-const TIERS = new Set(["prototype", "hobby", "team"]);
-const BUILD_MODES = new Set(["local", "remote", "sandbox"]);
 
 export async function run(args = []) {
   const parsed = normalizeArgv(args);
@@ -244,22 +242,8 @@ export async function run(args = []) {
   }
 
   const tier = flagValue(parsed, "--tier") ?? undefined;
-  if (tier && !TIERS.has(tier)) {
-    fail({
-      code: "BAD_FLAG",
-      message: "--tier must be one of: prototype, hobby, team",
-      details: { flag: "--tier", value: tier, allowed: [...TIERS] },
-    });
-  }
 
   const buildMode = flagValue(parsed, "--build-mode") ?? undefined;
-  if (buildMode && !BUILD_MODES.has(buildMode)) {
-    fail({
-      code: "BAD_FLAG",
-      message: "--build-mode must be one of: local, remote, sandbox",
-      details: { flag: "--build-mode", value: buildMode, allowed: [...BUILD_MODES] },
-    });
-  }
 
   const maxSpendRaw = flagValue(parsed, "--max-spend-usd");
   const maxSpendUsd = maxSpendRaw === null ? undefined : Number(maxSpendRaw);

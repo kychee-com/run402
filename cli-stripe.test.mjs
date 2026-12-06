@@ -171,13 +171,6 @@ describe("run402 stripe account", () => {
     assert.ok(!err.includes(ONBOARDING_URL), "stderr never repeats the link");
   });
 
-  it("connect refuses an unknown business type before calling the gateway", async () => {
-    const { threw, err } = await runCaptured("account", ["connect", "--project", "prj_club", "--business-type", "club"]);
-    assert.equal(threw?.message, "process.exit(1)");
-    assert.equal(calls.length, 0);
-    assert.ok(/BAD_USAGE/.test(err));
-  });
-
   it("status prints the account state and never a link", async () => {
     const { threw, out, err } = await runCaptured("account", ["status", "--project", "prj_club"]);
     assert.equal(threw, null);
@@ -260,16 +253,6 @@ describe("run402 stripe checkout", () => {
     assert.equal(threw, null);
     assert.deepEqual(calls[0].body.line_items, [{ price: "price_123", quantity: 2 }]);
     assert.equal(calls[0].headers["idempotency-key"], undefined);
-  });
-
-  it("create refuses both --price and --price-data, and a bad --mode, locally", async () => {
-    let r = await runCaptured("checkout", ["create", "--project", "prj_club", "--mode", "payment", "--price", "price_1", "--price-data", "{}", "--success-url", "https://a.run402.app/ok", "--cancel-url", "https://a.run402.app/no"]);
-    assert.equal(r.threw?.message, "process.exit(1)");
-    assert.ok(/exactly one of --price/.test(r.err));
-    r = await runCaptured("checkout", ["create", "--project", "prj_club", "--mode", "donation", "--price", "price_1", "--success-url", "https://a.run402.app/ok", "--cancel-url", "https://a.run402.app/no"]);
-    assert.equal(r.threw?.message, "process.exit(1)");
-    assert.ok(/--mode must be/.test(r.err));
-    assert.equal(calls.length, 0);
   });
 
   it("create surfaces the gateway's validation refusal unchanged", async () => {

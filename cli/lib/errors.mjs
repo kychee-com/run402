@@ -30,17 +30,16 @@ import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
 import {
   assertKnownFlags,
-  assertAllowedValue,
   flagValue,
   normalizeArgv,
-  parseIntegerFlag,
   positionalArgs,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
-/** Wire `kind` vocabulary (mirrors the gateway's KINDS set). */
+/** Wire `kind` vocabulary, listed for --help; the gateway judges the value. */
 export const KINDS = ["uncaught", "boot_crash", "invoke_failed", "handled_5xx"];
-/** Wire `status` vocabulary (the gateway validates it; listed for --help and a local refusal). */
+/** Wire `status` vocabulary, listed for --help; the gateway judges the value. */
 export const STATUSES = ["open", "resolved", "ignored"];
 /** The status actions, each a POST the gateway fences. */
 const STATUS_ACTIONS = ["resolve", "ignore", "reopen"];
@@ -325,17 +324,11 @@ async function runErrors(mode, args) {
   if (since != null) opts.since = since;
   if (until != null) opts.until = until;
   if (fn != null) opts.function = fn;
-  if (kind != null) {
-    assertAllowedValue(kind, KINDS, "--kind");
-    opts.kind = kind;
-  }
-  if (status != null) {
-    assertAllowedValue(status, STATUSES, "--status");
-    opts.status = status;
-  }
+  if (kind != null) opts.kind = kind;
+  if (status != null) opts.status = status;
   if (fingerprint != null) opts.fingerprint = fingerprint;
   if (newIn != null) opts.newIn = newIn;
-  if (limit != null) opts.limit = parseIntegerFlag("--limit", limit, { min: 1, max: 200 });
+  if (limit != null) opts.limit = parseIntegerArg("--limit", limit);
   if (cursor != null) opts.cursor = cursor;
 
   let watchConfig = null;

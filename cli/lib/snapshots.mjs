@@ -1,15 +1,14 @@
 import { getSdk } from "./sdk.mjs";
 import { fail, reportSdkError } from "./sdk-errors.mjs";
 import {
-  assertAllowedValue,
   assertKnownFlags,
   flagValue,
   hasHelp,
   normalizeArgv,
-  parseIntegerFlag,
   positionalArgs,
   resolveProjectSelector,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
 const HELP = `run402 snapshots — Project database restore points
@@ -41,8 +40,6 @@ result; restore-status reads a restore by id.
 
 const FLAG_VALUES = ["--project", "--kind", "--limit", "--after", "--confirm", "--label", "--metadata", "--release"];
 const FLAGS = new Set([...FLAG_VALUES, "--include-auth", "--json", "--help", "-h"]);
-const SNAPSHOT_KINDS = ["manual", "pre_migration", "pre_restore", "scheduled"];
-const RELEASE_MODES = ["keep", "snapshot"];
 
 export async function run(sub, args = []) {
   const all = [sub, ...args].filter(Boolean);
@@ -86,7 +83,6 @@ function parseMetadataFlag(args) {
 function releaseFlag(args) {
   const release = flagValue(args, "--release");
   if (release === null) return undefined;
-  assertAllowedValue(release, RELEASE_MODES, "--release");
   return release;
 }
 
@@ -108,9 +104,8 @@ async function create(args) {
 async function list(args) {
   const { projectId } = resolveProjectSelector(args, { valueFlags: FLAG_VALUES });
   const kind = flagValue(args, "--kind") ?? undefined;
-  if (kind !== undefined) assertAllowedValue(kind, SNAPSHOT_KINDS, "--kind");
   const limitFlag = flagValue(args, "--limit");
-  const limit = limitFlag === null ? undefined : parseIntegerFlag("--limit", limitFlag, { min: 1, max: 100 });
+  const limit = limitFlag === null ? undefined : parseIntegerArg("--limit", limitFlag);
   try {
     const result = await getSdk().snapshots.list(projectId, {
       ...(kind ? { kind } : {}),

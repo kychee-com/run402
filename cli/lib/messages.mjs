@@ -23,6 +23,7 @@ import {
   positionalArgs,
   requirePositionalCount,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 import {
   resolveRoom,
@@ -184,7 +185,7 @@ async function list(args) {
         ...(unread ? { addressedTo: "me", unread: true } : {}),
         presenceId: presenceId ?? undefined,
         sessionKey,
-        limit: limit != null ? parseIntegerFlag("--limit", limit, { min: 1, max: 200 }) : undefined,
+        limit: limit != null ? parseIntegerArg("--limit", limit) : undefined,
       }));
     // NOTE: an unread/addressed_to=me read needs a resolvable "me"; the retry
     // above registers a replacement when this session's presence has expired.
@@ -213,7 +214,6 @@ async function wait(args) {
     min: 0, max: 0, command: "run402 messages wait", missing: "",
   });
   const addressedTo = flagValue(a, "--addressed-to");
-  if (addressedTo != null) assertAllowedValue(addressedTo, ["me"], "--addressed-to");
   const timeoutRaw = flagValue(a, "--timeout");
   // Default 120s, max 600s: a Claude Code shell call dies at 600s, so a wait
   // that outlives the tool call is a wait the agent never hears (design D7).
@@ -230,7 +230,7 @@ async function wait(args) {
     const result = await getSdk().rooms.waitForMessages(room.orgId, room.roomKey, {
       ...(cursor !== undefined ? { cursor } : {}),
       threadId: flagValue(a, "--thread") ?? undefined,
-      addressedTo: addressedTo === "me" ? "me" : undefined,
+      addressedTo: addressedTo ?? undefined,
       presenceId: me.presence_id,
       timeoutMs: timeoutSeconds * 1000,
     });

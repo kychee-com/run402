@@ -15,7 +15,7 @@
 import { resolveProjectId } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertAllowedValue, assertKnownFlags, flagValue, normalizeArgv, positionalArgs, failUnknownSubcommand } from "./argparse.mjs";
+import { assertKnownFlags, flagValue, normalizeArgv, positionalArgs, failUnknownSubcommand } from "./argparse.mjs";
 
 /** Wire `source` vocabulary (mirrors the gateway's app/platform dichotomy). */
 export const SOURCES = ["app", "platform"];
@@ -174,13 +174,11 @@ async function list(args) {
   if (cursor != null) opts.cursor = cursor;
   if (limit != null) opts.limit = Number(limit);
   if (source != null) {
-    assertAllowedValue(source, SOURCES, "--source");
     opts.source = source;
   }
   if (type != null) opts.eventType = type;
   const minSeverity = flagValue(a, "--min-severity");
   if (minSeverity != null) {
-    assertAllowedValue(minSeverity, SEVERITIES, "--min-severity");
     opts.minSeverity = minSeverity;
   }
 

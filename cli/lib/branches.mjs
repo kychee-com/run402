@@ -1,15 +1,14 @@
 import { getSdk } from "./sdk.mjs";
 import { fail, reportSdkError } from "./sdk-errors.mjs";
 import {
-  assertAllowedValue,
   assertKnownFlags,
   flagValue,
   hasHelp,
   normalizeArgv,
-  parseIntegerFlag,
   positionalArgs,
   resolveProjectSelector,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
 const HELP = `run402 branches — Contained project data branches
@@ -53,9 +52,8 @@ export async function run(sub, args = []) {
 async function create(args) {
   const { projectId } = resolveProjectSelector(args, { valueFlags: FLAG_VALUES });
   const emailMode = flagValue(args, "--email-mode") ?? undefined;
-  if (emailMode !== undefined) assertAllowedValue(emailMode, ["sandbox", "off"], "--email-mode");
   const ttlDaysFlag = flagValue(args, "--ttl-days");
-  const ttlDays = ttlDaysFlag === null ? undefined : parseIntegerFlag("--ttl-days", ttlDaysFlag, { min: 1, max: 30 });
+  const ttlDays = ttlDaysFlag === null ? undefined : parseIntegerArg("--ttl-days", ttlDaysFlag);
   const named = args.flatMap((arg, i) => (arg === "--copy-secret" && args[i + 1] ? [args[i + 1]] : []));
   if (named.length > 0 && args.includes("--copy-secrets")) {
     fail({ code: "BAD_USAGE", message: "--copy-secrets copies every secret; --copy-secret <KEY> copies the named ones. Pass one form." });
@@ -89,7 +87,7 @@ async function list(args) {
 async function renew(args) {
   const { projectId, branchProjectId } = resolveProjectAndBranch(args, "run402 branches renew [project_id] <branch_project_id>");
   const ttlDaysFlag = flagValue(args, "--ttl-days");
-  const ttlDays = ttlDaysFlag === null ? undefined : parseIntegerFlag("--ttl-days", ttlDaysFlag, { min: 1, max: 30 });
+  const ttlDays = ttlDaysFlag === null ? undefined : parseIntegerArg("--ttl-days", ttlDaysFlag);
   try {
     const branch = await getSdk().branches.renew(projectId, branchProjectId, {
       ...(ttlDays !== undefined ? { ttlDays } : {}),

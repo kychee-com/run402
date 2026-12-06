@@ -60,14 +60,6 @@ export async function run(args = []) {
     fail({ code: "BAD_USAGE", message: `Unexpected argument for whoami: ${extra[0]}`, hint: "Use `run402 whoami` or `run402 whoami --set-name <name>`." });
   }
   const setName = flagValue(args, "--set-name");
-  if (setName !== null && setName.trim() === "") {
-    fail({
-      code: "BAD_USAGE",
-      message: "--set-name must not be empty.",
-      details: { field: "--set-name" },
-      hint: "Pass a 1-64 character display name.",
-    });
-  }
   const sdk = getSdk();
   if (setName !== null) {
     try {

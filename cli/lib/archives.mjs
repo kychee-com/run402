@@ -131,9 +131,6 @@ async function create(rawArgs) {
   const scope = flagValue(args, "--scope") ?? "portable-runtime-v1";
   const auth = flagValue(args, "--auth") ?? "stubs";
   const consistency = flagValue(args, "--consistency") ?? "pause-writes";
-  assertAllowedValue(scope, ["portable-runtime-v1"], "--scope");
-  assertAllowedValue(auth, ["stubs", "none"], "--auth");
-  assertAllowedValue(consistency, ["pause-writes", "cloud_write_pause_v1"], "--consistency");
 
   const output = flagValue(args, "--output");
   const wait = args.includes("--wait") || Boolean(output);
@@ -404,9 +401,6 @@ function parseSecrets(args) {
       fail({ code: "BAD_FLAG", message: "--secret requires KEY=VALUE", details: { value } });
     }
     const key = value.slice(0, eq);
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-      fail({ code: "BAD_FLAG", message: `Invalid secret env var name: ${key}` });
-    }
     out[key] = value.slice(eq + 1);
     i += 1;
   }

@@ -158,13 +158,6 @@ async function create(args) {
       });
     }
   }
-  if (kind && kind !== "run402_agent_key") {
-    fail({
-      code: "BAD_USAGE",
-      message: `--kind ${kind} is not a kind a grant key can be minted as. The only kind is run402_agent_key (the default).`,
-      hint: "Drop --kind. For a CI binding use: run402 ci link",
-    });
-  }
   const policy = policyRaw != null ? parseFlagJson("--policy", policyRaw) : undefined;
   let key;
   if (wantsKey) {

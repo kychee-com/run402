@@ -24,14 +24,13 @@ async function create(args) {
   if (pos.length === 0) fail({ code: "BAD_USAGE", message: "Missing <name>.", hint: CREATE_USAGE });
   if (pos.length > 1) tooMany("tokens create", pos[1]);
   const access = flagValue(a, "--access");
-  if (access !== "read" && access !== "write") fail({ code: "BAD_USAGE", message: "--access must be read or write.", hint: CREATE_USAGE });
   const ttl = flagValue(a, "--ttl");
   const ttlSeconds = ttl === null || ttl === undefined ? undefined : Number(ttl);
   if (ttlSeconds !== undefined && !Number.isInteger(ttlSeconds)) {
     fail({ code: "BAD_USAGE", message: "--ttl must be a whole number of seconds.", hint: "60 to 86400; the default is 3600." });
   }
   const projectId = resolveProjectId(flagValue(a, "--project"));
-  await call((ar) => ar.createToken(projectId, pos[0], { access, ...(ttlSeconds !== undefined ? { ttl_seconds: ttlSeconds } : {}) }));
+  await call((ar) => ar.createToken(projectId, pos[0], { ...(access !== null ? { access } : {}), ...(ttlSeconds !== undefined ? { ttl_seconds: ttlSeconds } : {}) }));
 }
 
 async function revoke(args) {

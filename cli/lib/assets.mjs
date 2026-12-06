@@ -25,7 +25,7 @@ import { pipeline } from "node:stream/promises";
 import { resolveProjectIdAllowingLegacyEnv } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertKnownFlags, hasHelp, normalizeArgv, parseIntegerFlag, failUnknownSubcommand } from "./argparse.mjs";
+import { assertKnownFlags, hasHelp, normalizeArgv, parseIntegerArg, failUnknownSubcommand } from "./argparse.mjs";
 import { toWireAssetRef } from "./asset-wire.mjs";
 
 const HELP = `run402 blob — Direct-to-S3 blob storage
@@ -272,9 +272,9 @@ function parseArgs(rawArgs) {
     else if (a === "--immutable") out.immutable = true;
     else if (a === "--stream") out.stream = true;
     else if (a === "--prefix") out.prefix = args[++i];
-    else if (a === "--limit") out.limit = parseIntegerFlag("--limit", args[++i], { min: 1, max: 1000 });
+    else if (a === "--limit") out.limit = parseIntegerArg("--limit", args[++i]);
     else if (a === "--output" || a === "-o") out.output = args[++i];
-    else if (a === "--ttl") out.ttl = parseIntegerFlag("--ttl", args[++i], { min: 60, max: 604800 });
+    else if (a === "--ttl") out.ttl = parseIntegerArg("--ttl", args[++i]);
     else if (a === "--variant") out.variants = parseVariantFlag(args[++i]);
     // Repeatable --meta key=value (number-coerce on pure digits,
     // comma-split into string[] when value contains ',', "true"/"false"
@@ -341,26 +341,12 @@ function coerceMetaValue(value) {
   return value;
 }
 
+// --exif-policy and --sort pass through as given; the gateway judges the value.
 function parseExifPolicyFlag(raw) {
-  if (raw !== "keep" && raw !== "strip") {
-    fail({
-      code: "BAD_FLAG",
-      message: `--exif-policy must be 'keep' or 'strip', got: ${raw}`,
-      details: { flag: "--exif-policy", value: raw },
-    });
-  }
   return raw;
 }
 
-const VALID_SORTS = new Set(["key:asc", "createdAt:asc", "createdAt:desc"]);
 function parseSortFlag(raw) {
-  if (typeof raw !== "string" || !VALID_SORTS.has(raw)) {
-    fail({
-      code: "INVALID_SORT",
-      message: `--sort must be one of: ${[...VALID_SORTS].join(", ")} — got: ${raw}`,
-      details: { flag: "--sort", value: raw },
-    });
-  }
   return raw;
 }
 
@@ -399,20 +385,14 @@ function applyFilterFlag(filter, raw) {
     filter[key] = value === "true";
   } else if (key === "min_width" || key === "max_width" || key === "min_height" || key === "max_height") {
     const n = Number(value);
-    if (!Number.isSafeInteger(n) || n < 0) {
+    if (value.trim() === "" || !Number.isSafeInteger(n)) {
       fail({
         code: "INVALID_FILTER_KEY",
-        message: `--filter ${key} must be a non-negative integer, got: ${value}`,
+        message: `--filter ${key} must be an integer, got: ${value}`,
       });
     }
     filter[key] = n;
   } else {
-    if (value.length === 0) {
-      fail({
-        code: "INVALID_FILTER_KEY",
-        message: `--filter ${key} must be a non-empty string`,
-      });
-    }
     filter[key] = value;
   }
 }
@@ -425,16 +405,7 @@ function parseContentTypeFlag(name, value) {
       details: { flag: name },
     });
   }
-  const raw = String(value).trim();
-  const base = raw.split(";", 1)[0].trim();
-  if (!/^[^\s/]+\/[^\s/]+$/.test(base)) {
-    fail({
-      code: "BAD_FLAG",
-      message: `${name} must be a non-empty type/subtype MIME value, got: ${String(value)}`,
-      details: { flag: name, value: String(value) },
-    });
-  }
-  return raw;
+  return String(value).trim();
 }
 
 // ---------------------------------------------------------------------------
@@ -652,15 +623,13 @@ async function sign(argv) {
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-const SIGN_VARIANTS = ["thumb", "medium", "large", "display_jpeg", "video_web", "video_poster", "video_transcript"];
-
 function parseVariantFlag(value) {
-  const kinds = typeof value === "string" ? value.split(",").map((v) => v.trim()) : [];
-  if (kinds.length === 0 || kinds.some((kind) => !SIGN_VARIANTS.includes(kind))) {
+  const kinds = typeof value === "string" ? value.split(",").map((v) => v.trim()).filter(Boolean) : [];
+  if (kinds.length === 0) {
     fail({
       code: "BAD_FLAG",
-      message: `--variant must be one of ${SIGN_VARIANTS.join(", ")}, got: ${value ?? "(none)"}`,
-      details: { flag: "--variant", value: value ?? null, allowed: SIGN_VARIANTS },
+      message: "--variant requires a value (a variant name, or a comma-separated list)",
+      details: { flag: "--variant" },
     });
   }
   return [...new Set(kinds)];

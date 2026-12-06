@@ -7,9 +7,9 @@ import {
   assertKnownFlags,
   flagValue,
   positionalArgs,
-  parseIntegerFlag,
   requirePositionalCount,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
 const ROLE_LIST = "owner | admin | developer | billing | viewer";
@@ -613,7 +613,7 @@ async function audit(args) {
   const limitFlag = flagValue(a, "--limit");
   const after = flagValue(a, "--after");
   const before = flagValue(a, "--before");
-  const limit = limitFlag === null ? undefined : parseIntegerFlag("--limit", limitFlag, { min: 1, max: 1000 });
+  const limit = limitFlag === null ? undefined : parseIntegerArg("--limit", limitFlag);
   try {
     const result = await getSdk().org(org).audit({
       limit,
@@ -841,7 +841,7 @@ async function runInvite(args) {
       missing: "Missing <email> (use --email).",
     });
     const email = emailFlag ?? pos[0];
-    const inviteTtlHours = ttlFlag === null ? undefined : parseIntegerFlag("--ttl-hours", ttlFlag, { min: 1, max: 8760 });
+    const inviteTtlHours = ttlFlag === null ? undefined : parseIntegerArg("--ttl-hours", ttlFlag);
     try {
       const res = await getSdk().org(org).invites.create({ email, role: role || "developer", inviteTtlHours });
       console.log(JSON.stringify(res, null, 2));

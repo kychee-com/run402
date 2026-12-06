@@ -2,12 +2,10 @@ import { readFileSync } from "fs";
 import { findProject, API } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertKnownFlags, hasHelp, normalizeArgv, parseIntegerFlag, resolveProjectSelector, validateRegularFile, failUnknownSubcommand } from "./argparse.mjs";
+import { assertKnownFlags, hasHelp, normalizeArgv, parseIntegerArg, parseIntegerFlag, resolveProjectSelector, validateRegularFile, failUnknownSubcommand } from "./argparse.mjs";
 import { cliCommandAction } from "./next-actions.mjs";
 
-export const FUNCTION_LOG_REQUEST_ID_RE = /^(?:req|fnrun|fnatt)_[A-Za-z0-9_-]{4,128}$/;
 const ISO_DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-export const FUNCTION_LOG_TAIL_MAX = 1000;
 
 // Shared by `run402 functions logs` and the top-level `run402 logs` shortcut
 // (cli/lib/logs.mjs) so the two commands validate identically.
@@ -29,17 +27,6 @@ export function parseLogSinceFlag(since, flag = "--since") {
     });
   }
   return new Date(ms).toISOString();
-}
-
-/** `--request-id <request_id>` must be a req_ / fnrun_ / fnatt_ correlation id. */
-export function assertLogRequestIdFlag(requestId) {
-  if (requestId !== undefined && !FUNCTION_LOG_REQUEST_ID_RE.test(requestId)) {
-    fail({
-      code: "BAD_USAGE",
-      message: `Invalid --request-id value: ${requestId}`,
-      details: { flag: "--request-id", value: requestId, expected: "req_|fnrun_|fnatt_ + 4-128 url-safe chars" },
-    });
-  }
 }
 
 /**
@@ -437,8 +424,8 @@ async function deploy(projectId, name, args) {
   const opts = { file: null, timeout: undefined, memory: undefined, deps: undefined, schedule: undefined, timezone: undefined };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--file" && args[i + 1]) opts.file = args[++i];
-    if (args[i] === "--timeout") opts.timeout = parseIntegerFlag("--timeout", args[++i], { min: 1 });
-    if (args[i] === "--memory") opts.memory = parseIntegerFlag("--memory", args[++i], { min: 1 });
+    if (args[i] === "--timeout") opts.timeout = parseIntegerArg("--timeout", args[++i]);
+    if (args[i] === "--memory") opts.memory = parseIntegerArg("--memory", args[++i]);
     if (args[i] === "--deps" && args[i + 1]) opts.deps = parseDepsFlag(args[++i]);
     if (args[i] === "--schedule" && i + 1 < args.length) opts.schedule = args[++i];
     if (args[i] === "--timezone" && args[i + 1]) opts.timezone = args[++i];
@@ -569,7 +556,7 @@ async function logs(projectId, name, args) {
   let requestId = undefined;
   let follow = false;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--tail") tail = parseIntegerFlag("--tail", args[++i], { min: 1, max: FUNCTION_LOG_TAIL_MAX });
+    if (args[i] === "--tail") tail = parseIntegerArg("--tail", args[++i]);
     if (args[i] === "--since" && args[i + 1]) since = args[++i];
     if (args[i] === "--until" && args[i + 1]) until = args[++i];
     if (args[i] === "--request-id" && args[i + 1]) requestId = args[++i];
@@ -577,11 +564,10 @@ async function logs(projectId, name, args) {
   }
   const origin = resolveLogOriginFlag(args);
 
-  // Keep CLI-side validation so a bad `--since` / `--request-id` errors with
-  // a clear message before any network call.
+  // `--since` / `--until` are parsed here (ISO or epoch ms → ISO); the request
+  // id passes through as given and the gateway judges it.
   let sinceIso = parseLogSinceFlag(since);
   const untilIso = parseLogSinceFlag(until, "--until");
-  assertLogRequestIdFlag(requestId);
   if (follow && untilIso !== undefined) {
     fail({ code: "BAD_USAGE", message: "--until reads a past window; --follow streams new entries. Pass one.", details: { flag: "--until" } });
   }
@@ -775,7 +761,7 @@ async function runsCreate(projectId, name, args) {
     if (args[i] === "--expires-at") opts.expiresAt = args[++i];
     if (args[i] === "--expires-after") opts.expiresAfter = args[++i];
     if (args[i] === "--retry-preset") opts.retry = { ...(opts.retry || {}), preset: args[++i] };
-    if (args[i] === "--max-attempts") opts.retry = { ...(opts.retry || {}), maxAttempts: parseIntegerFlag("--max-attempts", args[++i], { min: 1 }) };
+    if (args[i] === "--max-attempts") opts.retry = { ...(opts.retry || {}), maxAttempts: parseIntegerArg("--max-attempts", args[++i]) };
     if (args[i] === "--wait") wait = true;
     if (args[i] === "--timeout-ms") waitOpts.timeoutMs = parseIntegerFlag("--timeout-ms", args[++i], { min: 1 });
     if (args[i] === "--poll-interval-ms") waitOpts.intervalMs = parseIntegerFlag("--poll-interval-ms", args[++i], { min: 0 });
@@ -804,7 +790,7 @@ async function runsList(projectId, name, args) {
     if (args[i] === "--event-type") opts.eventType = args[++i];
     if (args[i] === "--since") opts.since = args[++i];
     if (args[i] === "--until") opts.until = args[++i];
-    if (args[i] === "--limit") opts.limit = parseIntegerFlag("--limit", args[++i], { min: 1, max: 100 });
+    if (args[i] === "--limit") opts.limit = parseIntegerArg("--limit", args[++i]);
     if (args[i] === "--cursor") opts.cursor = args[++i];
   }
   try {
@@ -835,7 +821,7 @@ async function runsLogs(projectId, runId, args) {
   assertNoUnexpectedPositionals(args, valueFlags, "run402 functions runs logs <project_id> <run_id>");
   const opts = {};
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--tail") opts.tail = parseIntegerFlag("--tail", args[++i], { min: 1, max: FUNCTION_LOG_TAIL_MAX });
+    if (args[i] === "--tail") opts.tail = parseIntegerArg("--tail", args[++i]);
     if (args[i] === "--since") opts.since = args[++i];
   }
   try {
@@ -869,7 +855,7 @@ async function runsRedrive(projectId, runId, args) {
   const waitOpts = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--retry-preset") opts.retry = { ...(opts.retry || {}), preset: args[++i] };
-    if (args[i] === "--max-attempts") opts.retry = { ...(opts.retry || {}), maxAttempts: parseIntegerFlag("--max-attempts", args[++i], { min: 1 }) };
+    if (args[i] === "--max-attempts") opts.retry = { ...(opts.retry || {}), maxAttempts: parseIntegerArg("--max-attempts", args[++i]) };
     if (args[i] === "--wait") wait = true;
     if (args[i] === "--timeout-ms") waitOpts.timeoutMs = parseIntegerFlag("--timeout-ms", args[++i], { min: 1 });
     if (args[i] === "--poll-interval-ms") waitOpts.intervalMs = parseIntegerFlag("--poll-interval-ms", args[++i], { min: 0 });
@@ -921,8 +907,8 @@ async function update(projectId, name, args) {
     if (args[i] === "--schedule" && i + 1 < args.length) schedule = args[++i];
     if (args[i] === "--timezone" && args[i + 1]) timezone = args[++i];
     if (args[i] === "--schedule-remove") scheduleRemove = true;
-    if (args[i] === "--timeout") timeout = parseIntegerFlag("--timeout", args[++i], { min: 1 });
-    if (args[i] === "--memory") memory = parseIntegerFlag("--memory", args[++i], { min: 1 });
+    if (args[i] === "--timeout") timeout = parseIntegerArg("--timeout", args[++i]);
+    if (args[i] === "--memory") memory = parseIntegerArg("--memory", args[++i]);
   }
   if (scheduleRemove && schedule !== undefined) {
     fail({

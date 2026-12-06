@@ -530,7 +530,9 @@ describe("handleDeploy deploy error formatting", () => {
       project_id: "prj_xxx",
       site: { replace: { "index.html": "<h1>app</h1>" }, embedding: { frame_ancestors: [] } },
     });
-    assert.equal(origin.isError, true, "an empty list is refused client-side with the carry-forward / null hint");
+    // The value is the gateway's to judge: the SDK sends it as written (sdk-structured-local-errors).
+    assert.equal(origin.isError, undefined, JSON.stringify(origin));
+    assert.deepEqual((lastApplySpec as { site?: { embedding?: unknown } }).site?.embedding, { frame_ancestors: [] });
   });
 
   it("passes site.sign_in_path through the SDK manifest adapter, including an explicit null", async () => {
@@ -546,7 +548,9 @@ describe("handleDeploy deploy error formatting", () => {
     assert.deepEqual((lastApplySpec as { site?: unknown }).site, { sign_in_path: null });
 
     const notAString = await handleDeploy({ project_id: "prj_xxx", site: { sign_in_path: 42 as unknown as string } });
-    assert.equal(notAString.isError, true, "a non-string value is refused client-side");
+    // The MCP schema refuses a non-string at the tool boundary; the handler sends what it gets to the plan.
+    assert.equal(notAString.isError, undefined, JSON.stringify(notAString));
+    assert.deepEqual((lastApplySpec as { site?: unknown }).site, { sign_in_path: 42 });
   });
 
   it("passes site.noindex through the SDK manifest adapter, including false and null", async () => {
@@ -564,7 +568,8 @@ describe("handleDeploy deploy error formatting", () => {
     }
 
     const notABoolean = await handleDeploy({ project_id: "prj_xxx", site: { noindex: "true" as unknown as boolean } });
-    assert.equal(notABoolean.isError, true, "a non-boolean value is refused client-side");
+    assert.equal(notABoolean.isError, undefined, JSON.stringify(notABoolean));
+    assert.deepEqual((lastApplySpec as { site?: unknown }).site, { noindex: "true" });
   });
 
   it("passes site.public_paths through the SDK manifest adapter", async () => {
@@ -597,7 +602,7 @@ describe("handleDeploy deploy error formatting", () => {
     });
   });
 
-  it("surfaces SDK manifest adapter errors for malformed site.public_paths", async () => {
+  it("sends a site.public_paths the gateway judges as written (implicit mode with a replace table)", async () => {
     const result = await handleDeploy({
       project_id: "prj_xxx",
       site: {
@@ -608,9 +613,11 @@ describe("handleDeploy deploy error formatting", () => {
       },
     });
 
-    assert.equal(result.isError, true);
-    assert.equal(lastApplySpec, null);
-    assert.match(result.content[0]!.text, /site\.public_paths\.replace|implicit mode/);
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+    assert.deepEqual((lastApplySpec as { site?: { public_paths?: unknown } }).site?.public_paths, {
+      mode: "implicit",
+      replace: { "/events": { asset: "events.html" } },
+    });
   });
 
   it("renders route-specific warning guidance", async () => {

@@ -209,10 +209,11 @@ describe("run402 messages wait — a holding gateway (settles with a message)", 
     assert.equal(call.opts.addressedTo, "me");
   });
 
-  it("--addressed-to with any other value is refused locally, before the SDK is ever called", async () => {
-    const envelope = await expectFailure("wait", [...ROOM_ARGS, "--addressed-to", "someone"]);
-    assert.equal(envelope.code, "BAD_FLAG");
-    assert.equal(calls.find((c) => c.method === "rooms.waitForMessages"), undefined);
+  it("--addressed-to with any other value passes through for the gateway to judge", async () => {
+    impl.waitForMessages = async () => settledWaitResult();
+    await ok("wait", [...ROOM_ARGS, "--addressed-to", "someone"]);
+    const call = calls.find((c) => c.method === "rooms.waitForMessages");
+    assert.equal(call.opts.addressedTo, "someone");
   });
 
   it("--timeout threads through as timeoutMs (seconds * 1000)", async () => {

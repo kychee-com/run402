@@ -1,7 +1,7 @@
 import { writeFileSync } from "fs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertAllowedValue, assertKnownFlags, flagValue, normalizeArgv, positionalArgs, failUnknownSubcommand } from "./argparse.mjs";
+import { assertKnownFlags, flagValue, normalizeArgv, positionalArgs, failUnknownSubcommand } from "./argparse.mjs";
 import { resolveOrg } from "./org-context.mjs";
 import { nextAction } from "./next-actions.mjs";
 
@@ -108,7 +108,6 @@ export async function run(sub, args) {
       hint: 'run402 image generate "your prompt"',
     });
   }
-  assertAllowedValue(opts.aspect, ["square", "landscape", "portrait"], "--aspect");
 
   // The paying organization rides the ONE shared org chain (--org, then
   // RUN402_ORG / RUN402_ROOM / RUN402_PROJECT_ID, then the .run402.json

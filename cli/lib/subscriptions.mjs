@@ -22,7 +22,6 @@ import { sessionProofs } from "./session-proofs.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
 import {
-  assertAllowedValue,
   assertKnownFlags,
   flagValue,
   normalizeArgv,
@@ -111,12 +110,10 @@ async function rulesAdd(args) {
   }
   const projectId = flagValue(a, "--project");
   const source = flagValue(a, "--source");
-  if (source !== null) assertAllowedValue(source, ["app", "platform"], "--source");
   const typeRaw = flagValue(a, "--type");
   const classRaw = flagValue(a, "--class");
 
   const minSeverity = flagValue(a, "--min-severity");
-  if (minSeverity !== null) assertAllowedValue(minSeverity, SEVERITY_LEVELS, "--min-severity");
   const groupByRaw = flagValue(a, "--group-by");
   const windowRaw = flagValue(a, "--window");
 

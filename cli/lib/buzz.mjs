@@ -7,9 +7,9 @@ import {
   failUnknownSubcommand,
   flagValue,
   normalizeArgv,
-  parseIntegerFlag,
   requirePositionalCount,
   validateRegularFile,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
 const HELP = `run402 buzz — Buzz community ↔ Run402 control plane
@@ -82,7 +82,6 @@ function requiredFlag(args, flag) {
 function readJsonFile(path, field) {
   validateRegularFile(path, field);
   const bytes = readFileSync(path);
-  if (bytes.byteLength > 256 * 1024) fail({ code: "BAD_FILE", message: `${field} exceeds 262144 bytes`, details: { field, max_bytes: 262144 } });
   try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
   catch { fail({ code: "BAD_FILE", message: `${field} must contain valid UTF-8 JSON`, details: { field } }); }
 }
@@ -229,7 +228,7 @@ async function install(args) {
     if (!["true", "false"].includes(defaultValue)) fail({ code: "BAD_FLAG", message: "--default must be true or false", details: { flag: "--default" } });
     return invoke(() => getSdk().buzz.communityInstallations.update(id, {
       enrollmentPolicy: readJsonFile(requiredFlag(a, "--policy-file"), "--policy-file"),
-      policyRevision: parseIntegerFlag("--policy-revision", requiredFlag(a, "--policy-revision")),
+      policyRevision: parseIntegerArg("--policy-revision", requiredFlag(a, "--policy-revision")),
       defaultForEnrollment: defaultValue === "true",
       idempotencyKey: flagValue(a, "--idempotency-key") ?? undefined,
     }));
@@ -330,8 +329,8 @@ async function approve(args) {
   const [id] = requirePositionalCount(a, values, { min: 1, max: 1, command: "run402 buzz approve <buzzae_id> --grants-file <json> --descriptor-revision <n> --policy-revision <n>" });
   return invoke(() => getSdk().buzz.enrollments.approve(id, {
     approvedGrants: readJsonFile(requiredFlag(a, "--grants-file"), "--grants-file"),
-    installationDescriptorRevision: parseIntegerFlag("--descriptor-revision", requiredFlag(a, "--descriptor-revision")),
-    installationPolicyRevision: parseIntegerFlag("--policy-revision", requiredFlag(a, "--policy-revision")),
+    installationDescriptorRevision: parseIntegerArg("--descriptor-revision", requiredFlag(a, "--descriptor-revision")),
+    installationPolicyRevision: parseIntegerArg("--policy-revision", requiredFlag(a, "--policy-revision")),
     idempotencyKey: flagValue(a, "--idempotency-key") ?? undefined,
   }));
 }

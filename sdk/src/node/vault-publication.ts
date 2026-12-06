@@ -1144,8 +1144,7 @@ export interface VaultTransport extends VaultCreationTransport {
    * the org's EFFECTIVE pooled storage limit by at most this vault's
    * server-measured `source_bytes`, so compaction's own transient ~2x
    * overshoot (the new checkpoint coexisting with the not-yet-pruned
-   * history) can land without the routine manual override
-   * (`--force-headroom`). Rejects `VAULT_COMPACTION_GRANT_ACTIVE` (409)
+   * history) can land. Rejects `VAULT_COMPACTION_GRANT_ACTIVE` (409)
    * when this project already holds an active grant — the caller reads
    * that as "another compaction is already in flight for this vault" and
    * skips its own cycle rather than racing it. An older gateway 404s/

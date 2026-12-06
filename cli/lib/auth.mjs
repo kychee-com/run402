@@ -481,18 +481,9 @@ async function magicLink(args) {
   if (!email) {
     fail({ code: "BAD_USAGE", message: "Missing --email" });
   }
-  if (!["link", "code", "both"].includes(delivery)) {
-    fail({ code: "BAD_FLAG", message: "--delivery must be link, code, or both" });
-  }
-  if (delivery !== "code" && !redirect) {
-    fail({ code: "BAD_USAGE", message: "Missing --redirect <url> for link/both delivery" });
-  }
 
   try {
     const intent = parseFlag(args, "--intent");
-    if (intent && !["signin", "invite", "claim", "recovery"].includes(intent)) {
-      fail({ code: "BAD_FLAG", message: "--intent must be signin, invite, claim, or recovery" });
-    }
     const state = parseFlag(args, "--state");
     const locale = parseFlag(args, "--locale");
     const result = await getSdk().auth.requestMagicLink(projectId, {
@@ -528,9 +519,6 @@ async function createUser(args) {
 
   if (!email) {
     fail({ code: "BAD_USAGE", message: "Missing --email" });
-  }
-  if (sendInvite && !redirectUrl) {
-    fail({ code: "BAD_USAGE", message: "Missing --redirect <url> when --invite is used" });
   }
 
   try {
@@ -737,38 +725,6 @@ async function settings(args) {
   const idleSeconds = windowFlag("--browser-session-idle-seconds");
   const maxSeconds = windowFlag("--browser-session-max-seconds");
 
-  if (
-    allow === undefined &&
-    requireAdminPasskey === undefined &&
-    preferredRaw === null &&
-    publicSignup === null &&
-    domainsRaw === null &&
-    clientIdsRaw === null &&
-    appleIdsRaw === null &&
-    testModeRaw === null &&
-    idleSeconds === undefined &&
-    maxSeconds === undefined
-  ) {
-    fail({
-      code: "BAD_USAGE",
-      message: "Set at least one auth setting flag",
-    });
-  }
-  if (
-    preferredRaw !== null &&
-    !["password", "magic_link", "oauth_google", "passkey", "null"].includes(preferredRaw)
-  ) {
-    fail({
-      code: "BAD_FLAG",
-      message: "--preferred must be password, magic_link, oauth_google, passkey, or null",
-    });
-  }
-  if (publicSignup !== null && !["open", "known_email", "invite_only"].includes(publicSignup)) {
-    fail({
-      code: "BAD_FLAG",
-      message: "--public-signup must be open, known_email, or invite_only",
-    });
-  }
 
   // --allowed-email-domains: comma-separated list; the literal `none` clears the
   // restriction (→ []); omitted preserves. Server normalizes + validates each entry.
@@ -931,8 +887,8 @@ async function testEmails(args) {
   const projectId = resolveProjectId(parseFlag(args, "--project"));
   const limitFlag = parseFlag(args, "--limit");
   const limit = limitFlag === undefined || limitFlag === null ? undefined : Number(limitFlag);
-  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
-    fail({ code: "BAD_FLAG", message: "--limit must be a whole number from 1 to 100" });
+  if (limit !== undefined && !Number.isInteger(limit)) {
+    fail({ code: "BAD_FLAG", message: "--limit must be a whole number" });
   }
   try {
     const data = await getSdk().auth.listTestEmails(projectId, {
@@ -977,8 +933,8 @@ function scaffoldRoles(args) {
   const ttlRaw = parseFlag(args, "--cache-ttl");
   if (ttlRaw !== null) {
     const n = Number(ttlRaw);
-    if (!Number.isInteger(n) || n < 0 || n > 600) {
-      fail({ code: "BAD_FLAG", message: "--cache-ttl must be an integer in [0, 600]" });
+    if (!Number.isInteger(n)) {
+      fail({ code: "BAD_FLAG", message: "--cache-ttl must be a whole number of seconds" });
     }
     cacheTtl = n;
   }

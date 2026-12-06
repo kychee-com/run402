@@ -17,13 +17,12 @@ import {
   normalizeArgv,
   hasHelp,
   assertKnownFlags,
-  assertAllowedValue,
-  parseIntegerFlag,
   flagValue,
   positionalArgs,
   requirePositionalCount,
   failUnknownSubcommand,
   validateRegularFile,
+  parseIntegerArg,
 } from "./argparse.mjs";
 import {
   resolveRoom,
@@ -335,7 +334,7 @@ async function invite(argv) {
   });
   const note = await readRoomInviteNote(a);
   const expiresRaw = flagValue(a, "--expires-in");
-  const expiresInSeconds = expiresRaw != null ? parseIntegerFlag("--expires-in", expiresRaw, { min: 60, max: 86400 }) : undefined;
+  const expiresInSeconds = expiresRaw != null ? parseIntegerArg("--expires-in", expiresRaw) : undefined;
   const asJson = a.includes("--json");
 
   const sdk = getSdk();

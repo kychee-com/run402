@@ -429,9 +429,9 @@ async function issue(args) {
     command: "run402 credentials issue --kind <anon|service> --name <name> [--project <project_id>] [--import]",
     missing: "",
   });
-  if (kind !== "anon" && kind !== "service") {
+  if (!kind) {
     fail({
-      message: 'Missing or invalid --kind. Use "anon" (tenant-facing) or "service" (privileged).',
+      message: 'Missing --kind. Use "anon" (tenant-facing) or "service" (privileged).',
       code: "BAD_USAGE",
       hint: "run402 credentials issue --kind service --name ci-deploy",
     });
@@ -570,9 +570,6 @@ async function token(args) {
     command: "run402 credentials token [--project <project_id>]",
     missing: "",
   });
-  if (kind && kind !== "anon" && kind !== "service") {
-    fail({ message: '--kind must be "anon" or "service".', code: "BAD_USAGE" });
-  }
   try {
     const res = await getSdk().credentials.mintToken(projectId, kind ? { kind } : {});
     console.log(JSON.stringify(res, null, 2));

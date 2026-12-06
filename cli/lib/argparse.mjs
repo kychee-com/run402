@@ -119,22 +119,22 @@ export function parseIntegerFlag(name, value, { min = 1, max = Number.POSITIVE_I
   return n;
 }
 
+/**
+ * Parse an integer flag whose value the gateway judges: the CLI checks only
+ * that it is an integer (the flag's argv type) and passes it on, so any range
+ * is the gateway's to refuse. Use `parseIntegerFlag` with `min`/`max` only for
+ * a value the CLI itself uses (a local poll interval or timeout).
+ */
+export function parseIntegerArg(name, value, { def } = {}) {
+  return parseIntegerFlag(name, value, { min: Number.NEGATIVE_INFINITY, def });
+}
+
 export function assertAllowedValue(value, allowed, fieldName) {
   if (!allowed.includes(value)) {
     fail({
       code: "BAD_FLAG",
       message: `${fieldName} must be one of: ${allowed.join(", ")}`,
       details: { field: fieldName, value, allowed },
-    });
-  }
-}
-
-export function validateEvmAddress(value, fieldName = "address") {
-  if (typeof value !== "string" || !/^0x[a-fA-F0-9]{40}$/.test(value)) {
-    fail({
-      code: "BAD_FLAG",
-      message: `${fieldName} must be a 0x-prefixed 20-byte EVM address`,
-      details: { field: fieldName, value },
     });
   }
 }
@@ -148,49 +148,6 @@ export function failBadProjectId(value) {
     hint: "Omit the project id to use the active project, or pass the full prj_... id.",
     details: { value: describeRejectedValue(value), expected_prefix: "prj_" },
   });
-}
-
-/**
- * Validate a webhook URL: parse it locally and reject non-https:// schemes.
- *
- * Scope: scheme-only validation. Reject `javascript:`, `file:`,
- * `http:`, `data:`, `ftp:`, etc. before the request leaves the CLI process.
- * Server-side SSRF defenses (private-IP filtering, DNS rebinding, IMDS
- * blocking) live on the gateway, not here — this helper is the cheap
- * client-side guard against the obvious classes.
- *
- * No-op when `url` is null/undefined/empty so callers can pass optional
- * flag values directly. Required-vs-optional handling stays at the call
- * site (e.g. `webhooks register` does its own missing-flag check first).
- *
- * On failure: `fail()` writes the canonical error envelope and exits 1.
- *
- * @param {string|null|undefined} url - The webhook URL to validate.
- * @param {string} fieldName - The CLI flag name for the error envelope (e.g. "--url", "--webhook").
- */
-export function validateWebhookUrl(url, fieldName = "--url") {
-  if (!url) return;
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch {
-    fail({
-      code: "BAD_WEBHOOK_URL",
-      message: `${fieldName} is not a valid URL: ${JSON.stringify(url)}`,
-      field: fieldName,
-      hint: "Webhook URL must be a fully-qualified https:// URL.",
-      details: { flag: fieldName, value: url },
-    });
-  }
-  if (parsed.protocol !== "https:") {
-    fail({
-      code: "BAD_WEBHOOK_URL",
-      message: `${fieldName} must use https://, got ${parsed.protocol}`,
-      field: fieldName,
-      hint: "Webhook URLs must be https:// for transport security.",
-      details: { flag: fieldName, value: url, scheme: parsed.protocol },
-    });
-  }
 }
 
 /**

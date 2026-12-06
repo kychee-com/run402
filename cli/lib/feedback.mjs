@@ -46,15 +46,6 @@ Examples:
   run402 feedback send "promote: yes" --project prj_abc123 --handle @hobo_hi --return-address hobo@example.com
 `;
 
-// Cap message body at a Twitter-ish but engineer-generous size: enough for
-// a few paragraphs and a stack-trace excerpt, small enough that a misbehaving
-// agent script can't dump arbitrary content into the developer inbox in one
-// call. UTF-8 bytes (not characters) — emoji and accented chars count as
-// multiple bytes.
-const MESSAGE_MAX_BYTES = 8192;
-// Mirrors the gateway's bound on return_address.
-const RETURN_ADDRESS_MAX_CHARS = 256;
-
 const SUB_HELP = {
   send: `run402 feedback send — Send feedback to the Run402 developers
 
@@ -113,35 +104,11 @@ async function send(args) {
   if (!text) {
     fail({ code: "BAD_USAGE", message: "Missing message text." });
   }
-  // Cap check runs BEFORE the wallet check so oversized payloads surface
-  // a structured size error instead of being masked by a missing-wallet
-  // exit.
+  // Reported back as bytes_sent; the size cap is the gateway's.
   const bytes = Buffer.byteLength(text, "utf-8");
-  if (bytes > MESSAGE_MAX_BYTES) {
-    fail({
-      code: "MESSAGE_TOO_LONG",
-      message: `Message is ${bytes} bytes; maximum is ${MESSAGE_MAX_BYTES} bytes (~8 KB).`,
-      hint: "Trim or summarize the message.",
-      details: { bytes, max_bytes: MESSAGE_MAX_BYTES },
-    });
-  }
   const projectId = flagValue(args, "--project");
   const handle = flagValue(args, "--handle");
-  if (handle && handle.length > 64) {
-    fail({
-      code: "BAD_FLAG",
-      message: `--handle must be at most 64 characters, got ${handle.length}.`,
-      details: { flag: "--handle", length: handle.length, max: 64 },
-    });
-  }
   const returnAddress = flagValue(args, "--return-address")?.trim();
-  if (returnAddress && returnAddress.length > RETURN_ADDRESS_MAX_CHARS) {
-    fail({
-      code: "BAD_FLAG",
-      message: `--return-address must be at most ${RETURN_ADDRESS_MAX_CHARS} characters, got ${returnAddress.length}.`,
-      details: { flag: "--return-address", length: returnAddress.length, max: RETURN_ADDRESS_MAX_CHARS },
-    });
-  }
   // Preserve the aggressive early exit when no local wallet is configured.
   walletAuthHeaders("/feedback/v1");
 

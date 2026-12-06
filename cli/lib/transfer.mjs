@@ -6,9 +6,9 @@ import {
   flagValue,
   hasHelp,
   normalizeArgv,
-  parseIntegerFlag,
   positionalArgs,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
 const HELP = `run402 transfer — Project transfer, one noun for wallet, email, and owned-org recipients
@@ -143,8 +143,6 @@ TRANSFER_ALREADY_PROCESSED.
 `,
 };
 
-const BILLING_POLICIES = new Set(["migrate"]);
-const RETAIN_ROLES = new Set(["developer"]);
 
 async function init(args) {
   const parsedArgs = normalizeArgv(args);
@@ -168,13 +166,6 @@ async function init(args) {
     fail({ code: "NO_PROJECT", message: "No project id. Pass --project <project_id> or set an active project with 'run402 projects use <project_id>'." });
   }
   const billingPolicy = flagValue(parsedArgs, "--billing-policy");
-  if (billingPolicy !== null && !BILLING_POLICIES.has(billingPolicy)) {
-    fail({
-      code: "BAD_FLAG",
-      message: `Unsupported --billing-policy: ${billingPolicy}. Phase 1A allows only 'migrate'.`,
-      details: { flag: "--billing-policy", value: billingPolicy, allowed: [...BILLING_POLICIES] },
-    });
-  }
   const message = flagValue(parsedArgs, "--message");
   const kysigned = flagValue(parsedArgs, "--kysigned");
   const retainMember = flagValue(parsedArgs, "--retain-member");
@@ -183,66 +174,24 @@ async function init(args) {
   // --to-org is explicit because org ids are not human-recipient addresses.
   const recipientKind = toOrg ? "org" : (to.includes("@") ? "email" : "wallet");
 
-  // --retain-member is an email-only opt-in: the sender keeps a developer
-  // membership in the recipient's org (the recipient must accept it at accept).
-  if (retainMember !== null) {
-    if (recipientKind !== "email") {
-      fail({
-        code: "BAD_FLAG",
-        message: "--retain-member applies only to email recipients.",
-        details: { flag: "--retain-member" },
-      });
-    }
-    if (!RETAIN_ROLES.has(retainMember)) {
-      fail({
-        code: "BAD_FLAG",
-        message: `Unsupported --retain-member role: ${retainMember}. Allowed: ${[...RETAIN_ROLES].join(", ")}.`,
-        details: { flag: "--retain-member", value: retainMember, allowed: [...RETAIN_ROLES] },
-      });
-    }
-  }
-  if (kysigned !== null && recipientKind !== "wallet") {
-    fail({
-      code: "BAD_FLAG",
-      message: "--kysigned applies only to wallet recipients; email and owned-org transfers do not use the KySigned rail.",
-      details: { flag: "--kysigned" },
-    });
-  }
-  if (billingPolicy !== null && recipientKind !== "wallet") {
-    fail({
-      code: "BAD_FLAG",
-      message: "--billing-policy applies only to wallet recipients; email and owned-org transfers always migrate ownership.",
-      details: { flag: "--billing-policy" },
-    });
-  }
-
+  // --retain-member (an email recipient's opt-in), --kysigned and
+  // --billing-policy (wallet recipients) ride every shape as given; the
+  // gateway judges which recipient each applies to.
   // All recipient shapes initiate on the unified transfer endpoint — sign that path.
   walletAuthHeaders(`/projects/v1/${projectId}/transfers`);
 
   try {
-    let res;
-    if (recipientKind === "org") {
-      res = await getSdk().admin.transfers.initiate({
-        projectId,
-        toOrgId: toOrg,
-        message: message ?? undefined,
-      });
-    } else if (recipientKind === "email") {
-      res = await getSdk().admin.transfers.initiate({
-        projectId,
-        toEmail: to,
-        message: message ?? undefined,
-        retainMember: retainMember ? { role: retainMember } : undefined,
-      });
-    } else {
-      res = await getSdk().admin.transfers.initiate({
-        projectId,
-        toWallet: to,
-        billingPolicy: billingPolicy ?? undefined,
-        message: message ?? undefined,
-        kysignedRecordId: kysigned ?? undefined,
-      });
-    }
+    const recipient = recipientKind === "org"
+      ? { toOrgId: toOrg }
+      : recipientKind === "email" ? { toEmail: to } : { toWallet: to };
+    const res = await getSdk().admin.transfers.initiate({
+      projectId,
+      ...recipient,
+      message: message ?? undefined,
+      retainMember: retainMember ? { role: retainMember } : undefined,
+      billingPolicy: billingPolicy ?? undefined,
+      kysignedRecordId: kysigned ?? undefined,
+    });
     console.log(JSON.stringify(res, null, 2));
   } catch (err) {
     reportSdkError(err);
@@ -289,7 +238,7 @@ async function list(args) {
   const limit =
     limitFlag === null
       ? undefined
-      : parseIntegerFlag("--limit", limitFlag, { min: 1, max: 1000 });
+      : parseIntegerArg("--limit", limitFlag);
 
   // Incoming/outgoing are kind-agnostic — each returns the union of pending
   // wallet/email/future-org rows, tagged with recipient_kind.

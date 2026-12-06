@@ -1716,7 +1716,7 @@
     "line": 310,
     "language": "",
     "kind": "output-or-pseudocode",
-    "sha256": "966f0989a82100f6df5ba50e2e36cf29950652832abf26b8b6ae5eb9a40d78f1",
+    "sha256": "4bb2878eedbed72c792ee5a2634b23b4275a11b215f0eeb4f5ae347af27210e7",
     "validation": "sdk-snippets"
   },
   {
@@ -2004,7 +2004,7 @@
     "line": 1280,
     "language": "",
     "kind": "output-or-pseudocode",
-    "sha256": "a6be9a30b66ebe897b4c3c39c639d10f542787373957a5c6f0b18402d36c910e",
+    "sha256": "a879285064c25149121bf66c2c3fb609468d5840f758791d60e42fcce6802335",
     "validation": "sdk-snippets"
   },
   {
@@ -2164,12 +2164,12 @@
     "line": 1842,
     "language": "",
     "kind": "output-or-pseudocode",
-    "sha256": "e7f1e6945612933cd5402665d5a6cac63be455a2f12e8c853b94d0b29c794ebc",
+    "sha256": "b5d61d1ca8ea9fc5f649bb1e5a28db8a935ac0f3a08b58f55da7f91a050a05a6",
     "validation": "sdk-snippets"
   },
   {
     "file": "docs-site/src/content/docs//sdk/resources.md",
-    "line": 1888,
+    "line": 1889,
     "language": "ts",
     "kind": "application-or-sdk",
     "sha256": "1273a5d793c6fbbcab7e20b2ac7abad4437e58cef386f59fae923147b7fe8fe2",
@@ -2177,7 +2177,7 @@
   },
   {
     "file": "docs-site/src/content/docs//sdk/resources.md",
-    "line": 1916,
+    "line": 1917,
     "language": "ts",
     "kind": "application-or-sdk",
     "sha256": "ca7fd3f24786f8f9c22980d078dbd1f42da835c6eb0c5e4b41b5ae9d7fe3219e",

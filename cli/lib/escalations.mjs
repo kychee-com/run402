@@ -12,12 +12,12 @@ import {
   normalizeArgv,
   hasHelp,
   assertKnownFlags,
-  assertAllowedValue,
   parseIntegerFlag,
   flagValue,
   positionalArgs,
   requirePositionalCount,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 import { resolveOrgId } from "./org-context.mjs";
 
@@ -91,7 +91,6 @@ async function raise(args) {
     missing: "<reason>",
   });
   const severity = flagValue(a, "--severity");
-  if (severity) assertAllowedValue(severity, SEVERITY, "--severity");
 
   try {
     const orgId = await resolveOrgId(a);
@@ -160,13 +159,12 @@ async function list(args) {
     min: 0, max: 0, command: "run402 escalations list", missing: "",
   });
   const status = flagValue(a, "--status");
-  if (status) assertAllowedValue(status, STATUS, "--status");
   try {
     const orgId = await resolveOrgId(a);
     out(await getSdk().escalations.list(orgId, {
       ...(status ? { status } : {}),
       ...(flagValue(a, "--limit") != null
-        ? { limit: parseIntegerFlag("--limit", flagValue(a, "--limit"), { min: 1, max: 200 }) }
+        ? { limit: parseIntegerArg("--limit", flagValue(a, "--limit")) }
         : {}),
       ...(flagValue(a, "--cursor") ? { cursor: flagValue(a, "--cursor") } : {}),
     }));

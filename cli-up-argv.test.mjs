@@ -475,12 +475,8 @@ describe("up argv and JSON output", () => {
     assert.equal(upCalls.length, 0);
   });
 
-  it("rejects invalid app build and spend flags before invoking the SDK", async () => {
+  it("rejects an invalid local spend cap before invoking the SDK", async () => {
     const { run } = await import("./cli/lib/up.mjs");
-    const buildMode = await expectExit1(() => run(["--build-mode", "local-ish"]));
-    assert.equal(buildMode.code, "BAD_FLAG");
-    assert.equal(buildMode.details.flag, "--build-mode");
-
     const spend = await expectExit1(() => run(["--max-spend-usd", "-1"]));
     assert.equal(spend.code, "BAD_FLAG");
     assert.equal(spend.details.flag, "--max-spend-usd");

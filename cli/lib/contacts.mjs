@@ -26,7 +26,6 @@ import { sessionProofs } from "./session-proofs.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
 import {
-  assertAllowedValue,
   assertKnownFlags,
   flagValue,
   normalizeArgv,
@@ -34,7 +33,7 @@ import {
   requirePositionalCount,
   failUnknownSubcommand,
   hasHelp,
-  parseIntegerFlag,
+  parseIntegerArg,
 } from "./argparse.mjs";
 import { resolveOrgId } from "./org-context.mjs";
 
@@ -337,7 +336,6 @@ async function rehearse(parsedArgs) {
   const orgId = flagValue(parsedArgs, "--org");
   const event = flagValue(parsedArgs, "--event");
   if (!event) fail({ code: "BAD_USAGE", message: `--event is required with --org: one of ${REHEARSABLE_EVENTS.join(", ")}` });
-  assertAllowedValue(event, REHEARSABLE_EVENTS, "--event");
   try {
     const data = await getSdk().org(orgId).testNotification({ eventType: event });
     console.log(JSON.stringify(data, null, 2));
@@ -360,17 +358,13 @@ async function test(args) {
     fail({ code: "BAD_USAGE", message: `Unexpected argument for notifications test: ${extra[0]}` });
   }
   const source = flagValue(parsedArgs, "--source");
-  if (source !== null) assertAllowedValue(source, ["app", "platform"], "--source");
   const eventType = flagValue(parsedArgs, "--type");
   walletAuthHeaders("/agent/v1/notifications/test");
   const opts = {};
   if (source) opts.source = source;
   if (eventType) opts.eventType = eventType;
   const severity = flagValue(parsedArgs, "--severity");
-  if (severity !== null) {
-    assertAllowedValue(severity, ["info", "notice", "warn", "critical"], "--severity");
-    opts.severity = severity;
-  }
+  if (severity !== null) opts.severity = severity;
   try {
     const data = await getSdk().admin.testNotification(opts);
     console.log(JSON.stringify(data, null, 2));
@@ -482,7 +476,7 @@ export async function run(sub, args) {
       });
       try {
         const levelRaw = flagValue(a, "--level");
-        const level = levelRaw != null ? parseIntegerFlag("--level", levelRaw, { min: 1, max: 10 }) : undefined;
+        const level = levelRaw != null ? parseIntegerArg("--level", levelRaw) : undefined;
         const created = await getSdk().escalations.addContact(await resolveOrgId(a), {
           email: positionals[0],
           ...(level !== undefined ? { level } : {}),

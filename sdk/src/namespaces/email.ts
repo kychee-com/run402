@@ -799,7 +799,7 @@ export class Email {
     return result;
   }
 
-  /** Send an email via template or raw (subject + html) mode. */
+  /** Send an email via template or raw mode (subject with html, text or both); every field set is sent. */
   async send(projectId: string, opts: SendEmailOptions): Promise<SendEmailResult> {
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
       // local-check: argument — send needs an opts object

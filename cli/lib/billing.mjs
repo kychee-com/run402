@@ -1,6 +1,6 @@
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertAllowedValue, assertKnownFlags, flagValue, normalizeArgv, parseIntegerFlag, positionalArgs, failUnknownSubcommand } from "./argparse.mjs";
+import { assertAllowedValue, assertKnownFlags, flagValue, normalizeArgv, positionalArgs, failUnknownSubcommand, parseIntegerArg } from "./argparse.mjs";
 import { takeOrgPositional, requireRest } from "./org-context.mjs";
 
 const HELP = `run402 billing — Email organizations and org checkouts
@@ -260,7 +260,7 @@ async function checkout(args) {
     }
     checkoutRequest = {
       product: "balance_topup",
-      amountUsdMicros: parseIntegerFlag("--amount", amountRaw, { min: 1 }),
+      amountUsdMicros: parseIntegerArg("--amount", amountRaw),
     };
   }
   try {
@@ -286,8 +286,8 @@ async function topup(args) {
   }
   const satsRaw = flagValue(parsedArgs, "--sats");
   const sats = Number(satsRaw);
-  if (satsRaw === null || !Number.isSafeInteger(sats) || sats <= 0) {
-    fail({ code: "BAD_FLAG", message: "--sats must be a positive whole number of satoshis (100–1000000).", details: { flag: "--sats" } });
+  if (satsRaw === null || !Number.isSafeInteger(sats)) {
+    fail({ code: "BAD_FLAG", message: "--sats must be a whole number of satoshis.", details: { flag: "--sats" } });
   }
   const timeoutRaw = flagValue(parsedArgs, "--timeout");
   const timeoutMs = timeoutRaw === null ? 600_000 : Number(timeoutRaw) * 1000;
@@ -394,7 +394,7 @@ async function autoRecharge(args) {
   // resolution (which may cost a network hop via --project).
   const thresholdStr = flagValue(parsedArgs, "--threshold");
   const threshold = parsedArgs.includes("--threshold")
-    ? parseIntegerFlag("--threshold", thresholdStr, { min: 0 })
+    ? parseIntegerArg("--threshold", thresholdStr)
     : undefined;
   const { orgId, rest } = await takeOrgPositional(parsedArgs, valueFlags, { cmd: "billing" });
   const count = stateFlag ? 0 : 1;
@@ -435,8 +435,8 @@ function parseUsdFlag(name, raw) {
     fail({ code: "BAD_FLAG", message: `${name} must be whole or decimal US dollars (up to 6 decimals), got: ${raw}`, details: { flag: name, value: String(raw) } });
   }
   const micros = Number(m[1]) * 1_000_000 + Number((m[2] ?? "").padEnd(6, "0"));
-  if (!Number.isSafeInteger(micros) || micros <= 0) {
-    fail({ code: "BAD_FLAG", message: `${name} must be a positive US-dollar amount, got: ${raw}`, details: { flag: name, value: String(raw) } });
+  if (!Number.isSafeInteger(micros)) {
+    fail({ code: "BAD_FLAG", message: `${name} is too large a US-dollar amount, got: ${raw}`, details: { flag: name, value: String(raw) } });
   }
   return micros;
 }
@@ -554,7 +554,7 @@ async function history(args) {
     });
   }
   const limit = parsedArgs.includes("--limit")
-    ? parseIntegerFlag("--limit", flagValue(parsedArgs, "--limit"), { min: 1 })
+    ? parseIntegerArg("--limit", flagValue(parsedArgs, "--limit"))
     : 50;
   const after = flagValue(parsedArgs, "--after");
   try {

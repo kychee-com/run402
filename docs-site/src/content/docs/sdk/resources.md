@@ -318,9 +318,9 @@ V1_CI_ALLOWED_EVENTS_DEFAULT = ["push", "workflow_dispatch"]
 normalizeCiDelegationValues(values): NormalizedCiDelegationValues
 buildCiDelegationStatement(values): string
 buildCiDelegationResourceUri(values): string
-validateCiSubjectMatch(subject): string
+validateCiSubjectMatch(subject): string   // type checks only: the gateway judges every value rule
 validateCiNonce(nonce): string
-normalizeCiRouteScopes(values): string[]
+normalizeCiRouteScopes(values): string[]  // type-checked, sorted; the gateway judges each scope
 validateCiRouteScope(value): string
 assertCiDeployableSpec(specOrPlanBody): void
 ```
@@ -1301,7 +1301,7 @@ send(projectId, opts: SendEmailOptions): Promise<SendEmailResult>
   // and next_actions. Successful sends echo mailbox_id/from_address when the
   // gateway returns them.
   // opts.attachments?: { filename, content_base64, content_type?, content_id? }[] — RAW MODE
-  // ONLY (subject + html, not template). Max 100; each and all together ≤ 15 MB
+  // ONLY (subject with html and/or text, not template). Max 100; each and all together ≤ 15 MB
   // decoded. Sent as one multipart/mixed MIME. Sent messages echo attachments_meta (names/types/sizes).
   // An entry with content_id is an inline image (PNG, JPEG or GIF) shown where html says
   // <img src="cid:<content_id>">; content_type omitted → read from its bytes. The gateway
@@ -1360,7 +1360,7 @@ delete(projectId, mailboxId?): Promise<void>
 
 `MailboxRecord` includes default/readiness/footer-policy metadata when the gateway provides it: `is_default_outbound`, `is_auth_sender`, `can_send`, `send_blocked_reason`, `domain_kind`, `footer_policy`, `effective_footer_policy`, `footer_policy_locked_reason`, `inbound_policy`, and `inbound_allowlist`. `updateMailbox` PATCHes `/mailboxes/v1/:mailbox_id` for `footer_policy`, `inbound_policy`, and `inbound_allowlist`. `inbound_policy` decides who may write to the mailbox first: `reply_only` (the default) accepts only replies to mail it sent, `allowlist` also accepts first contact from `inbound_allowlist` entries (exact addresses or `*@domain`), and `open` accepts first contact from anyone. `footer_policy: "none"` requires hobby/team, while prototype projects are locked to `run402_transparency` and return the typed gateway error `FOOTER_POLICY_TIER_REQUIRED`. `MailboxListResult` and create/settings responses may include `mailbox_settings` and `next_actions`; the happy path is create → list → set missing defaults → optionally update footer policy → send.
 
-Templates: `project_invite`, `magic_link`, `notification`. Or pass `subject` + `html` for raw mode. Raw mode also accepts `attachments` (max 100, each and all together ≤ 15 MB decoded) — one multipart/mixed MIME is sent; an attachment with `content_id` is an inline image shown in the html body as `cid:<content_id>`. Both modes accept `bcc` (one address or up to 5): every blind copy counts as one send against these limits, and a suppressed one refuses the whole send (`RECIPIENT_SUPPRESSED`, `details.field: "bcc"`). An address in a reserved domain (`example.com`, `example.net`, `example.org`, or a name under `.example`, `.test`, `.invalid`, `.localhost`), as `to` or `bcc`, refuses the send with 400 `RECIPIENT_RESERVED_DOMAIN` before any limit moves; to test a send, use a test-session address `<label>@<project_id>.test.invalid`, which is captured. Tier rate limits: prototype 10/day, hobby 50/day, team 500/day.
+Templates: `project_invite`, `magic_link`, `notification`. Or pass `subject` with `html`, `text` or both for raw mode; the SDK sends every field you set, and the gateway refuses a template send that also names raw fields (400 `VALIDATION_FAILED`, `details.conflicting_fields`). Raw mode also accepts `attachments` (max 100, each and all together ≤ 15 MB decoded) — one multipart/mixed MIME is sent; an attachment with `content_id` is an inline image shown in the html body as `cid:<content_id>`. Both modes accept `bcc` (one address or up to 5): every blind copy counts as one send against these limits, and a suppressed one refuses the whole send (`RECIPIENT_SUPPRESSED`, `details.field: "bcc"`). An address in a reserved domain (`example.com`, `example.net`, `example.org`, or a name under `.example`, `.test`, `.invalid`, `.localhost`), as `to` or `bcc`, refuses the send with 400 `RECIPIENT_RESERVED_DOMAIN` before any limit moves; to test a send, use a test-session address `<label>@<project_id>.test.invalid`, which is captured. Tier rate limits: prototype 10/day, hobby 50/day, team 500/day.
 
 ### `r.auth`
 
@@ -1847,8 +1847,9 @@ initiate({ projectId, toEmail, message?, retainMember? })                       
 initiate({ projectId, toOrgId, message? })                                      // owned-org recipient, same-actor only
   : Promise<InitiateOrgTransferResult>         // { status: "accepted", project_id, from_org_id, to_org_id, transfer_id?, completed_at?, anon_key, service_key, ... }
   // initiate({ toOrgId }) persists returned keys via saveProject + setActiveProject when supported.
-// Exactly one of toWallet / toEmail / toOrgId — multiple-or-none throws a local VALIDATION_ERROR before any request.
-// billingPolicy + kysignedRecordId are wallet-only; retainMember is email-only.
+// Exactly one of toWallet / toEmail / toOrgId: it picks the request, so multiple-or-none throws a local error.
+// Every other field is sent as given; the gateway refuses one the recipient kind does not take
+// (kysignedRecordId and a billingPolicy other than "migrate" on email or org transfers; retainMember on wallet or org transfers).
 preview(transferId: string): Promise<ProjectTransferPreview>
   // { transfer_id, project_id, status, recipient_kind, from_wallet_display, to_wallet_display, to_email?, to_org_id?,
   //   billing_policy, message, initiated_at, expires_at, terms_sha256, custom_domains[], subdomains[],

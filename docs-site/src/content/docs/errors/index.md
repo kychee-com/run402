@@ -168,12 +168,6 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="ARCHIVE_WAIT_TIMEOUT"></a>
 [`ARCHIVE_WAIT_TIMEOUT`](/errors/client/#ARCHIVE_WAIT_TIMEOUT)
 
-<a id="ASSET_DUPLICATE_KEY_IN_PUT"></a>
-[`ASSET_DUPLICATE_KEY_IN_PUT`](/errors/client/#ASSET_DUPLICATE_KEY_IN_PUT)
-
-<a id="ASSET_KEY_IN_PUT_AND_DELETE"></a>
-[`ASSET_KEY_IN_PUT_AND_DELETE`](/errors/client/#ASSET_KEY_IN_PUT_AND_DELETE)
-
 <a id="ASSET_SYNC_DRIFT"></a>
 [`ASSET_SYNC_DRIFT`](/errors/gateway/#ASSET_SYNC_DRIFT)
 
@@ -228,9 +222,6 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="BAD_PROJECT_ID"></a>
 [`BAD_PROJECT_ID`](/errors/client/#BAD_PROJECT_ID)
 
-<a id="BAD_PROJECT_NAME"></a>
-[`BAD_PROJECT_NAME`](/errors/client/#BAD_PROJECT_NAME)
-
 <a id="BAD_REQUEST"></a>
 [`BAD_REQUEST`](/errors/client/#BAD_REQUEST)
 
@@ -242,9 +233,6 @@ The catalog records owning source locations and pinned external contributions. A
 
 <a id="BAD_WALLET_NAME"></a>
 [`BAD_WALLET_NAME`](/errors/client/#BAD_WALLET_NAME)
-
-<a id="BAD_WEBHOOK_URL"></a>
-[`BAD_WEBHOOK_URL`](/errors/client/#BAD_WEBHOOK_URL)
 
 <a id="BASE_RELEASE_NOT_FOUND"></a>
 [`BASE_RELEASE_NOT_FOUND`](/errors/gateway/#BASE_RELEASE_NOT_FOUND)
@@ -624,9 +612,6 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="GRANT_KEY_NO_SPEND_CAP"></a>
 [`GRANT_KEY_NO_SPEND_CAP`](/errors/gateway/#GRANT_KEY_NO_SPEND_CAP)
 
-<a id="GRANT_KEY_SCOPE_INSUFFICIENT"></a>
-[`GRANT_KEY_SCOPE_INSUFFICIENT`](/errors/client/#GRANT_KEY_SCOPE_INSUFFICIENT)
-
 <a id="GRANT_NOT_FOUND"></a>
 [`GRANT_NOT_FOUND`](/errors/gateway/#GRANT_NOT_FOUND)
 
@@ -770,9 +755,6 @@ The catalog records owning source locations and pinned external contributions. A
 
 <a id="IDENTITY_LINK_PROOF_INVALID"></a>
 [`IDENTITY_LINK_PROOF_INVALID`](/errors/gateway/#IDENTITY_LINK_PROOF_INVALID)
-
-<a id="IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED"></a>
-[`IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED`](/errors/client/#IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED)
 
 <a id="IDENTITY_LINK_RATE_LIMITED"></a>
 [`IDENTITY_LINK_RATE_LIMITED`](/errors/gateway/#IDENTITY_LINK_RATE_LIMITED)
@@ -1124,9 +1106,6 @@ The catalog records owning source locations and pinned external contributions. A
 
 <a id="MERGE_SOURCE_SESSION_STALE"></a>
 [`MERGE_SOURCE_SESSION_STALE`](/errors/gateway/#MERGE_SOURCE_SESSION_STALE)
-
-<a id="MESSAGE_TOO_LONG"></a>
-[`MESSAGE_TOO_LONG`](/errors/client/#MESSAGE_TOO_LONG)
 
 <a id="METERING_REQUIRES_LEASE"></a>
 [`METERING_REQUIRES_LEASE`](/errors/gateway/#METERING_REQUIRES_LEASE)
@@ -2127,9 +2106,6 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="STRIPE_UPSTREAM_ERROR"></a>
 [`STRIPE_UPSTREAM_ERROR`](/errors/gateway/#STRIPE_UPSTREAM_ERROR)
 
-<a id="SUBDOMAIN_MULTI_NOT_SUPPORTED"></a>
-[`SUBDOMAIN_MULTI_NOT_SUPPORTED`](/errors/client/#SUBDOMAIN_MULTI_NOT_SUPPORTED)
-
 <a id="SUITE_UNSUPPORTED"></a>
 [`SUITE_UNSUPPORTED`](/errors/gateway/#SUITE_UNSUPPORTED)
 
@@ -2327,9 +2303,6 @@ The catalog records owning source locations and pinned external contributions. A
 
 <a id="VAULT_CLIENT_UPGRADE_REQUIRED"></a>
 [`VAULT_CLIENT_UPGRADE_REQUIRED`](/errors/gateway/#VAULT_CLIENT_UPGRADE_REQUIRED)
-
-<a id="VAULT_COMPACT_INSUFFICIENT_HEADROOM"></a>
-[`VAULT_COMPACT_INSUFFICIENT_HEADROOM`](/errors/client/#VAULT_COMPACT_INSUFFICIENT_HEADROOM)
 
 <a id="VAULT_COMPACTION_IN_PROGRESS"></a>
 [`VAULT_COMPACTION_IN_PROGRESS`](/errors/client/#VAULT_COMPACTION_IN_PROGRESS)

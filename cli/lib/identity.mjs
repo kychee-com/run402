@@ -48,9 +48,6 @@ function readRawEvent(args) {
     });
   }
   const bytes = useStdin ? readFileSync(0) : readFileSync(eventFile);
-  if (bytes.byteLength > 32 * 1024) {
-    fail({ code: "IDENTITY_LINK_INVALID_JSON", message: "Raw Nostr event exceeds the 32768-byte protocol limit" });
-  }
   try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
   catch {
     fail({ code: "IDENTITY_LINK_INVALID_UTF8", message: "Raw Nostr event must be valid UTF-8 JSON" });
@@ -64,13 +61,10 @@ async function begin(args) {
   requirePositionalCount(a, values, { min: 0, max: 0, command: "run402 identity link nostr begin --pubkey <npub|hex> --visibility public" });
   const pubkey = requiredFlag(a, "--pubkey");
   const visibility = requiredFlag(a, "--visibility");
-  if (visibility !== "public") {
-    fail({ code: "IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED", message: "--visibility must be exactly public; there is no private/default identity-link mode" });
-  }
   try {
     const result = await getSdk({ authMode: "wallet" }).identityLinks.nostr.begin({
       nostrPubkey: pubkey,
-      visibility: "public",
+      visibility,
       idempotencyKey: flagValue(a, "--idempotency-key") ?? undefined,
     });
     console.log(JSON.stringify(result, null, 2));

@@ -224,8 +224,8 @@ describe("run402 app-repos (control plane)", () => {
     assert.equal(JSON.parse(out).token, "art1_x");
   });
 
-  it("tokens create needs a name and an access, before any request", async () => {
-    for (const args of [["create", "--access", "read"], ["create", "user-42"], ["create", "user-42", "--access", "admin"], ["create", "user-42", "--access", "read", "--ttl", "soon"]]) {
+  it("tokens create needs a name and a whole-number --ttl, before any request", async () => {
+    for (const args of [["create", "--access", "read"], ["create", "user-42", "--access", "read", "--ttl", "soon"]]) {
       const { threw, err } = await runCaptured("tokens", [...args, "--project", "prj_kiwi"]);
       assert.notEqual(threw, null, args.join(" "));
       assert.match(err, /BAD_USAGE/);
@@ -250,8 +250,12 @@ describe("run402 app-repos (control plane)", () => {
     assert.equal(printed.next_cursor, "cur_2");
   });
 
-  it("log rejects a --limit over 100 before any request", async () => {
-    const { threw, err } = await runCaptured("log", ["--limit", "500", "--project", "prj_kiwi"]);
+  it("log passes a --limit through for the gateway to judge, and refuses a non-integer locally", async () => {
+    const passed = await runCaptured("log", ["--limit", "500", "--project", "prj_kiwi"]);
+    assert.equal(passed.threw, null, passed.err);
+    assert.match(calls[0].url, /limit=500/);
+    calls.length = 0;
+    const { threw, err } = await runCaptured("log", ["--limit", "many", "--project", "prj_kiwi"]);
     assert.equal(threw?.message, "process.exit(1)");
     assert.equal(calls.length, 0);
     assert.ok(/BAD_FLAG/.test(err));

@@ -122,13 +122,6 @@ async function inspect(args) {
     });
   }
   const url = positionals[0];
-  if (!url.startsWith("https://") && !url.startsWith("http://")) {
-    fail({
-      code: "BAD_USAGE",
-      message: `URL must be absolute (got: ${url})`,
-      next_actions: [editRequestAction("run402 cache inspect https://<host>/<path>", "Use an absolute HTTP(S) URL.")],
-    });
-  }
 
   const locale = flagValue(parsed, "--locale");
   const releaseId = flagValue(parsed, "--release-id");
@@ -183,12 +176,6 @@ async function invalidate(args) {
         next_actions: [editRequestAction("run402 cache invalidate --prefix /blog/ --host <hostname>", "Pair prefix invalidation with the owning host.")],
       });
     }
-    if (!prefix.startsWith("/")) {
-      fail({
-        code: "BAD_USAGE",
-        message: `prefix must start with '/' (got: ${prefix})`,
-      });
-    }
     try {
       const result = await sdk.cache.invalidatePrefix({ host, prefix });
       console.log(JSON.stringify(result, null, 2));
@@ -211,13 +198,6 @@ async function invalidate(args) {
     });
   }
   const url = positionals[0];
-  if (!url.startsWith("https://") && !url.startsWith("http://")) {
-    fail({
-      code: "BAD_USAGE",
-      message: `URL must be absolute (got: ${url})`,
-      next_actions: [editRequestAction("run402 cache invalidate https://<host>/<path>", "Use an absolute HTTP(S) URL.")],
-    });
-  }
   try {
     const result = await sdk.cache.invalidate(url);
     console.log(JSON.stringify(result, null, 2));

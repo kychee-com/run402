@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { apiBase, activeProfile, findProject, readWallet, resolveProjectId } from "./config.mjs";
 import { getSdk, getProjectAuth } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertKnownFlags, flagValue, normalizeArgv, positionalArgs, parseIntegerFlag, failUnknownSubcommand } from "./argparse.mjs";
+import { assertKnownFlags, flagValue, normalizeArgv, positionalArgs, parseIntegerArg, failUnknownSubcommand } from "./argparse.mjs";
 import { resolveOnPath } from "./path-lookup.mjs";
 
 const DEFAULT_REPO = "default";
@@ -215,7 +215,7 @@ async function log(args) {
   const path = flagValue(a, "--path");
   const cursor = flagValue(a, "--cursor");
   const rawLimit = flagValue(a, "--limit");
-  const limit = rawLimit === null || rawLimit === undefined ? undefined : parseIntegerFlag("--limit", rawLimit, { min: 1, max: 100 });
+  const limit = rawLimit === null || rawLimit === undefined ? undefined : parseIntegerArg("--limit", rawLimit);
   await call((ar) => ar.log(projectId, repoName, {
     ...(path ? { path } : {}),
     ...(cursor ? { cursor } : {}),

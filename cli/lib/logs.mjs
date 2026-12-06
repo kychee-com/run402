@@ -21,10 +21,8 @@
 import { getSdk } from "./sdk.mjs";
 import { getActiveProjectId } from "./config.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertKnownFlags, flagValue, normalizeArgv, parseIntegerFlag, positionalArgs } from "./argparse.mjs";
+import { assertKnownFlags, flagValue, normalizeArgv, parseIntegerArg, positionalArgs } from "./argparse.mjs";
 import {
-  FUNCTION_LOG_TAIL_MAX,
-  assertLogRequestIdFlag,
   parseLogSinceFlag,
   platformHiddenHint,
   resolveLogOriginFlag,
@@ -131,7 +129,6 @@ export async function run(sub, args = []) {
       hint: "Pass the request id from the 'x-run402-request-id' response header.",
     });
   }
-  assertLogRequestIdFlag(requestId);
 
   const projectId = projectIdArg ?? process.env.RUN402_PROJECT_ID ?? getActiveProjectId() ?? undefined;
   if (!projectId) {
@@ -142,7 +139,7 @@ export async function run(sub, args = []) {
     });
   }
 
-  const tail = parseIntegerFlag("--tail", tailArg, { min: 1, max: FUNCTION_LOG_TAIL_MAX, def: 100 });
+  const tail = parseIntegerArg("--tail", tailArg, { def: 100 });
   const since = parseLogSinceFlag(sinceArg);
   const until = parseLogSinceFlag(untilArg, "--until");
 

@@ -13,12 +13,11 @@ import {
   normalizeArgv,
   hasHelp,
   assertKnownFlags,
-  assertAllowedValue,
-  parseIntegerFlag,
   flagValue,
   positionalArgs,
   requirePositionalCount,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 import { resolveRoom, withPresenceRetry } from "./rooms-context.mjs";
 
@@ -80,7 +79,6 @@ async function create(args) {
     min: 1, max: 1, command: "run402 claims create <resource>", missing: "<resource>",
   });
   const mode = flagValue(a, "--mode") ?? "exclusive";
-  assertAllowedValue(mode, MODES, "--mode");
   const ttl = flagValue(a, "--ttl");
   const room = await resolveRoom({
     org: flagValue(a, "--org"), room: flagValue(a, "--room"), project: flagValue(a, "--project"),
@@ -90,7 +88,7 @@ async function create(args) {
       getSdk().rooms.createClaim(room.orgId, room.roomKey, {
         resource: positionals[0],
         mode,
-        ttlSeconds: ttl != null ? parseIntegerFlag("--ttl", ttl, { min: 1, max: 86400 }) : undefined,
+        ttlSeconds: ttl != null ? parseIntegerArg("--ttl", ttl) : undefined,
         note: flagValue(a, "--note") ?? undefined,
         presenceId: presenceId ?? undefined,
         sessionKey,

@@ -201,14 +201,6 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="ARCHIVE_WAIT_TIMEOUT"></a>
 [`ARCHIVE_WAIT_TIMEOUT`](/errors/client/#ARCHIVE_WAIT_TIMEOUT)
 
-<a id="asset_duplicate_key_in_put"></a>
-<a id="ASSET_DUPLICATE_KEY_IN_PUT"></a>
-[`ASSET_DUPLICATE_KEY_IN_PUT`](/errors/client/#ASSET_DUPLICATE_KEY_IN_PUT)
-
-<a id="asset_key_in_put_and_delete"></a>
-<a id="ASSET_KEY_IN_PUT_AND_DELETE"></a>
-[`ASSET_KEY_IN_PUT_AND_DELETE`](/errors/client/#ASSET_KEY_IN_PUT_AND_DELETE)
-
 <a id="asset_sync_drift"></a>
 <a id="ASSET_SYNC_DRIFT"></a>
 [`ASSET_SYNC_DRIFT`](/errors/gateway/#ASSET_SYNC_DRIFT)
@@ -280,10 +272,6 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="BAD_PROJECT_ID"></a>
 [`BAD_PROJECT_ID`](/errors/client/#BAD_PROJECT_ID)
 
-<a id="bad_project_name"></a>
-<a id="BAD_PROJECT_NAME"></a>
-[`BAD_PROJECT_NAME`](/errors/client/#BAD_PROJECT_NAME)
-
 <a id="bad_request"></a>
 <a id="BAD_REQUEST"></a>
 [`BAD_REQUEST`](/errors/client/#BAD_REQUEST)
@@ -299,10 +287,6 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="bad_wallet_name"></a>
 <a id="BAD_WALLET_NAME"></a>
 [`BAD_WALLET_NAME`](/errors/client/#BAD_WALLET_NAME)
-
-<a id="bad_webhook_url"></a>
-<a id="BAD_WEBHOOK_URL"></a>
-[`BAD_WEBHOOK_URL`](/errors/client/#BAD_WEBHOOK_URL)
 
 <a id="base_release_not_found"></a>
 <a id="BASE_RELEASE_NOT_FOUND"></a>
@@ -803,10 +787,6 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="GRANT_KEY_NO_SPEND_CAP"></a>
 [`GRANT_KEY_NO_SPEND_CAP`](/errors/gateway/#GRANT_KEY_NO_SPEND_CAP)
 
-<a id="grant_key_scope_insufficient"></a>
-<a id="GRANT_KEY_SCOPE_INSUFFICIENT"></a>
-[`GRANT_KEY_SCOPE_INSUFFICIENT`](/errors/client/#GRANT_KEY_SCOPE_INSUFFICIENT)
-
 <a id="grant_not_found"></a>
 <a id="GRANT_NOT_FOUND"></a>
 [`GRANT_NOT_FOUND`](/errors/gateway/#GRANT_NOT_FOUND)
@@ -998,10 +978,6 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="identity_link_proof_invalid"></a>
 <a id="IDENTITY_LINK_PROOF_INVALID"></a>
 [`IDENTITY_LINK_PROOF_INVALID`](/errors/gateway/#IDENTITY_LINK_PROOF_INVALID)
-
-<a id="identity_link_public_visibility_required"></a>
-<a id="IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED"></a>
-[`IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED`](/errors/client/#IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED)
 
 <a id="identity_link_rate_limited"></a>
 <a id="IDENTITY_LINK_RATE_LIMITED"></a>
@@ -1469,10 +1445,6 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="merge_source_session_stale"></a>
 <a id="MERGE_SOURCE_SESSION_STALE"></a>
 [`MERGE_SOURCE_SESSION_STALE`](/errors/gateway/#MERGE_SOURCE_SESSION_STALE)
-
-<a id="message_too_long"></a>
-<a id="MESSAGE_TOO_LONG"></a>
-[`MESSAGE_TOO_LONG`](/errors/client/#MESSAGE_TOO_LONG)
 
 <a id="metering_requires_lease"></a>
 <a id="METERING_REQUIRES_LEASE"></a>
@@ -2801,10 +2773,6 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="STRIPE_UPSTREAM_ERROR"></a>
 [`STRIPE_UPSTREAM_ERROR`](/errors/gateway/#STRIPE_UPSTREAM_ERROR)
 
-<a id="subdomain_multi_not_supported"></a>
-<a id="SUBDOMAIN_MULTI_NOT_SUPPORTED"></a>
-[`SUBDOMAIN_MULTI_NOT_SUPPORTED`](/errors/client/#SUBDOMAIN_MULTI_NOT_SUPPORTED)
-
 <a id="suite_unsupported"></a>
 <a id="SUITE_UNSUPPORTED"></a>
 [`SUITE_UNSUPPORTED`](/errors/gateway/#SUITE_UNSUPPORTED)
@@ -3067,10 +3035,6 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="vault_client_upgrade_required"></a>
 <a id="VAULT_CLIENT_UPGRADE_REQUIRED"></a>
 [`VAULT_CLIENT_UPGRADE_REQUIRED`](/errors/gateway/#VAULT_CLIENT_UPGRADE_REQUIRED)
-
-<a id="vault_compact_insufficient_headroom"></a>
-<a id="VAULT_COMPACT_INSUFFICIENT_HEADROOM"></a>
-[`VAULT_COMPACT_INSUFFICIENT_HEADROOM`](/errors/client/#VAULT_COMPACT_INSUFFICIENT_HEADROOM)
 
 <a id="vault_compaction_in_progress"></a>
 <a id="VAULT_COMPACTION_IN_PROGRESS"></a>

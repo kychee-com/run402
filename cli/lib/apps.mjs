@@ -1,7 +1,7 @@
 import { walletAuthHeaders, saveProject } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertAllowedValue, assertKnownFlags, flagValue, normalizeArgv, positionalArgs, resolveProjectSelector, failUnknownSubcommand } from "./argparse.mjs";
+import { assertKnownFlags, flagValue, normalizeArgv, positionalArgs, resolveProjectSelector, failUnknownSubcommand } from "./argparse.mjs";
 
 const HELP = `run402 apps — Browse and manage the app marketplace
 
@@ -223,7 +223,6 @@ async function publish(projectId, args) {
   opts.description = flagValue(parsedArgs, "--description") ?? undefined;
   opts.tags = flagValue(parsedArgs, "--tags")?.split(",");
   opts.visibility = flagValue(parsedArgs, "--visibility") ?? undefined;
-  if (opts.visibility) assertAllowedValue(opts.visibility, ["public", "unlisted", "private"], "--visibility");
   if (parsedArgs.includes("--fork-allowed")) opts.forkAllowed = true;
   try {
     const data = await getSdk().apps.publish(resolvedProject, {
@@ -288,7 +287,6 @@ async function update(projectId, versionId, args) {
   opts.description = flagValue(parsedArgs, "--description") ?? undefined;
   opts.tags = flagValue(parsedArgs, "--tags")?.split(",");
   opts.visibility = flagValue(parsedArgs, "--visibility") ?? undefined;
-  if (opts.visibility) assertAllowedValue(opts.visibility, ["public", "unlisted", "private"], "--visibility");
   if (parsedArgs.includes("--fork-allowed")) opts.fork_allowed = true;
   if (parsedArgs.includes("--no-fork")) opts.fork_allowed = false;
   try {

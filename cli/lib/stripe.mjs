@@ -1,7 +1,7 @@
 import { resolveProjectId } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
-import { assertKnownFlags, flagValue, normalizeArgv, positionalArgs, parseIntegerFlag, failUnknownSubcommand } from "./argparse.mjs";
+import { assertKnownFlags, flagValue, normalizeArgv, positionalArgs, failUnknownSubcommand, parseIntegerArg } from "./argparse.mjs";
 
 const HELP = `run402 stripe — Stripe payments for your app, on the organization's own Stripe account
 
@@ -161,9 +161,6 @@ async function accountConnect(args) {
   rejectExtraPositionals(positionalArgs(parsed, valueFlags), "stripe account connect");
   const projectId = resolveProjectId(flagValue(parsed, "--project"));
   const businessType = opt(parsed, "--business-type");
-  if (businessType !== undefined && !["company", "individual", "non_profit"].includes(businessType)) {
-    fail({ code: "BAD_USAGE", message: "--business-type must be one of company, individual, non_profit.", details: { flag: "--business-type" } });
-  }
   const input = {
     country: opt(parsed, "--country"),
     businessType,
@@ -250,19 +247,18 @@ async function account(args) {
 function checkoutLineItem(parsed) {
   const price = opt(parsed, "--price");
   const priceData = parseJsonFlag(parsed, "--price-data");
-  if ((price === undefined) === (priceData === undefined)) {
-    fail({ code: "BAD_USAGE", message: "Pass exactly one of --price <price_id> or --price-data <json>.", hint: "run402 stripe checkout create --help" });
-  }
-  const quantity = parseIntegerFlag("--quantity", opt(parsed, "--quantity"), { min: 1, max: 999, def: 1 });
-  return price !== undefined ? { price, quantity } : { price_data: priceData, quantity };
+  const quantity = parseIntegerArg("--quantity", opt(parsed, "--quantity"), { def: 1 });
+  // Both pass through as given: the gateway judges a line item with neither or both.
+  return {
+    ...(price !== undefined ? { price } : {}),
+    ...(priceData !== undefined ? { price_data: priceData } : {}),
+    quantity,
+  };
 }
 
 function checkoutOptions(parsed) {
   const customer = opt(parsed, "--customer");
   const customerEmail = opt(parsed, "--customer-email");
-  if (customer !== undefined && customerEmail !== undefined) {
-    fail({ code: "BAD_USAGE", message: "Pass --customer or --customer-email, not both.", details: { flag: "--customer-email" } });
-  }
   const trialDays = opt(parsed, "--trial-days");
   return {
     customer,
@@ -271,7 +267,7 @@ function checkoutOptions(parsed) {
     metadata: parseJsonFlag(parsed, "--metadata"),
     locale: opt(parsed, "--locale"),
     idempotencyKey: opt(parsed, "--idempotency-key"),
-    subscription: trialDays === undefined ? undefined : { trial_period_days: parseIntegerFlag("--trial-days", trialDays, { min: 1, max: 730 }) },
+    subscription: trialDays === undefined ? undefined : { trial_period_days: parseIntegerArg("--trial-days", trialDays) },
   };
 }
 
@@ -285,9 +281,6 @@ async function checkoutCreate(args) {
   rejectExtraPositionals(positionalArgs(parsed, valueFlags), "stripe checkout create");
   const projectId = resolveProjectId(flagValue(parsed, "--project"));
   const mode = opt(parsed, "--mode");
-  if (mode !== "subscription" && mode !== "payment") {
-    fail({ code: "BAD_USAGE", message: "--mode must be subscription or payment.", details: { flag: "--mode" } });
-  }
   const successUrl = opt(parsed, "--success-url");
   const cancelUrl = opt(parsed, "--cancel-url");
   if (!successUrl || !cancelUrl) {

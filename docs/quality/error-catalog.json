@@ -513,26 +513,6 @@
       "topic": "/errors/client/#ARCHIVE_WAIT_TIMEOUT"
     },
     {
-      "code": "ASSET_DUPLICATE_KEY_IN_PUT",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "sdk/src/namespaces/deploy.ts"
-        }
-      ],
-      "topic": "/errors/client/#ASSET_DUPLICATE_KEY_IN_PUT"
-    },
-    {
-      "code": "ASSET_KEY_IN_PUT_AND_DELETE",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "sdk/src/namespaces/deploy.ts"
-        }
-      ],
-      "topic": "/errors/client/#ASSET_KEY_IN_PUT_AND_DELETE"
-    },
-    {
       "code": "ASSET_SYNC_DRIFT",
       "owners": [
         {
@@ -687,14 +667,6 @@
         },
         {
           "owner": "public",
-          "source": "cli/lib/cdn.mjs"
-        },
-        {
-          "owner": "public",
-          "source": "cli/lib/contracts.mjs"
-        },
-        {
-          "owner": "public",
           "source": "cli/lib/doctor.mjs"
         },
         {
@@ -708,10 +680,6 @@
         {
           "owner": "public",
           "source": "cli/lib/errors.mjs"
-        },
-        {
-          "owner": "public",
-          "source": "cli/lib/feedback.mjs"
         },
         {
           "owner": "public",
@@ -736,10 +704,6 @@
         {
           "owner": "public",
           "source": "cli/lib/snapshots.mjs"
-        },
-        {
-          "owner": "public",
-          "source": "cli/lib/transfer.mjs"
         },
         {
           "owner": "public",
@@ -823,20 +787,6 @@
         }
       ],
       "topic": "/errors/client/#BAD_PROJECT_ID"
-    },
-    {
-      "code": "BAD_PROJECT_NAME",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "cli/lib/projects.mjs"
-        },
-        {
-          "owner": "public",
-          "source": "cli/lib/repos.mjs"
-        }
-      ],
-      "topic": "/errors/client/#BAD_PROJECT_NAME"
     },
     {
       "code": "BAD_REQUEST",
@@ -1141,16 +1091,6 @@
         }
       ],
       "topic": "/errors/client/#BAD_WALLET_NAME"
-    },
-    {
-      "code": "BAD_WEBHOOK_URL",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "cli/lib/argparse.mjs"
-        }
-      ],
-      "topic": "/errors/client/#BAD_WEBHOOK_URL"
     },
     {
       "code": "BASE_RELEASE_NOT_FOUND",
@@ -1607,10 +1547,6 @@
     {
       "code": "CONFIRMATION_REQUIRED",
       "owners": [
-        {
-          "owner": "public",
-          "source": "sdk/src/namespaces/app-repos.ts"
-        },
         {
           "owner": "public",
           "source": "sdk/src/node/wallets.ts"
@@ -2501,16 +2437,6 @@
       "topic": "/errors/gateway/#GRANT_KEY_NO_SPEND_CAP"
     },
     {
-      "code": "GRANT_KEY_SCOPE_INSUFFICIENT",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "cli/lib/deploy-v2.mjs"
-        }
-      ],
-      "topic": "/errors/client/#GRANT_KEY_SCOPE_INSUFFICIENT"
-    },
-    {
       "code": "GRANT_NOT_FOUND",
       "owners": [
         {
@@ -2906,10 +2832,6 @@
       "code": "IDENTITY_LINK_INVALID_JSON",
       "owners": [
         {
-          "owner": "public",
-          "source": "cli/lib/identity.mjs"
-        },
-        {
           "owner": "gateway",
           "source": "packages/gateway/src/utils/error-envelope.ts"
         }
@@ -3005,20 +2927,6 @@
         }
       ],
       "topic": "/errors/gateway/#IDENTITY_LINK_PROOF_INVALID"
-    },
-    {
-      "code": "IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "sdk/src/namespaces/identity-links.ts"
-        },
-        {
-          "owner": "public",
-          "source": "cli/lib/identity.mjs"
-        }
-      ],
-      "topic": "/errors/client/#IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED"
     },
     {
       "code": "IDENTITY_LINK_RATE_LIMITED",
@@ -3502,10 +3410,6 @@
         {
           "owner": "public",
           "source": "sdk/src/namespaces/assets-validation.ts"
-        },
-        {
-          "owner": "public",
-          "source": "cli/lib/assets.mjs"
         },
         {
           "owner": "gateway",
@@ -4038,10 +3942,6 @@
         {
           "owner": "public",
           "source": "sdk/src/namespaces/deploy.ts"
-        },
-        {
-          "owner": "public",
-          "source": "cli/lib/deploy-v2.mjs"
         }
       ],
       "topic": "/errors/client/#MANIFEST_EMPTY"
@@ -4106,10 +4006,6 @@
         {
           "owner": "public",
           "source": "astro/src/endpoint-tools.ts"
-        },
-        {
-          "owner": "public",
-          "source": "sdk/src/namespaces/deploy.ts"
         },
         {
           "owner": "gateway",
@@ -4257,16 +4153,6 @@
         }
       ],
       "topic": "/errors/gateway/#MERGE_SOURCE_SESSION_STALE"
-    },
-    {
-      "code": "MESSAGE_TOO_LONG",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "cli/lib/feedback.mjs"
-        }
-      ],
-      "topic": "/errors/client/#MESSAGE_TOO_LONG"
     },
     {
       "code": "METERING_REQUIRES_LEASE",
@@ -7919,16 +7805,6 @@
       "topic": "/errors/gateway/#STRIPE_UPSTREAM_ERROR"
     },
     {
-      "code": "SUBDOMAIN_MULTI_NOT_SUPPORTED",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "sdk/src/namespaces/deploy.ts"
-        }
-      ],
-      "topic": "/errors/client/#SUBDOMAIN_MULTI_NOT_SUPPORTED"
-    },
-    {
       "code": "SUITE_UNSUPPORTED",
       "owners": [
         {
@@ -8611,16 +8487,6 @@
         }
       ],
       "topic": "/errors/gateway/#VAULT_CLIENT_UPGRADE_REQUIRED"
-    },
-    {
-      "code": "VAULT_COMPACT_INSUFFICIENT_HEADROOM",
-      "owners": [
-        {
-          "owner": "public",
-          "source": "sdk/src/namespaces/repos.ts"
-        }
-      ],
-      "topic": "/errors/client/#VAULT_COMPACT_INSUFFICIENT_HEADROOM"
     },
     {
       "code": "VAULT_COMPACTION_IN_PROGRESS",

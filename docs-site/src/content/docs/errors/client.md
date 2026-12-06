@@ -101,18 +101,6 @@ Owner: `public:sdk/src/namespaces/archives.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
-<h2 id="ASSET_DUPLICATE_KEY_IN_PUT">ASSET_DUPLICATE_KEY_IN_PUT</h2>
-
-Owner: `public:sdk/src/namespaces/deploy.ts`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
-<h2 id="ASSET_KEY_IN_PUT_AND_DELETE">ASSET_KEY_IN_PUT_AND_DELETE</h2>
-
-Owner: `public:sdk/src/namespaces/deploy.ts`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
 <h2 id="ASTRO_ADAPTER_TREE_IN_SITE">ASTRO_ADAPTER_TREE_IN_SITE</h2>
 
 Owner: `public:sdk/src/namespaces/deploy.ts`.
@@ -133,7 +121,7 @@ The client could not complete this operation. Inspect its typed error kind, mess
 
 <h2 id="BAD_FLAG">BAD_FLAG</h2>
 
-Owner: `public:sdk/src/node/wallets.ts`, `public:cli/lib/approve.mjs`, `public:cli/lib/archives.mjs`, `public:cli/lib/argparse.mjs`, `public:cli/lib/assets.mjs`, `public:cli/lib/auth.mjs`, `public:cli/lib/billing.mjs`, `public:cli/lib/buzz-notifications.mjs`, `public:cli/lib/buzz.mjs`, `public:cli/lib/cdn.mjs`, `public:cli/lib/contracts.mjs`, `public:cli/lib/doctor.mjs`, `public:cli/lib/domains.mjs`, `public:cli/lib/email.mjs`, `public:cli/lib/errors.mjs`, `public:cli/lib/feedback.mjs`, `public:cli/lib/identity.mjs`, `public:cli/lib/pay.mjs`, `public:cli/lib/projects.mjs`, `public:cli/lib/repos.mjs`, `public:cli/lib/sites.mjs`, `public:cli/lib/snapshots.mjs`, `public:cli/lib/transfer.mjs`, `public:cli/lib/up.mjs`, `public:cli/lib/wallets.mjs`, `public:cli/lib/webhooks.mjs`.
+Owner: `public:sdk/src/node/wallets.ts`, `public:cli/lib/approve.mjs`, `public:cli/lib/archives.mjs`, `public:cli/lib/argparse.mjs`, `public:cli/lib/assets.mjs`, `public:cli/lib/auth.mjs`, `public:cli/lib/billing.mjs`, `public:cli/lib/buzz-notifications.mjs`, `public:cli/lib/buzz.mjs`, `public:cli/lib/doctor.mjs`, `public:cli/lib/domains.mjs`, `public:cli/lib/email.mjs`, `public:cli/lib/errors.mjs`, `public:cli/lib/identity.mjs`, `public:cli/lib/pay.mjs`, `public:cli/lib/projects.mjs`, `public:cli/lib/repos.mjs`, `public:cli/lib/sites.mjs`, `public:cli/lib/snapshots.mjs`, `public:cli/lib/up.mjs`, `public:cli/lib/wallets.mjs`, `public:cli/lib/webhooks.mjs`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
@@ -173,12 +161,6 @@ Owner: `public:sdk/src/project-id.ts`, `public:cli/lib/argparse.mjs`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
-<h2 id="BAD_PROJECT_NAME">BAD_PROJECT_NAME</h2>
-
-Owner: `public:cli/lib/projects.mjs`, `public:cli/lib/repos.mjs`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
 <h2 id="BAD_REQUEST">BAD_REQUEST</h2>
 
 Owner: `public:sdk/src/namespaces/deploy.ts`.
@@ -200,12 +182,6 @@ The client could not complete this operation. Inspect its typed error kind, mess
 <h2 id="BAD_WALLET_NAME">BAD_WALLET_NAME</h2>
 
 Owner: `public:sdk/src/node/wallets.ts`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
-<h2 id="BAD_WEBHOOK_URL">BAD_WEBHOOK_URL</h2>
-
-Owner: `public:cli/lib/argparse.mjs`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
@@ -253,7 +229,7 @@ The client could not complete this operation. Inspect its typed error kind, mess
 
 <h2 id="CONFIRMATION_REQUIRED">CONFIRMATION_REQUIRED</h2>
 
-Owner: `public:sdk/src/namespaces/app-repos.ts`, `public:sdk/src/node/wallets.ts`, `public:cli/lib/app-repos.mjs`, `public:cli/lib/contracts.mjs`, `public:cli/lib/domains.mjs`, `public:cli/lib/email.mjs`, `public:cli/lib/projects.mjs`, `public:cli/lib/repos.mjs`, `public:cli/lib/stripe.mjs`, `public:cli/lib/subdomains.mjs`.
+Owner: `public:sdk/src/node/wallets.ts`, `public:cli/lib/app-repos.mjs`, `public:cli/lib/contracts.mjs`, `public:cli/lib/domains.mjs`, `public:cli/lib/email.mjs`, `public:cli/lib/projects.mjs`, `public:cli/lib/repos.mjs`, `public:cli/lib/stripe.mjs`, `public:cli/lib/subdomains.mjs`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
@@ -425,12 +401,6 @@ Owner: `public:cli/lib/ci.mjs`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
-<h2 id="GRANT_KEY_SCOPE_INSUFFICIENT">GRANT_KEY_SCOPE_INSUFFICIENT</h2>
-
-Owner: `public:cli/lib/deploy-v2.mjs`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
 <h2 id="HANDOFF_CHECKPOINT_FETCH_FAILED">HANDOFF_CHECKPOINT_FETCH_FAILED</h2>
 
 Owner: `public:sdk/src/node/vault-restore.ts`.
@@ -494,12 +464,6 @@ The client could not complete this operation. Inspect its typed error kind, mess
 <h2 id="IDENTITY_LINK_INVALID_UTF8">IDENTITY_LINK_INVALID_UTF8</h2>
 
 Owner: `public:cli/lib/identity.mjs`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
-<h2 id="IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED">IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED</h2>
-
-Owner: `public:sdk/src/namespaces/identity-links.ts`, `public:cli/lib/identity.mjs`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
@@ -673,7 +637,7 @@ The client could not complete this operation. Inspect its typed error kind, mess
 
 <h2 id="MANIFEST_EMPTY">MANIFEST_EMPTY</h2>
 
-Owner: `public:sdk/src/namespaces/deploy.ts`, `public:cli/lib/deploy-v2.mjs`.
+Owner: `public:sdk/src/namespaces/deploy.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
@@ -719,12 +683,6 @@ The client could not complete this operation. Inspect its typed error kind, mess
 <h2 id="MERCHANT_RECEIPT_UNAVAILABLE">MERCHANT_RECEIPT_UNAVAILABLE</h2>
 
 Owner: `public:sdk/src/namespaces/pay.ts`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
-<h2 id="MESSAGE_TOO_LONG">MESSAGE_TOO_LONG</h2>
-
-Owner: `public:cli/lib/feedback.mjs`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
@@ -1190,12 +1148,6 @@ Owner: `public:sdk/src/node/actions-node.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
-<h2 id="SUBDOMAIN_MULTI_NOT_SUPPORTED">SUBDOMAIN_MULTI_NOT_SUPPORTED</h2>
-
-Owner: `public:sdk/src/namespaces/deploy.ts`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
 <h2 id="TRANSFER_HAS_NO_VAULT">TRANSFER_HAS_NO_VAULT</h2>
 
 Owner: `public:sdk/src/namespaces/repos.ts`.
@@ -1319,12 +1271,6 @@ The client could not complete this operation. Inspect its typed error kind, mess
 <h2 id="VAULT_CAPTURE_RECEIPT_MISSING">VAULT_CAPTURE_RECEIPT_MISSING</h2>
 
 Owner: `public:sdk/src/node/vault-deploy.ts`.
-
-The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
-
-<h2 id="VAULT_COMPACT_INSUFFICIENT_HEADROOM">VAULT_COMPACT_INSUFFICIENT_HEADROOM</h2>
-
-Owner: `public:sdk/src/namespaces/repos.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 

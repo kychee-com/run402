@@ -16,7 +16,6 @@ import { walletAuthHeaders } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
 import {
-  assertAllowedValue,
   assertKnownFlags,
   flagValue,
   normalizeArgv,

@@ -912,8 +912,7 @@ async function main(argv, { onBackgroundWork } = {}) {
    * `compact()` (namespace, `sdk/src/namespaces/repos.ts`) already owns
    * the compaction headroom grant's open/close and single-flight refusal
    * (`VAULT_COMPACTION_IN_PROGRESS`) — this function only decides WHETHER
-   * and HOW to run the cycle, never re-implements those. `--force-headroom`
-   * is NEVER passed on this path (design D5) — an insufficient-headroom
+   * and HOW to run the cycle, never re-implements those. A storage-quota
    * refusal, a conflicting in-flight compaction, or any other failure all
    * degrade identically: one advisory line naming `run402 repos gc`, never
    * a thrown error, never a retry loop.

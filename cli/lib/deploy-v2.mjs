@@ -520,9 +520,6 @@ async function rehearseCmd(rawArgs) {
   // When --teardown is absent, omit it from the request body entirely — the
   // gateway defaults to on_pass (passed rehearsals delete their branch).
   const teardown = flagValue(args, "--teardown") ?? undefined;
-  if (teardown !== undefined && !["keep", "on_pass", "always"].includes(teardown)) {
-    fail({ code: "BAD_USAGE", message: "--teardown must be one of: on_pass, keep, always", details: { flag: "--teardown", value: teardown } });
-  }
   const project = flagValue(args, "--project") ?? undefined;
   // A grant key is a complete deploy credential and the gateway explicitly
   // supports rehearsing with one (the route rejects only CI sessions).
@@ -741,13 +738,6 @@ function parsePromoteArgs(args) {
       code: "BAD_USAGE",
       message: "deploy promote requires a release id (positional argument)",
       details: { example: "run402 deploy promote rel_abc123" },
-    });
-  }
-  if (typeof opts.releaseId !== "string" || !opts.releaseId.startsWith("rel_")) {
-    fail({
-      code: "BAD_USAGE",
-      message: `Invalid release id: '${opts.releaseId}' (expected rel_*)`,
-      details: { release_id: opts.releaseId },
     });
   }
 
@@ -1250,65 +1240,6 @@ async function deployCmd(args) {
     await mergeAstroReleaseSlice(spec, opts.dir);
   }
 
-  // Reject empty specs client-side. Without this guard,
-  // `run402 deploy --spec '{}'` (and `--manifest <empty>`) would silently
-  // send an empty ReleaseSpec to /apply/v1/plans with no signal that nothing
-  // was deployed.
-  //
-  // `deploy` is v2-only — only meaningful keys are the v2 ReleaseSpec
-  // shape (database, site, functions, secrets, subdomains, domains) plus
-  // the `assets` slice, which the Node manifest adapter accepts on its own
-  // (an assets-only manifest is a valid apply).
-  // For object-typed sections the "container is non-empty" check isn't enough
-  // — `functions:{replace:{}}` has one key but ships nothing. We recurse one
-  // level so any object whose own values are all empty containers is still
-  // empty. `site.replace` is the exception: an empty one is a real deploy.
-  const meaningful = ["database", "site", "functions", "secrets", "subdomains", "routes", "checks", "i18n", "assets"];
-  // A field set to null inside a section clears something (a role gate,
-  // `functions.patch.set.<name>.require_role: null`), so it is content, as the
-  // SDK counts it; a section that is itself null is not (`i18n` aside, below).
-  function hasContent(v, nested = false) {
-    if (v === undefined) return false;
-    if (v === null) return nested;
-    if (Array.isArray(v)) return v.length > 0;
-    if (typeof v === "object") {
-      const keys = Object.keys(v);
-      if (keys.length === 0) return false;
-      return keys.some((k) => hasContent(v[k], true));
-    }
-    if (typeof v === "string") return v.length > 0;
-    return true;
-  }
-  function hasDeployableSection(key, value) {
-    if (key === "routes" && value && typeof value === "object" && !Array.isArray(value) &&
-      Object.prototype.hasOwnProperty.call(value, "replace") && Array.isArray(value.replace)) {
-      return true;
-    }
-    // `i18n: null` clears the slice — that's a valid deploy on its own.
-    if (key === "i18n" && value === null) return true;
-    // An explicit `site.replace`, even `{}`, takes the static files offline.
-    if (key === "site" && value && typeof value === "object" && !Array.isArray(value) &&
-      value.replace && typeof value.replace === "object" && !Array.isArray(value.replace)) {
-      return true;
-    }
-    return hasContent(value);
-  }
-  const hasMeaningfulContent = executableManifest || (
-    spec && typeof spec === "object" && !Array.isArray(spec) &&
-    meaningful.some((key) => hasDeployableSection(key, spec[key]))
-  );
-  if (!hasMeaningfulContent) {
-    fail({
-      code: "MANIFEST_EMPTY",
-      message: `Manifest contains no deployable sections. Expected at least one of: ${meaningful.join(", ")}`,
-      hint: "Did you mean to write a 'site.replace' or 'database.migrations' block? See https://run402.com/schemas/manifest.v1.json",
-      details: {
-        field: source,
-        ...(manifestPath ? { path: manifestPath } : {}),
-        meaningful_keys: meaningful,
-      },
-    });
-  }
 
   const manifestProject = spec?.project ?? spec?.project_id;
   if (opts.project && manifestProject && manifestProject !== opts.project) {
@@ -1955,32 +1886,13 @@ async function listCmd(args) {
   });
   const opts = {
     project: parsed.flags["--project"] ?? null,
-    limit: parsed.flags["--limit"] === undefined ? null : parsePositiveInt(parsed.flags["--limit"], "--limit"),
+    limit: parsed.flags["--limit"] === undefined ? null : parseWholeNumber(parsed.flags["--limit"], "--limit"),
   };
 
   const project = resolveProjectId(opts.project);
-  // NOT ungated for grant keys, deliberately: /apply/v1/operations (list) is
-  // `apikeyAuth` only — unlike get/events/resume/promote, which accept a
-  // grant-key bearer. Listing every operation on a project is broader than
-  // the per-operation reads a deploy credential is scoped to. If this is
-  // ever widened, widen the ROUTE first, then this guard.
-  //
-  // The refusal is correct; the REMEDY must still be honest. Falling through
-  // to NO_WALLET would tell a grant-key holder to run `run402 init`, which
-  // is wrong for a credential that is wallet-less by design — the same
-  // misleading-remedy shape removed from the payment path in 4.11.2.
-  if (grantKeyFromEnv()) {
-    fail({
-      code: "GRANT_KEY_SCOPE_INSUFFICIENT",
-      message: "Listing deploy operations is not available to a grant key.",
-      hint: "Use `run402 deploy status <operation_id>`, `deploy events <operation_id>` or `deploy verify <operation_id>` for a specific operation, which a grant key CAN read. A full listing needs the project apikey or the owner wallet.",
-      details: { command: "deploy list", credential: "grant_key", route: "GET /apply/v1/operations" },
-      next_actions: [
-        { type: "run_command", command: "run402 deploy status <operation_id>", why: "Per-operation reads are within a grant key's deploy scope." },
-      ],
-    });
-  }
-  walletAuthHeaders("/apply/v1/operations");
+  // A grant key goes to the gateway like any other credential; the gateway
+  // decides whether it may list operations and its refusal is printed as given.
+  if (!grantKeyFromEnv()) walletAuthHeaders("/apply/v1/operations");
 
   try {
     const sdkOpts = { project };
@@ -2148,7 +2060,7 @@ async function releasesGetCmd(args) {
     project: parsed.flags["--project"] ?? null,
     siteLimit: parsed.flags["--site-limit"] === undefined
       ? null
-      : parsePositiveInt(parsed.flags["--site-limit"], "--site-limit"),
+      : parseWholeNumber(parsed.flags["--site-limit"], "--site-limit"),
   };
 
   const project = resolveProjectId(opts.project);
@@ -2177,7 +2089,7 @@ async function releasesActiveCmd(args) {
     project: parsed.flags["--project"] ?? null,
     siteLimit: parsed.flags["--site-limit"] === undefined
       ? null
-      : parsePositiveInt(parsed.flags["--site-limit"], "--site-limit"),
+      : parseWholeNumber(parsed.flags["--site-limit"], "--site-limit"),
   };
 
   const project = resolveProjectId(opts.project);
@@ -2206,20 +2118,13 @@ async function releasesDiffCmd(args) {
     project: parsed.flags["--project"] ?? null,
     from: parsed.flags["--from"] ?? null,
     to: parsed.flags["--to"] ?? null,
-    limit: parsed.flags["--limit"] === undefined ? null : parsePositiveInt(parsed.flags["--limit"], "--limit"),
+    limit: parsed.flags["--limit"] === undefined ? null : parseWholeNumber(parsed.flags["--limit"], "--limit"),
   };
   if (!opts.from || !opts.to) {
     fail({
       code: "BAD_USAGE",
       message: "Missing --from or --to release target.",
       hint: "run402 deploy releases diff --from empty --to active",
-    });
-  }
-  if (opts.to === "empty") {
-    fail({
-      code: "BAD_USAGE",
-      message: "--to cannot be empty. Use active or a release id.",
-      details: { flag: "--to", value: opts.to },
     });
   }
 
@@ -2402,6 +2307,19 @@ function expectPositionals(positionals, { command, min = 0, max = min, missing =
     });
   }
   return positionals;
+}
+
+// A count the gateway receives (--limit, --site-limit): the CLI checks only that
+// it is a whole number; any range is the gateway's to judge.
+function parseWholeNumber(value, flag) {
+  if (typeof value !== "string" || !/^\d+$/.test(value) || !Number.isSafeInteger(Number.parseInt(value, 10))) {
+    fail({
+      code: "BAD_USAGE",
+      message: `${flag} must be a whole number.`,
+      details: { flag, value },
+    });
+  }
+  return Number.parseInt(value, 10);
 }
 
 function parsePositiveInt(value, flag) {

@@ -311,7 +311,6 @@ Examples:
 `,
 };
 
-const FINANCE_WINDOWS = new Set(["24h", "7d", "30d", "90d"]);
 
 async function quote() {
   try {
@@ -353,34 +352,6 @@ async function provision(args) {
       details: { field: "--org" },
       hint: "Pass an org id (run402 orgs list), or omit --org for the cold-start path.",
     });
-  }
-  // Validate --name when provided. Omitted --name lets the server pick a
-  // default. The same envelope should also be enforced server-side.
-  if (opts.name !== undefined) {
-    if (opts.name === "") {
-      fail({
-        code: "BAD_PROJECT_NAME",
-        message: "--name must not be empty.",
-        details: { field: "--name" },
-        hint: "Provide a 1-128 character name, or omit --name to use the server-assigned default.",
-      });
-    }
-    if (opts.name.length > 128) {
-      fail({
-        code: "BAD_PROJECT_NAME",
-        message: `--name must be 1-128 characters, got ${opts.name.length}.`,
-        details: { field: "--name", length: opts.name.length, max: 128 },
-      });
-    }
-    // eslint-disable-next-line no-control-regex
-    if (/[\x00-\x1f\x7f]/.test(opts.name)) {
-      fail({
-        code: "BAD_PROJECT_NAME",
-        message: "--name contains control characters (newline, tab, etc).",
-        details: { field: "--name" },
-        hint: "Project names should be a single-line label.",
-      });
-    }
   }
   // Aggressive early exit when no local wallet is configured — but only when
   // there's also no sign-in session, since a wallet-less person provisions
@@ -610,19 +581,11 @@ async function tenantPayments(projectId, args = []) {
   const after = flagValue(args, "--after") ?? undefined;
   const limitFlag = flagValue(args, "--limit");
   const limit = limitFlag === null ? undefined : Number(limitFlag);
-  if (limitFlag !== null && (!Number.isInteger(limit) || limit <= 0 || limit > 200)) {
+  if (limitFlag !== null && !Number.isInteger(limit)) {
     fail({
       code: "BAD_FLAG",
-      message: `--limit must be an integer from 1 to 200; got ${limitFlag}.`,
+      message: `--limit must be a whole number; got ${limitFlag}.`,
       details: { flag: "--limit", value: limitFlag },
-    });
-  }
-  const allowed = new Set(["settling", "settled", "settle_failed", "ambiguous"]);
-  if (status !== undefined && !allowed.has(status)) {
-    fail({
-      code: "BAD_FLAG",
-      message: `--status must be one of settling, settled, settle_failed, ambiguous; got ${status}.`,
-      details: { flag: "--status", value: status },
     });
   }
   try {
@@ -734,9 +697,6 @@ async function sqlBatchCmd(projectId, batchFile, transaction, others) {
   if (others.query || others.file || others.paramsRaw) {
     fail({ code: "BAD_USAGE", message: "--batch takes its statements from the file; drop the inline query, --file, and --params." });
   }
-  if (transaction !== null && transaction !== "all" && transaction !== "each") {
-    fail({ code: "BAD_USAGE", message: "--transaction must be all or each." });
-  }
   validateRegularFile(batchFile, "--batch");
   let parsed;
   try {
@@ -745,7 +705,7 @@ async function sqlBatchCmd(projectId, batchFile, transaction, others) {
     fail({ code: "BAD_USAGE", message: `--batch ${batchFile} is not valid JSON: ${err.message}` });
   }
   const statements = Array.isArray(parsed) ? parsed : parsed?.statements;
-  if (!Array.isArray(statements) || statements.length === 0) {
+  if (!Array.isArray(statements)) {
     fail({
       code: "BAD_USAGE",
       message: "--batch expects a JSON array of { \"sql\": \"...\", \"params\": [...] } statements.",
@@ -822,13 +782,6 @@ function adminCookieFromEnv() {
 
 async function costs(projectId, args = []) {
   const window = flagValue(args, "--window") ?? "30d";
-  if (!FINANCE_WINDOWS.has(window)) {
-    fail({
-      code: "BAD_FLAG",
-      message: `--window must be one of 24h, 7d, 30d, 90d; got ${window}.`,
-      details: { flag: "--window", value: window, allowed: [...FINANCE_WINDOWS] },
-    });
-  }
   const cookie = adminCookieFromEnv();
   try {
     const data = await getSdk().admin.getProjectFinance(projectId, {

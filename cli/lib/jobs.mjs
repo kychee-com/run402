@@ -10,11 +10,11 @@ import {
   assertKnownFlags,
   flagValue,
   normalizeArgv,
-  parseIntegerFlag,
   positionalArgs,
   requirePositionalCount,
   validateRegularFile,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
 const HELP = `run402 jobs — Submit and inspect platform-managed jobs
@@ -274,7 +274,7 @@ async function logs(jobId, args = []) {
   const opts = {};
   const tail = flagValue(parsed, "--tail");
   const since = flagValue(parsed, "--since");
-  if (tail !== null) opts.tail = parseIntegerFlag("--tail", tail, { min: 1, max: 1000 });
+  if (tail !== null) opts.tail = parseIntegerArg("--tail", tail);
   if (since !== null) opts.since = parseSinceIsoFlag("--since", since);
 
   try {

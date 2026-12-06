@@ -155,13 +155,6 @@ describe("run402 snapshots", () => {
     assert.match(out.confirm_command, /--confirm "tok_1" --release snapshot --json$/);
   });
 
-  it("refuses an unknown --release value", async () => {
-    captureStart();
-    await assert.rejects(() => run("restore", ["snap_1", "--project", "prj_snap", "--release", "latest"]), /process\.exit\(1\)/);
-    captureStop();
-    assert.equal(calls.length, 0);
-  });
-
   it("confirms, waits for the result, and prints the live release", async () => {
     captureStart();
     await run("restore", ["snap_1", "--project", "prj_snap", "--release", "snapshot", "--confirm", "tok_1"]);

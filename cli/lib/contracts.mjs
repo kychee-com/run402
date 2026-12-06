@@ -1,13 +1,11 @@
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail, parseFlagJson } from "./sdk-errors.mjs";
 import {
-  assertAllowedValue,
   assertKnownFlags,
   flagValue,
   normalizeArgv,
   positionalArgs,
   resolveProjectSelector,
-  validateEvmAddress,
   failUnknownSubcommand,
 } from "./argparse.mjs";
 
@@ -214,15 +212,6 @@ Examples:
 function hasFlag(args, flag) {
   return args.includes(flag);
 }
-function validateWeiFlag(flag, value) {
-  if (!/^\d+$/.test(String(value))) {
-    fail({
-      code: "BAD_FLAG",
-      message: `${flag} must be a decimal non-negative integer string in wei`,
-      details: { flag, value: String(value) },
-    });
-  }
-}
 
 async function provisionSigner(projectId, args) {
   const parsedArgs = normalizeArgv(args);
@@ -239,9 +228,7 @@ async function provisionSigner(projectId, args) {
       message: "Missing --chain (base-mainnet or base-sepolia)",
     });
   }
-  assertAllowedValue(chain, ["base-mainnet", "base-sepolia"], "--chain");
   const recovery = flagValue(parsedArgs, "--recovery");
-  if (recovery) validateEvmAddress(recovery, "--recovery");
   // Soft default of one signer — confirm if project already has one.
   let activeSigners = null;
   try {
@@ -316,7 +303,6 @@ async function setRecovery(projectId, signerId, args) {
       message: "Provide --address 0x... or --clear",
     });
   }
-  if (address) validateEvmAddress(address, "--address");
   try {
     await getSdk().contracts.setRecovery(projectId, signerId, clear ? null : address);
     console.log(JSON.stringify({ signer_id: signerId, recovery_address: clear ? null : address, updated: true }));
@@ -337,7 +323,6 @@ async function setAlert(projectId, signerId, args) {
   if (!threshold) {
     fail({ code: "BAD_USAGE", message: "Missing --threshold-wei <n>" });
   }
-  validateWeiFlag("--threshold-wei", threshold);
   try {
     await getSdk().contracts.setLowBalanceAlert(projectId, signerId, threshold);
     console.log(JSON.stringify({ signer_id: signerId, threshold_wei: threshold, updated: true }));
@@ -368,11 +353,8 @@ async function call(projectId, signerId, args) {
       hint: "Cost: chain gas + $0.000005 signing fee.",
     });
   }
-  assertAllowedValue(chain, ["base-mainnet", "base-sepolia"], "--chain");
-  if (value !== null) validateWeiFlag("--value-wei", value);
   const abiFragment = parseFlagJson("--abi", abi);
   const callArgs = parseFlagJson("--args", argsJson);
-  validateEvmAddress(to, "--to");
   try {
     const data = await getSdk().contracts.call(projectId, {
       signerId,
@@ -429,11 +411,6 @@ async function transfersCreate(projectId, signerId, args) {
       message: "Required flags: --to, --amount.",
       hint: "--amount is in the asset's base units as a decimal string (USDC: 6 decimals, so 100000 is $0.10). Cost: one $0.000005 signing fee, no gas.",
     });
-  }
-  assertAllowedValue(chain, ["base-mainnet", "base-sepolia"], "--chain");
-  validateEvmAddress(to, "--to");
-  if (!/^[1-9][0-9]*$/.test(amount)) {
-    fail({ code: "BAD_USAGE", message: "--amount must be a positive integer in the asset's base units." });
   }
   try {
     const data = await getSdk().contracts.transfer(projectId, {
@@ -492,8 +469,6 @@ async function deploy(projectId, signerId, args) {
       hint: "Cost: chain gas + $0.000005 signing fee. Returns deterministic CREATE address synchronously.",
     });
   }
-  assertAllowedValue(chain, ["base-mainnet", "base-sepolia"], "--chain");
-  if (value !== null) validateWeiFlag("--value-wei", value);
   try {
     const data = await getSdk().contracts.deploy(projectId, {
       signerId,
@@ -527,10 +502,8 @@ async function read(args) {
       message: "Required flags: --chain, --to, --abi, --fn, --args",
     });
   }
-  assertAllowedValue(chain, ["base-mainnet", "base-sepolia"], "--chain");
   const abiFragment = parseFlagJson("--abi", abi);
   const callArgs = parseFlagJson("--args", argsJson);
-  validateEvmAddress(to, "--to");
   try {
     const data = await getSdk().contracts.read({
       chain,
@@ -576,7 +549,6 @@ async function drain(projectId, signerId, args) {
       hint: "Cost: chain gas + $0.000005 signing fee.",
     });
   }
-  validateEvmAddress(to, "--to");
   try {
     const data = await getSdk().contracts.drain(projectId, signerId, to);
     console.log(JSON.stringify(data, null, 2));

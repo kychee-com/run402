@@ -17,6 +17,7 @@ import {
   positionalArgs,
   requirePositionalCount,
   failUnknownSubcommand,
+  parseIntegerArg,
 } from "./argparse.mjs";
 
 const HELP = `run402 buzz notifications — route project events into a Buzz community channel
@@ -133,12 +134,6 @@ function narrateAuthorization(authorization) {
   console.error("  Then run `run402 buzz notifications test <buzzper_id> --wait` to verify it landed.");
 }
 
-function assertHexPubkey(value, flag) {
-  if (!/^[0-9a-f]{64}$/i.test(String(value).trim())) {
-    fail({ code: "BAD_FLAG", message: `${flag} must be a 64-hex Buzz pubkey`, details: { flag } });
-  }
-}
-
 /**
  * `run402 buzz notifications on-call <buzzper_id> --agent <hex> | --clear` —
  * set or clear the agent a crash or platform incident pages. Reads the route
@@ -162,7 +157,6 @@ async function onCall(args) {
   if (clearing && name !== null) {
     fail({ code: "BAD_FLAG", message: "--name goes with --agent, not --clear", details: { flag: "--name" } });
   }
-  if (!clearing) assertHexPubkey(agent, "--agent");
   try {
     const sdk = getSdk();
     const current = await sdk.buzz.notifications.get(routeId);
@@ -218,9 +212,6 @@ async function projects(args) {
     const scope = new Set(current.project_ids ?? []);
     if (add !== null) scope.add(add);
     if (remove !== null) scope.delete(remove);
-    if (scope.size === 0) {
-      fail({ code: "BAD_FLAG", message: "a route keeps at least one project; revoke the route instead of emptying it", details: { flag: "--remove" } });
-    }
     const updated = await sdk.buzz.notifications.update(routeId, { projectIds: Array.from(scope) }, current.revision);
     out(updated);
     console.error(`Route scope is now ${updated.project_ids.length} project(s): ${updated.project_ids.join(", ")}. Only facts occurring from now on are delivered — nothing is replayed.`);
@@ -249,9 +240,6 @@ async function scope(args) {
     fail({ code: "BAD_FLAG", message: "pass exactly one of --org or --listed", details: { flag: "--org" } });
   }
   const projectIds = flagValues(a, "--project");
-  if (org && projectIds.length) {
-    fail({ code: "BAD_FLAG", message: "--project goes with --listed; an org-wide route needs no list", details: { flag: "--project" } });
-  }
   try {
     const sdk = getSdk();
     const current = await sdk.buzz.notifications.get(routeId);
@@ -276,18 +264,11 @@ async function configure(args) {
   const includeOrgEvents = a.includes("--include-org-events");
   const allProjects = a.includes("--all-projects");
   const onCall = flagValue(a, "--on-call");
-  if (onCall !== null) assertHexPubkey(onCall, "--on-call");
   const onCallName = flagValue(a, "--on-call-name");
-  if (onCallName !== null && onCall === null) {
-    fail({ code: "BAD_FLAG", message: "--on-call-name goes with --on-call", details: { flag: "--on-call-name" } });
-  }
   requirePositionalCount(positionalArgs(a, valueFlags), valueFlags, {
     min: 0, max: 0, command: "run402 buzz notifications configure", missing: "",
   });
   const projectIds = flagValues(a, "--project");
-  if (projectIds.length === 0 && !allProjects) {
-    fail({ code: "BAD_FLAG", message: "--project is required at least once, or pass --all-projects to route every project the organization owns", details: { flag: "--project" } });
-  }
   const eventTypes = flagValues(a, "--event-type");
   const eventClasses = flagValues(a, "--event-class");
   try {
@@ -394,7 +375,7 @@ async function deliveries(args) {
   try {
     out(await getSdk().buzz.notifications.deliveries(positionals[0], {
       ...(flagValue(a, "--limit") != null
-        ? { limit: parseIntegerFlag("--limit", flagValue(a, "--limit"), { min: 1, max: 200 }) }
+        ? { limit: parseIntegerArg("--limit", flagValue(a, "--limit")) }
         : {}),
       ...(flagValue(a, "--cursor") ? { cursor: flagValue(a, "--cursor") } : {}),
       ...(flagValue(a, "--delivery") ? { deliveryId: flagValue(a, "--delivery") } : {}),

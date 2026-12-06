@@ -167,43 +167,17 @@ function normalizeReceiveStrategy(value) {
     "full-receive-takeover": "full_receive_takeover",
     full_receive_takeover: "full_receive_takeover",
   };
-  const normalized = map[value];
-  if (!normalized) {
-    fail({
-      code: "BAD_FLAG",
-      message: "--receive-strategy must be one of: auto, outbound-only, forwarding, subdomain, full-mx.",
-      details: { flag: "--receive-strategy", value },
-    });
-  }
-  return normalized;
+  // A spelling the CLI does not know passes through; the gateway judges it.
+  return map[value] ?? value;
 }
 
 function parseMailboxAddressMode(value) {
   if (!value) return null;
-  const allowed = ["primary", "alias", "managed", "none"];
-  if (value.includes(",") || !allowed.includes(value)) {
-    fail({
-      code: "BAD_FLAG",
-      message: "--mailbox-addresses must be one of: primary, alias, managed, none.",
-      hint: "Use `--mailbox-addresses primary --addresses info,legal`, not `--mailbox-addresses info,legal`.",
-      details: { flag: "--mailbox-addresses", value, replacement_flag: "--addresses" },
-    });
-  }
   return value;
 }
 
-const MAILBOX_SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
-
 function parseCatchAll(value) {
   if (value === undefined || value === null) return null;
-  if (!MAILBOX_SLUG_RE.test(value)) {
-    fail({
-      code: "BAD_FLAG",
-      message: "--catch-all must be a mailbox slug (lowercase letters, digits, hyphens).",
-      hint: "Use the slug of an active mailbox of the project, e.g. --catch-all letters.",
-      details: { flag: "--catch-all", value },
-    });
-  }
   return value;
 }
 
@@ -226,16 +200,7 @@ function desiredFromConnectFlags(domain, parsed) {
   const desired = {};
   const authority = flagValue(parsed, "--authority");
   if (authority) {
-    const wire = CONNECT_AUTHORITY_WIRE[authority];
-    if (!wire) {
-      fail({
-        code: "BAD_FLAG",
-        message: "--authority on connect must be manual-dns or hosted-zone.",
-        hint: "auto, provider-connect, and delegated-subdomain select how an apply runs; use them on `run402 domains apply`.",
-        details: { flag: "--authority", value: authority },
-      });
-    }
-    desired.authority = wire;
+    desired.authority = CONNECT_AUTHORITY_WIRE[authority] ?? authority;
   }
   const web = parsed.includes("--web") || flagValue(parsed, "--web-target") || parsed.includes("--primary-web") || parsed.includes("--web-alias");
   if (web) {
@@ -250,17 +215,7 @@ function desiredFromConnectFlags(domain, parsed) {
   const emailReceive = parsed.includes("--email-receive");
   const catchAll = parseCatchAll(flagValue(parsed, "--catch-all"));
   let mailboxMode = parseMailboxAddressMode(flagValue(parsed, "--mailbox-addresses"));
-  if (catchAll) {
-    if (mailboxMode && mailboxMode !== "primary") {
-      fail({
-        code: "BAD_FLAG",
-        message: "--catch-all needs --mailbox-addresses primary (or no --mailbox-addresses).",
-        hint: "A catch-all receives beside all mailboxes at their slugs; drop --mailbox-addresses or set it to primary.",
-        details: { flag: "--catch-all", conflicting_flag: "--mailbox-addresses", value: mailboxMode },
-      });
-    }
-    mailboxMode = "primary";
-  }
+  if (catchAll && !mailboxMode) mailboxMode = "primary";
   if (emailSend || emailReceive || mailboxMode) {
     const email = {};
     if (emailSend) email.send = { enabled: true };
@@ -277,13 +232,6 @@ function desiredFromConnectFlags(domain, parsed) {
     }
     if (mailboxMode) {
       const locals = parseAddresses(flagValue(parsed, "--addresses"));
-      if ((mailboxMode === "primary" || mailboxMode === "alias") && locals.length === 0 && !catchAll) {
-        fail({
-          code: "BAD_FLAG",
-          message: "--addresses is required when --mailbox-addresses is primary or alias.",
-          details: { flag: "--addresses", domain },
-        });
-      }
       const create = parsed.includes("--create-mailboxes")
         ? true
         : parsed.includes("--no-create-mailboxes") ? false : false;
@@ -298,26 +246,11 @@ function desiredFromConnectFlags(domain, parsed) {
       };
     }
     const activation = flagValue(parsed, "--activation");
-    if (activation) {
-      if (!["automatic_when_ready", "manual"].includes(activation)) {
-        fail({
-          code: "BAD_FLAG",
-          message: "--activation must be automatic_when_ready or manual.",
-          details: { flag: "--activation", value: activation },
-        });
-      }
-      email.activation = activation;
-    }
+    if (activation) email.activation = activation;
     desired.email = email;
   }
 
-  if (!desired.web && !desired.email) {
-    fail({
-      code: "BAD_USAGE",
-      message: "No desired domain capability selected.",
-      hint: "Use --web, --email-send, --email-receive, --mailbox-addresses, and/or --catch-all.",
-    });
-  }
+
   return desired;
 }
 

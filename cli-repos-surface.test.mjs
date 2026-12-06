@@ -317,12 +317,12 @@ mock.module("./cli/lib/sdk.mjs", {
           calls.push({ method: "repos.compact", target });
           return (impl.compact ?? (async () => ({
             generation: "0000000000000001", head_sha256: "aa", form: "checkpoint", maintenance_lease_id: null, cutoff_bound: true, covered_refs: 1, covered_roots: 0,
-            headroom: { pool_used_bytes: 100, pool_limit_bytes: 1000, vault_source_bytes: 50, projected_transient_bytes: 150, ok: true, overridden: false },
+            headroom: { pool_used_bytes: 100, pool_limit_bytes: 1000, vault_source_bytes: 50, projected_transient_bytes: 150, ok: true },
           })))(target);
         },
         compactHeadroom: async (target) => {
           calls.push({ method: "repos.compactHeadroom", target });
-          return (impl.compactHeadroom ?? (async () => ({ pool_used_bytes: 100, pool_limit_bytes: 1000, vault_source_bytes: 50, projected_transient_bytes: 150, ok: true, overridden: false })))(target);
+          return (impl.compactHeadroom ?? (async () => ({ pool_used_bytes: 100, pool_limit_bytes: 1000, vault_source_bytes: 50, projected_transient_bytes: 150, ok: true })))(target);
         },
         prune: async (opts) => {
           calls.push({ method: "repos.prune", opts });
@@ -645,10 +645,11 @@ describe("run402 repos create — provision + allocate + scaffold, zero deploy c
     assert.ok(payload.next_actions.find((a) => a.type === "set_org_slug"));
   });
 
-  it("refuses an empty name before ever calling the SDK", async () => {
-    const envelope = await expectFailure("create", [""]);
-    assert.equal(envelope.code, "BAD_PROJECT_NAME");
-    assert.equal(calls.length, 0);
+  it("passes an explicit name through to provision unchanged; the gateway judges it", async () => {
+    await ok("create", ["", "--org", ORG]);
+    const provisionCall = calls.find((c) => c.method === "projects.provision");
+    assert.ok(provisionCall);
+    assert.equal(provisionCall.input.name, "");
   });
 });
 
@@ -1120,9 +1121,10 @@ describe("run402 repos capture --dry-run — flood fix (dogfood item 1)", () => 
 });
 
 describe("run402 repos policy", () => {
-  it("requires --reason for grandfathered", async () => {
-    const envelope = await expectFailure("policy", ["grandfathered", "--project", PROJECT]);
-    assert.equal(envelope.code, "BAD_USAGE");
+  it("grandfathered without --reason still calls setPolicy; the gateway judges the reason", async () => {
+    await ok("policy", ["grandfathered", "--project", PROJECT]);
+    const call = calls.find((c) => c.method === "repos.setPolicy");
+    assert.ok(call);
   });
 
   it("required needs no reason and calls setPolicy", async () => {
@@ -1365,16 +1367,14 @@ describe("run402 repos gc — transient-storage headroom disclosure (vault-compa
   it("carries the headroom block on the planning half, even when everything fits", async () => {
     const payload = await ok("gc", ["--project", PROJECT]);
     assert.deepEqual(payload.headroom, {
-      pool_used_bytes: 100, pool_limit_bytes: 1000, vault_source_bytes: 50, projected_transient_bytes: 150, ok: true, overridden: false,
+      pool_used_bytes: 100, pool_limit_bytes: 1000, vault_source_bytes: 50, projected_transient_bytes: 150, ok: true,
     });
   });
 
-  it("--force-headroom reaches the SDK as ignoreHeadroom, and is absent without the flag", async () => {
-    await ok("gc", ["--project", PROJECT, "--force-headroom"]);
-    assert.equal(calls.find((c) => c.method === "repos.compact").target.ignoreHeadroom, true);
-    calls.length = 0;
-    await ok("gc", ["--project", PROJECT]);
-    assert.equal(calls.find((c) => c.method === "repos.compact").target.ignoreHeadroom, undefined);
+  it("the removed --force-headroom flag is refused as unknown, before compaction", async () => {
+    const envelope = await expectFailure("gc", ["--project", PROJECT, "--force-headroom"]);
+    assert.equal(envelope.code, "UNKNOWN_FLAG");
+    assert.equal(calls.find((c) => c.method === "repos.compact"), undefined);
   });
 
   it("discloses headroom on the --submit half too, where no compaction runs", async () => {
@@ -1650,9 +1650,9 @@ describe("run402 repos handoff — mint a single-use Handoff Key (design D3/D10)
     assert.equal(call.input.ttlSeconds, 600);
   });
 
-  it("--ttl out of range is refused locally, before the SDK is ever called", async () => {
+  it("--ttl that is not an integer is refused locally, before the SDK is ever called", async () => {
     const notePath = writeNoteFile({ summary: "wip" });
-    const envelope = await expectFailure("handoff", ["--project", PROJECT, "--note-file", notePath, "--ttl", "10"]);
+    const envelope = await expectFailure("handoff", ["--project", PROJECT, "--note-file", notePath, "--ttl", "soon"]);
     assert.equal(envelope.code, "BAD_FLAG");
     assert.equal(calls.find((c) => c.method === "repos.handoff"), undefined);
   });
@@ -1951,9 +1951,9 @@ describe("run402 repos invite — mint a single-use Invite Key (kygit-invite des
     assert.equal(call.input.ttlSeconds, 600);
   });
 
-  it("--ttl out of range is refused locally, before the SDK is ever called", async () => {
+  it("--ttl that is not an integer is refused locally, before the SDK is ever called", async () => {
     const notePath = writeNoteFile({ summary: "wip" });
-    const envelope = await expectFailure("invite", ["--project", PROJECT, "--note-file", notePath, "--ttl", "10"]);
+    const envelope = await expectFailure("invite", ["--project", PROJECT, "--note-file", notePath, "--ttl", "soon"]);
     assert.equal(envelope.code, "BAD_FLAG");
     assert.equal(calls.find((c) => c.method === "repos.invite"), undefined);
   });

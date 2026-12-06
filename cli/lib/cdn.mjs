@@ -97,13 +97,6 @@ async function waitFresh(argv) {
   if (opts.positional.length === 0) die("URL required");
   const url = opts.positional[0];
   if (!opts.sha) die("--sha is required");
-  if (!/^[a-fA-F0-9]{64}$/.test(opts.sha)) {
-    fail({
-      code: "BAD_FLAG",
-      message: "--sha must be a 64-character hex SHA-256 digest",
-      details: { flag: "--sha", value: opts.sha },
-    });
-  }
 
   const timeoutMs = (opts.timeout ?? 60) * 1000;
   try {

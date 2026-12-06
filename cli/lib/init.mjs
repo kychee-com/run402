@@ -202,9 +202,6 @@ export async function run(args = []) {
   const parsedName = parseValueFlag(args, "--name");
   args = parsedName.args;
   const displayName = parsedName.value;
-  if (displayName !== undefined && displayName.trim() === "") {
-    fail({ code: "BAD_USAGE", message: "--name requires a non-empty value.", details: { flag: "--name" } });
-  }
 
   const onLine = (line) => console.error(line);
   const parsedApiBase = parseApiBaseFlag(args);
