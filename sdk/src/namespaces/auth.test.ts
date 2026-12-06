@@ -76,6 +76,21 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+const GATEWAY_REFUSAL = {
+  message: "The gateway refused the value.",
+  code: "VALIDATION_FAILED",
+  next_actions: [{ type: "edit_request", why: "The gateway refused the value." }],
+};
+
+/** The gateway's 400 reaches the caller as an ApiError with its code and next_actions. */
+function isGatewayRefusal(err: unknown): boolean {
+  assert.ok(err instanceof ApiError);
+  assert.equal(err.status, 400);
+  assert.equal(err.code, "VALIDATION_FAILED");
+  assert.deepEqual(err.nextActions, GATEWAY_REFUSAL.next_actions);
+  return true;
+}
+
 describe("auth.settings", () => {
   it("PATCHes /auth/v1/settings with the body and service-key bearer", async () => {
     const { fetch, calls } = mockFetch(() => jsonResponse({ ok: true }));
@@ -253,20 +268,29 @@ describe("auth.settings", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("rejects unknown settings keys before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for unknown auth setting");
-    });
+  it("sends an unknown settings key and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "Unknown auth settings field: allow_passwrod_login",
+      code: "VALIDATION_FAILED",
+      details: { unknown_fields: ["allow_passwrod_login"] },
+      next_actions: [{ type: "edit_request", why: "Use one of the accepted auth settings fields." }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
     const sdk = makeSdk(makeCreds(), fetch);
 
     await assert.rejects(
       sdk.auth.settings("prj_known", { allow_passwrod_login: true } as any),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "updating auth settings" &&
-        /Unknown auth settings field: allow_passwrod_login/.test(err.message),
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.deepEqual(err.details, envelope.details);
+        assert.deepEqual(err.nextActions, envelope.next_actions);
+        return true;
+      },
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { allow_passwrod_login: true });
   });
 
   it("throws ProjectCredentialNotFound for missing local credentials before hitting the network", async () => {
@@ -453,7 +477,7 @@ describe("auth.requestMagicLink", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("rejects malformed email, redirect URL, and intent before requesting", async () => {
+  it("sends malformed email, redirect URL, and intent and surfaces the gateway's refusal", async () => {
     const invalid: MagicLinkOptions[] = [
       { email: "not an email", redirectUrl: "https://app.example.com/callback" },
       { email: "user@example.com", redirectUrl: "javascript:alert(1)" },
@@ -461,21 +485,17 @@ describe("auth.requestMagicLink", () => {
     ];
 
     for (const opts of invalid) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error("unexpected fetch for invalid magic-link options");
-      });
+      const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
       const sdk = makeSdk(makeCreds(), fetch);
-      await assert.rejects(
-        sdk.auth.requestMagicLink("prj_known", opts),
-        (err: unknown) =>
-          err instanceof LocalError &&
-          err.context === "requesting magic link",
-      );
-      assert.equal(calls.length, 0);
+      await assert.rejects(sdk.auth.requestMagicLink("prj_known", opts), isGatewayRefusal);
+      assert.equal(calls.length, 1);
+      const body = JSON.parse(String(calls[0]!.body));
+      assert.equal(body.email, opts.email);
+      assert.equal(body.redirect_url, opts.redirectUrl);
     }
   });
 
-  it("rejects link/both without redirect and unknown delivery before requesting", async () => {
+  it("sends link/both without redirect and unknown delivery and surfaces the gateway's refusal", async () => {
     const invalid = [
       { email: "user@example.com", delivery: "link" },
       { email: "user@example.com", delivery: "both" },
@@ -483,15 +503,11 @@ describe("auth.requestMagicLink", () => {
     ];
 
     for (const opts of invalid) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error("unexpected fetch for invalid delivery options");
-      });
+      const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
       const sdk = makeSdk(makeCreds(), fetch);
-      await assert.rejects(
-        sdk.auth.requestMagicLink("prj_known", opts as any),
-        (err: unknown) => err instanceof LocalError && err.context === "requesting magic link",
-      );
-      assert.equal(calls.length, 0);
+      await assert.rejects(sdk.auth.requestMagicLink("prj_known", opts as any), isGatewayRefusal);
+      assert.equal(calls.length, 1);
+      assert.equal(JSON.parse(String(calls[0]!.body)).delivery, opts.delivery);
     }
   });
 });
@@ -606,19 +622,29 @@ describe("auth.verifyEmailCode", () => {
     assert.equal(calls.length, 1);
   });
 
-  it("rejects malformed handles and codes before requesting", async () => {
+  it("sends malformed handles and codes and surfaces the gateway's refusal", async () => {
     const invalid = [
       { challengeId: "not-a-uuid", code: "123456" },
       { challengeId: "123e4567-e89b-42d3-a456-426614174000", code: "12345" },
       { challengeId: "123e4567-e89b-42d3-a456-426614174000", code: "12x456" },
     ];
     for (const opts of invalid) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error("unexpected fetch for invalid email code");
-      });
+      const envelope = {
+        message: "code must be exactly six digits",
+        code: "VALIDATION_FAILED",
+        next_actions: [{ type: "edit_request", why: "code must be exactly six digits" }],
+      };
+      const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
       const sdk = makeSdk(makeCreds(), fetch);
-      await assert.rejects(sdk.auth.verifyEmailCode("prj_known", opts), LocalError);
-      assert.equal(calls.length, 0);
+      await assert.rejects(sdk.auth.verifyEmailCode("prj_known", opts), (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.deepEqual(err.nextActions, envelope.next_actions);
+        return true;
+      });
+      assert.equal(calls.length, 1);
+      assert.deepEqual(JSON.parse(String(calls[0]!.body)), { challenge_id: opts.challengeId, code: opts.code });
     }
   });
 });
@@ -680,16 +706,26 @@ describe("auth.createTestSession", () => {
   });
 
   for (const label of ["Alice", "alice@example.com", "-alice", "", "a".repeat(33)]) {
-    it(`refuses label ${JSON.stringify(label)} before requesting`, async () => {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error("unexpected fetch for an invalid label");
-      });
+    it(`sends label ${JSON.stringify(label)} and surfaces the gateway's INVALID_LABEL`, async () => {
+      const envelope = {
+        message: "label must match ^[a-z0-9][a-z0-9-]{0,31}$",
+        code: "INVALID_LABEL",
+        next_actions: [{ type: "edit_request", why: "label must match ^[a-z0-9][a-z0-9-]{0,31}$" }],
+      };
+      const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
       const sdk = makeSdk(makeCreds(), fetch);
       await assert.rejects(
         sdk.auth.createTestSession("prj_known", { label }),
-        (err: unknown) => err instanceof LocalError && err.context === "minting test session",
+        (err: unknown) => {
+          assert.ok(err instanceof ApiError);
+          assert.equal(err.status, 400);
+          assert.equal(err.code, "INVALID_LABEL");
+          assert.deepEqual(err.nextActions, envelope.next_actions);
+          return true;
+        },
       );
-      assert.equal(calls.length, 0);
+      assert.equal(calls.length, 1);
+      assert.deepEqual(JSON.parse(String(calls[0]!.body)), { label });
     });
   }
 
@@ -727,16 +763,12 @@ describe("auth.getUser", () => {
     assert.equal(calls[0]!.headers["Authorization"], "Bearer service_xxx");
   });
 
-  it("rejects a malformed email before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for an invalid lookup");
-    });
+  it("sends a malformed email and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(makeCreds(), fetch);
-    await assert.rejects(
-      sdk.auth.getUser("prj_known", { email: "not an email" }),
-      (err: unknown) => err instanceof LocalError && err.context === "looking up auth user",
-    );
-    assert.equal(calls.length, 0);
+    await assert.rejects(sdk.auth.getUser("prj_known", { email: "not an email" }), isGatewayRefusal);
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0]!.url).searchParams.get("email"), "not an email");
   });
 });
 
@@ -773,31 +805,25 @@ describe("auth.createUser", () => {
     });
   });
 
-  it("rejects malformed email and redirect URL before requesting", async () => {
+  it("sends malformed email and redirect URL and surfaces the gateway's refusal", async () => {
     const invalid: CreateAuthUserOptions[] = [
       { email: "not an email" },
       { email: "admin@example.com", redirectUrl: "javascript:alert(1)" },
     ];
 
     for (const opts of invalid) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error("unexpected fetch for invalid admin user options");
-      });
+      const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
       const sdk = makeSdk(makeCreds(), fetch);
-      await assert.rejects(
-        sdk.auth.createUser("prj_known", opts),
-        (err: unknown) =>
-          err instanceof LocalError &&
-          err.context === "creating auth user",
-      );
-      assert.equal(calls.length, 0);
+      await assert.rejects(sdk.auth.createUser("prj_known", opts), isGatewayRefusal);
+      assert.equal(calls.length, 1);
+      const body = JSON.parse(String(calls[0]!.body));
+      assert.equal(body.email, opts.email);
+      assert.equal(body.redirect_url, opts.redirectUrl);
     }
   });
 
-  it("inviteUser reuses createUser validation", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for invalid invite user options");
-    });
+  it("inviteUser sends what it is given and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(makeCreds(), fetch);
 
     await assert.rejects(
@@ -805,9 +831,9 @@ describe("auth.createUser", () => {
         email: "bad",
         redirectUrl: "javascript:alert(1)",
       }),
-      LocalError,
+      isGatewayRefusal,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
   });
 });
 

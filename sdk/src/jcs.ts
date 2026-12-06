@@ -22,6 +22,7 @@ export function canonicalize(value: unknown): string {
       out += JSON.stringify(node);
       return;
     }
+    // local-check: sdk_normalization — canonicalizing a value the SDK signs/hashes
     if (ancestors.includes(node)) throw new LocalError("Circular reference detected", "canonicalizing JSON (RFC 8785)");
     ancestors.push(node);
     if (Array.isArray(node)) {

@@ -116,6 +116,7 @@ function storePairing(localWallet: WalletData, wallet: AgentLightningWallet): Wa
 export async function ensureLightningWallet(agent: LightningAgent, options: { timeoutMs?: number } = {}): Promise<EnsureLightningResult> {
   let localWallet = readWallet();
   if (!localWallet) {
+    // local-check: local_state — no local wallet
     throw new LocalError("no local wallet configured; run `run402 init` first", "ensuring the Lightning wallet", { code: "LIGHTNING_WALLET_FAILED" });
   }
   if (localWallet.lightning?.nwc) {

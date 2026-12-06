@@ -34,7 +34,6 @@ import type {
   BlobWaitFreshOptions,
   BlobWaitFreshResult,
 } from "./assets.types.js";
-import { BLOB_SIGN_MANY_MAX_ITEMS, BLOB_SIGN_VARIANTS } from "./assets.types.js";
 import {
   appendAssetFilterTo,
   assertAssetFilter,
@@ -142,24 +141,6 @@ function normalizeBlobDiagnoseEnvelope(env: WireBlobDiagnoseEnvelope): BlobDiagn
     invalidation: env.invalidation ?? { id: null, status: null },
     hint: env.hint ?? "",
   };
-}
-
-function validateSha256Hex(value: unknown, name: string, context: string): asserts value is string {
-  if (typeof value !== "string" || !/^[a-fA-F0-9]{64}$/.test(value)) {
-    throw new LocalError(`${name} must be a 64-character hex SHA-256 digest.`, context);
-  }
-}
-
-function assertIntegerInRange(
-  value: number,
-  name: string,
-  min: number,
-  max: number,
-  context: string,
-): void {
-  if (!Number.isSafeInteger(value) || value < min || value > max) {
-    throw new LocalError(`${name} must be a safe integer between ${min} and ${max}.`, context);
-  }
 }
 
 function checksumHeadersForPresignedUrl(url: string, checksumBase64: string): Record<string, string> {
@@ -303,6 +284,7 @@ function buildAssetRef(
   // true` to get content-hashed URLs that pair with SRI.
   function requireImmutable(name: string): { url: string; sri: string } {
     if (!cdnUrl || !sri) {
+      // local-check: sdk_normalization — SDK renders the tag locally from the ref
       throw new LocalError(
         `${name}() requires an immutable upload (pass { immutable: true } to blobs.put). ` +
           `Without immutable, there is no content-addressed CDN URL to bind for SRI and the URL would change on re-upload.`,
@@ -478,6 +460,7 @@ function buildAssetRef(
         typeof opts.sizes !== "string" ||
         opts.sizes.trim() === ""
       ) {
+        // local-check: argument — local tag rendering needs opts.sizes
         throw new LocalError(
           `imgTagWithSrcSet requires opts.sizes (e.g. '(max-width: 800px) 100vw, 1920px') — browsers over-fetch the largest srcset candidate without it.`,
           "rendering responsive image",
@@ -493,6 +476,7 @@ function buildAssetRef(
       const medium = variants?.medium;
       const large = variants?.large;
       if (!thumb || !medium || !large) {
+        // local-check: sdk_normalization — ref lacks the variants local rendering needs
         throw new LocalError(
           `imgTagWithSrcSet called on an AssetRef without variants. Variants are generated only for image MIMEs ≥320×320 against a v1.49+ gateway. Use imgTag() instead for non-image refs, sub-320 images, or older gateway responses.`,
           "rendering responsive image",
@@ -583,6 +567,7 @@ export class Assets {
 
     if ((normalized.content !== undefined && normalized.bytes !== undefined) ||
         (normalized.content === undefined && normalized.bytes === undefined)) {
+      // local-check: argument — SDK-only content/bytes source shape
       throw new LocalError(
         "Provide exactly one of `content` or `bytes` in BlobPutSource.",
         "uploading blob",
@@ -591,6 +576,7 @@ export class Assets {
 
     const contentType = opts.contentType ?? guessContentType(key);
     if (normalized.content !== undefined && isKnownBinaryContent(key, contentType)) {
+      // local-check: sdk_normalization — a JS string would corrupt binary bytes before local hashing
       throw new LocalError(
         `Asset ${key} uses a JavaScript string for binary content (${contentType}). ` +
           "Read the file without an encoding and pass Uint8Array or { bytes } so the original bytes are hashed.",
@@ -608,6 +594,7 @@ export class Assets {
     const sizeBytes = bytes.byteLength;
 
     if (normalized.content !== undefined && sizeBytes > 1_048_576) {
+      // local-check: argument — SDK-only string `content` shorthand cap; wire sees bytes
       throw new LocalError(
         "`content` is limited to 1 MB. Use `bytes` for larger uploads.",
         "uploading blob",
@@ -661,6 +648,7 @@ export class Assets {
     // result.assets.byKey by buildAssetManifestFromPlanEntries in deploy.ts.
     const entry = result.assets?.byKey[key];
     if (!entry) {
+      // local-check: sdk_normalization — gateway response lacks the expected asset entry
       throw new LocalError(
         `apply succeeded but result.assets.byKey["${key}"] is missing. Gateway plan response did not include an asset_entries entry for the key — likely an older gateway version pre-v1.48.`,
         "uploading asset",
@@ -834,9 +822,6 @@ export class Assets {
    *  Unknown filter keys, invalid sort values, and other structural issues
    *  are rejected client-side BEFORE any HTTP call. */
   async ls(projectId: string, opts: BlobLsOptions = {}): Promise<BlobLsResult> {
-    if (opts.limit !== undefined) {
-      assertPositiveSafeInteger(opts.limit, "limit", "listing blobs");
-    }
     if (opts.sort !== undefined) {
       assertAssetSortKey(opts.sort, "listing blobs");
     }
@@ -878,13 +863,6 @@ export class Assets {
    *  of the same blob share the edge cache, and deleting or overwriting the
    *  blob revokes it within a minute. */
   async sign(projectId: string, key: string, opts: BlobSignOptions = {}): Promise<BlobSignResult> {
-    if (opts.ttl_seconds !== undefined) {
-      assertIntegerInRange(opts.ttl_seconds, "ttl_seconds", 60, 604800, "signing blob URL");
-    }
-    if (opts.variant !== undefined && !(BLOB_SIGN_VARIANTS as readonly string[]).includes(opts.variant)) {
-      throw new LocalError(`variant must be one of: ${BLOB_SIGN_VARIANTS.join(", ")}`, "signing blob URL");
-    }
-
     const body: Record<string, unknown> = {};
     if (opts.ttl_seconds !== undefined) body.ttl_seconds = opts.ttl_seconds;
     if (opts.variant !== undefined) body.variant = opts.variant;
@@ -912,22 +890,18 @@ export class Assets {
     opts: BlobSignManyOptions = {},
   ): Promise<BlobSignManyResult> {
     const context = "signing blob URLs";
-    if (!Array.isArray(items) || items.length === 0 || items.length > BLOB_SIGN_MANY_MAX_ITEMS) {
-      throw new LocalError(`items must be an array of 1 to ${BLOB_SIGN_MANY_MAX_ITEMS} entries`, context);
+    if (!Array.isArray(items)) {
+      // local-check: argument — items wrong type
+      throw new LocalError("items must be an array of { key, variant? } entries", context);
     }
     const wireItems = items.map((item, i) => {
       if (!item || typeof item.key !== "string" || item.key === "") {
+        // local-check: argument — item key wrong type
         throw new LocalError(`items[${i}].key must be a non-empty string`, context);
       }
       if (item.variant === undefined) return { key: item.key };
-      if (!(BLOB_SIGN_VARIANTS as readonly string[]).includes(item.variant)) {
-        throw new LocalError(`items[${i}].variant must be one of: ${BLOB_SIGN_VARIANTS.join(", ")}`, context);
-      }
       return { key: item.key, variant: item.variant };
     });
-    if (opts.ttl_seconds !== undefined) {
-      assertIntegerInRange(opts.ttl_seconds, "ttl_seconds", 60, 604800, context);
-    }
 
     const body: Record<string, unknown> = { items: wireItems };
     if (opts.ttl_seconds !== undefined) body.ttl_seconds = opts.ttl_seconds;

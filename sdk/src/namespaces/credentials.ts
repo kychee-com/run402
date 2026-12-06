@@ -98,24 +98,11 @@ export class Credentials {
   async issue(projectId: string, input: IssueProjectCredentialInput): Promise<ProjectCredentialIssued> {
     gateSecret(this.client, "credentials.issue", projectId, input);
     if (!projectId) {
+      // local-check: argument — issue needs the projectId for its URL
       throw new LocalError("credentials.issue requires a projectId", "issuing project credential");
     }
-    if (input?.kind !== "anon" && input?.kind !== "service") {
-      throw new LocalError(
-        'credentials.issue requires { kind: "anon" | "service" }',
-        "issuing project credential",
-        { code: "BAD_USAGE", details: { project_id: projectId } },
-      );
-    }
-    if (typeof input.name !== "string" || input.name.trim().length === 0) {
-      throw new LocalError(
-        "credentials.issue requires a non-empty { name } — it is how you identify and rotate this credential later",
-        "issuing project credential",
-        { code: "BAD_USAGE", details: { project_id: projectId } },
-      );
-    }
-    const body: Record<string, unknown> = { kind: input.kind, name: input.name.trim() };
-    if (input.expiresAt !== undefined) body.expires_at = input.expiresAt;
+    const body: Record<string, unknown> = { kind: input?.kind, name: input?.name };
+    if (input?.expiresAt !== undefined) body.expires_at = input.expiresAt;
     return this.client.request<ProjectCredentialIssued>(
       `/projects/v1/${encodeURIComponent(projectId)}/credentials`,
       { method: "POST", body, context: "issuing project credential" },
@@ -131,6 +118,7 @@ export class Credentials {
     opts: { includeRevoked?: boolean } = {},
   ): Promise<ProjectCredentialListResult> {
     if (!projectId) {
+      // local-check: argument — list needs the projectId for its URL
       throw new LocalError("credentials.list requires a projectId", "listing project credentials");
     }
     const qs = opts.includeRevoked ? "?include_revoked=true" : "";
@@ -153,6 +141,7 @@ export class Credentials {
    */
   async status(projectId: string): Promise<ProjectCredentialStatus> {
     if (!projectId) {
+      // local-check: argument — status needs the projectId for its URL
       throw new LocalError("credentials.status requires a projectId", "reading credential status");
     }
     return this.client.request<ProjectCredentialStatus>(
@@ -175,9 +164,11 @@ export class Credentials {
   async rotate(projectId: string, credentialId: string): Promise<ProjectCredentialIssued> {
     gateSecret(this.client, "credentials.rotate", projectId, credentialId);
     if (!projectId) {
+      // local-check: argument — rotate needs the projectId for its URL
       throw new LocalError("credentials.rotate requires a projectId", "rotating project credential");
     }
     if (!credentialId) {
+      // local-check: argument — rotate needs the credentialId for its URL
       throw new LocalError("credentials.rotate requires a credentialId", "rotating project credential");
     }
     return this.client.request<ProjectCredentialIssued>(
@@ -197,9 +188,11 @@ export class Credentials {
     opts: { reason?: string } = {},
   ): Promise<ProjectCredentialRevoked> {
     if (!projectId) {
+      // local-check: argument — revoke needs the projectId for its URL
       throw new LocalError("credentials.revoke requires a projectId", "revoking project credential");
     }
     if (!credentialId) {
+      // local-check: argument — revoke needs the credentialId for its URL
       throw new LocalError("credentials.revoke requires a credentialId", "revoking project credential");
     }
     return this.client.request<ProjectCredentialRevoked>(
@@ -234,6 +227,7 @@ export class Credentials {
   ): Promise<ProjectTokenIssued> {
     gateSecret(this.client, "credentials.mintToken", projectId, opts);
     if (!projectId) {
+      // local-check: argument — mintToken needs the projectId for its URL
       throw new LocalError("credentials.mintToken requires a projectId", "minting project token");
     }
     return this.client.request<ProjectTokenIssued>(
@@ -275,6 +269,7 @@ export class ProjectKeysCache {
       throw unsupported("importing local project keys", "saveProject");
     }
     if (!opts || typeof opts !== "object" || typeof opts.serviceKey !== "string" || opts.serviceKey.length === 0) {
+      // local-check: local_state — import writes a non-empty serviceKey into the local key cache
       throw new LocalError("credentials.projectKeys.import requires a non-empty serviceKey", "importing local project keys", {
         code: "BAD_USAGE",
         details: { project_id: projectId },
@@ -294,6 +289,7 @@ export class ProjectKeysCache {
   async export(projectId: string, opts: ProjectKeyCacheExportOptions = {}): Promise<ProjectKeyCacheExportResult> {
     gateSecret(this.client, "credentials.projectKeys.export", projectId, opts);
     if (opts.reveal !== true) {
+      // local-check: protects_local — export prints full keys only with reveal: true
       throw new LocalError("Exporting full project keys requires { reveal: true }", "exporting local project keys", {
         code: "REVEAL_REQUIRED",
         details: { project_id: projectId, ...provenance(this.client) },
@@ -361,6 +357,7 @@ async function fingerprint(value: string | undefined): Promise<string | null> {
 }
 
 function unsupported(context: string, method: string): LocalError {
+  // local-check: local_state — credential provider lacks a local cache method
   return new LocalError(
     `The configured credential provider does not support ${method}(). Use @run402/sdk/node for local project-key cache operations.`,
     context,

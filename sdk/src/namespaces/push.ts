@@ -36,6 +36,7 @@ export class Push {
    */
   async status(projectId: string): Promise<PushStatus> {
     if (!projectId) {
+      // local-check: argument — status needs the projectId for its URL
       throw new LocalError("push.status requires a projectId", "reading push status");
     }
     return this.client.request<PushStatus>(pushPath(projectId), {
@@ -51,9 +52,11 @@ export class Push {
    */
   async getMessage(projectId: string, messageId: string): Promise<PushMessage> {
     if (!projectId) {
+      // local-check: argument — getMessage needs the projectId for its URL
       throw new LocalError("push.getMessage requires a projectId", "reading push message");
     }
     if (!messageId) {
+      // local-check: argument — getMessage needs the messageId for its URL
       throw new LocalError("push.getMessage requires a messageId", "reading push message");
     }
     return this.client.request<PushMessage>(`${pushPath(projectId)}/messages/${encodeURIComponent(messageId)}`, {
@@ -76,9 +79,11 @@ export class Push {
   async setFcmCredential(projectId: string, serviceAccount: Record<string, unknown>): Promise<PushFcmCredential> {
     gateSecret(this.client, "push.setFcmCredential", projectId);
     if (!projectId) {
+      // local-check: argument — setFcmCredential needs the projectId for its URL
       throw new LocalError("push.setFcmCredential requires a projectId", "setting the Firebase key");
     }
     if (!serviceAccount || typeof serviceAccount !== "object" || Array.isArray(serviceAccount)) {
+      // local-check: argument — setFcmCredential needs the service-account object
       throw new LocalError("push.setFcmCredential requires the service-account JSON object", "setting the Firebase key");
     }
     return this.client.request<PushFcmCredential>(`${pushPath(projectId)}/providers/fcm`, {
@@ -95,6 +100,7 @@ export class Push {
    */
   async removeFcmCredential(projectId: string): Promise<PushFcmRemoval> {
     if (!projectId) {
+      // local-check: argument — removeFcmCredential needs the projectId for its URL
       throw new LocalError("push.removeFcmCredential requires a projectId", "removing the Firebase key");
     }
     return this.client.request<PushFcmRemoval>(`${pushPath(projectId)}/providers/fcm`, {

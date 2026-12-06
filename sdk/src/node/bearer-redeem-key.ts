@@ -31,6 +31,7 @@ import { LocalError } from "../errors.js";
 import { fromBase64url, randomBytes, toBase64url, bytesToHex } from "../namespaces/vault.crypto.js";
 
 function fail(code: string, message: string, context: string, details?: unknown): never {
+  // local-check: sdk_normalization — local redeem-key format and crypto
   throw new LocalError(message, context, { code, details });
 }
 

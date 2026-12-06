@@ -30,6 +30,7 @@ import { LocalError } from "../errors.js";
 import type { VaultMirrorCredential, VaultMirrorDestination } from "./vault-mirror-config.js";
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: local_state — mirror backend credentials and local mirror files
   throw new LocalError(message, context, { code, details, ...(nextActions ? { next_actions: nextActions } : {}) });
 }
 

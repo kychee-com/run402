@@ -58,6 +58,25 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/** The gateway's refusal for a value it judges (chain, address, wei amount, bytecode). */
+const GATEWAY_400 = {
+  code: "VALIDATION_FAILED",
+  message: "invalid_request",
+  next_actions: [{ type: "edit_request", why: "Change the request as the message describes." }],
+};
+
+function gateway400(): Response {
+  return jsonResponse(GATEWAY_400, 400);
+}
+
+function isGateway400(err: unknown): boolean {
+  assert.ok(err instanceof ApiError);
+  assert.equal(err.status, 400);
+  assert.equal(err.code, "VALIDATION_FAILED");
+  assert.deepEqual(err.body, GATEWAY_400);
+  return true;
+}
+
 describe("contracts.transfer (app-wallet)", () => {
   it("POSTs the gasless transfer to the signer's transfer route with the service key and the idempotency key", async () => {
     const { fetch, calls } = mockFetch(() =>
@@ -74,12 +93,24 @@ describe("contracts.transfer (app-wallet)", () => {
     assert.deepEqual(JSON.parse(calls[0]!.body as string), { chain: "base-sepolia", asset: "usdc", to: "0x4444444444444444444444444444444444444444", amount: "100000" });
   });
 
-  it("refuses a bad amount, address, or chain before any fetch, and reads transfers back", async () => {
+  it("sends a bad address or chain and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(gateway400);
+    const sdk = makeSdk(fetch);
+    await assert.rejects(sdk.contracts.transfer("prj_known", { signerId: "cwlt_1", chain: "base-sepolia", to: "nope", amount: "1" }), isGateway400);
+    await assert.rejects(sdk.contracts.transfer("prj_known", { signerId: "cwlt_1", chain: "polygon" as never, to: "0x4444444444444444444444444444444444444444", amount: "1" }), isGateway400);
+    assert.equal(calls.length, 2);
+    assert.equal((JSON.parse(calls[0]!.body as string) as { to: string }).to, "nope");
+    assert.equal((JSON.parse(calls[1]!.body as string) as { chain: string }).chain, "polygon");
+  });
+
+  it("refuses a non-string amount before any fetch, sends a malformed one to the gateway, and reads transfers back", async () => {
+    const { fetch: badFetch, calls: badCalls } = mockFetch(() => gateway400());
+    const badSdk = makeSdk(badFetch);
+    await assert.rejects(badSdk.contracts.transfer("prj_known", { signerId: "cwlt_1", chain: "base-sepolia", to: "0x4444444444444444444444444444444444444444", amount: "1.5" }), isGateway400);
+    assert.equal(JSON.parse(badCalls[0]!.body as string).amount, "1.5");
     const { fetch, calls } = mockFetch(() => jsonResponse({ transfers: [] }));
     const sdk = makeSdk(fetch);
-    await assert.rejects(sdk.contracts.transfer("prj_known", { signerId: "cwlt_1", chain: "base-sepolia", to: "0x4444444444444444444444444444444444444444", amount: "1.5" }), LocalError);
-    await assert.rejects(sdk.contracts.transfer("prj_known", { signerId: "cwlt_1", chain: "base-sepolia", to: "nope", amount: "1" }), LocalError);
-    await assert.rejects(sdk.contracts.transfer("prj_known", { signerId: "cwlt_1", chain: "polygon" as never, to: "0x4444444444444444444444444444444444444444", amount: "1" }), LocalError);
+    await assert.rejects(sdk.contracts.transfer("prj_known", { signerId: "cwlt_1", chain: "base-sepolia", to: "0x4444444444444444444444444444444444444444", amount: 15 as never }), LocalError);
     assert.equal(calls.length, 0);
     await sdk.contracts.listTransfers("prj_known", "cwlt_1");
     assert.equal(calls[0]!.url, "https://api.example.test/contracts/v1/signers/cwlt_1/transfers");
@@ -195,19 +226,19 @@ describe("contracts.provisionSigner", () => {
     });
   });
 
-  it("rejects unsupported chains before fetch", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("sends an unsupported chain and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(gateway400);
     const sdk = makeSdk(fetch);
 
     await assert.rejects(
       sdk.contracts.provisionSigner("prj_known", { chain: "polygon" as any }),
-      LocalError,
+      isGateway400,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
   });
 
-  it("rejects malformed recovery addresses before fetch", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("sends a malformed recovery address and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(gateway400);
     const sdk = makeSdk(fetch);
 
     await assert.rejects(
@@ -215,36 +246,36 @@ describe("contracts.provisionSigner", () => {
         chain: "base-mainnet",
         recoveryAddress: "0xabc",
       }),
-      LocalError,
+      isGateway400,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
   });
 });
 
 describe("contracts.setRecovery", () => {
-  it("rejects malformed recovery addresses before fetch", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("sends a malformed recovery address and surfaces the gateway's 400 (setRecovery)", async () => {
+    const { fetch, calls } = mockFetch(gateway400);
     const sdk = makeSdk(fetch);
 
     await assert.rejects(
       sdk.contracts.setRecovery("prj_known", "cwlt_abc", "0xabc"),
-      LocalError,
+      isGateway400,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
   });
 });
 
 describe("contracts.setLowBalanceAlert", () => {
   for (const thresholdWei of ["abc", "1.5", "-1", "1e18"]) {
-    it(`rejects malformed thresholdWei ${JSON.stringify(thresholdWei)} before fetch`, async () => {
-      const { fetch, calls } = mockFetch(() => jsonResponse({}));
+    it(`sends malformed thresholdWei ${JSON.stringify(thresholdWei)} and surfaces the gateway's 400`, async () => {
+      const { fetch, calls } = mockFetch(gateway400);
       const sdk = makeSdk(fetch);
 
       await assert.rejects(
         sdk.contracts.setLowBalanceAlert("prj_known", "cwlt_abc", thresholdWei),
-        LocalError,
+        isGateway400,
       );
-      assert.equal(calls.length, 0);
+      assert.equal(calls.length, 1);
     });
   }
 
@@ -304,8 +335,8 @@ describe("contracts.call", () => {
   });
 
   for (const value of ["abc", "1.5", "-1", "1e18"]) {
-    it(`rejects malformed value ${JSON.stringify(value)} before fetch`, async () => {
-      const { fetch, calls } = mockFetch(() => jsonResponse({}));
+    it(`sends malformed value ${JSON.stringify(value)} and surfaces the gateway's 400`, async () => {
+      const { fetch, calls } = mockFetch(gateway400);
       const sdk = makeSdk(fetch);
 
       await assert.rejects(
@@ -318,9 +349,9 @@ describe("contracts.call", () => {
           args: [],
           value,
         }),
-        LocalError,
+        isGateway400,
       );
-      assert.equal(calls.length, 0);
+      assert.equal(calls.length, 1);
     });
   }
 
@@ -384,8 +415,8 @@ describe("contracts.call", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("rejects malformed contract addresses before fetch", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("sends a malformed contract address and surfaces the gateway's 400 (call)", async () => {
+    const { fetch, calls } = mockFetch(gateway400);
     const sdk = makeSdk(fetch);
 
     await assert.rejects(
@@ -397,9 +428,9 @@ describe("contracts.call", () => {
         functionName: "ping",
         args: [],
       }),
-      LocalError,
+      isGateway400,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
   });
 });
 
@@ -512,8 +543,8 @@ describe("contracts.read", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("rejects malformed contract addresses before fetch", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("sends a malformed contract address and surfaces the gateway's 400 (read)", async () => {
+    const { fetch, calls } = mockFetch(gateway400);
     const sdk = makeSdk(fetch);
 
     await assert.rejects(
@@ -524,9 +555,9 @@ describe("contracts.read", () => {
         functionName: "ping",
         args: [],
       }),
-      LocalError,
+      isGateway400,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
   });
 });
 
@@ -571,15 +602,15 @@ describe("contracts.drain", () => {
     assert.equal(result.call_id, "call_drain");
   });
 
-  it("rejects malformed destination addresses before fetch", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("sends a malformed destination address and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(gateway400);
     const sdk = makeSdk(fetch);
 
     await assert.rejects(
       sdk.contracts.drain("prj_known", "cwlt_abc", "0xabc"),
-      LocalError,
+      isGateway400,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
   });
 });
 
@@ -623,6 +654,19 @@ describe("contracts.deploy", () => {
       assert.equal((JSON.parse(String(calls[0]!.body)) as { bytecode: string }).bytecode, bytecode);
     });
   }
+
+  it("sends a malformed value and an unsupported chain, and surfaces the gateway's 400", async () => {
+    const { fetch, calls } = mockFetch(gateway400);
+    const sdk = makeSdk(fetch);
+    await assert.rejects(
+      sdk.contracts.deploy("prj_known", { signerId: "cwlt_abc", chain: "polygon" as never, bytecode: "0x6000", value: "1.5" }),
+      isGateway400,
+    );
+    assert.equal(calls.length, 1);
+    const sent = JSON.parse(String(calls[0]!.body)) as { chain: string; value: string };
+    assert.equal(sent.chain, "polygon");
+    assert.equal(sent.value, "1.5");
+  });
 
   it("refuses a missing bytecode locally", async () => {
     const { fetch, calls } = mockFetch(() => jsonResponse({}));

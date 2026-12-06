@@ -365,6 +365,7 @@ function requireName(name: string | undefined | null, what = "wallet name"): str
 }
 
 function walletNotFound(name: string): LocalError {
+  // local-check: local_state — local wallet names; default is the local root wallet
   return new LocalError(`No local wallet named '${describeRejectedValue(name)}'.`, CONTEXT, {
     code: "WALLET_NOT_FOUND",
     hint: "run402 wallets list",
@@ -524,6 +525,7 @@ export class NodeWallets extends Wallets {
     const from = requireName(oldName, "old wallet name");
     const to = requireName(newName, "new wallet name");
     if (to === DEFAULT) {
+      // local-check: local_state — local wallet names; default is the local root wallet
       throw new LocalError("Cannot rename a wallet to the reserved name 'default'.", CONTEXT, { code: "BAD_WALLET_NAME", details: { name: to } });
     }
     if (!profileExists(from)) throw walletNotFound(from);
@@ -596,6 +598,7 @@ export class NodeWallets extends Wallets {
     const privateKey = source;
     const label = requireName(name);
     if (label === DEFAULT) {
+      // local-check: local_state — local wallet names; default is the local root wallet
       throw new LocalError("'default' is reserved.", CONTEXT, { code: "BAD_WALLET_NAME", details: { name: label } });
     }
     if (profileExists(label)) {
@@ -626,6 +629,7 @@ export class NodeWallets extends Wallets {
   async #importKms(name: string, kms: { keyId: string; awsProfile?: string }, opts: KmsAccountOptions): Promise<{ local_label: string; address: string; imported: true; signer: "aws_kms"; key_arn: string }> {
     const label = requireName(name);
     if (label === DEFAULT) {
+      // local-check: local_state — local wallet names; default is the local root wallet
       throw new LocalError("'default' is reserved.", CONTEXT, { code: "BAD_WALLET_NAME", details: { name: label } });
     }
     if (profileExists(label)) {
@@ -683,10 +687,12 @@ export class NodeWallets extends Wallets {
     gateSecret(this.#client, "wallets.remove", name, opts);
     const label = requireName(name);
     if (label === DEFAULT) {
+      // local-check: local_state — local wallet names; default is the local root wallet
       throw new LocalError("Refusing to remove the reserved 'default' wallet.", CONTEXT, { code: "WALLET_PROTECTED", details: { name: label } });
     }
     if (!profileExists(label)) throw walletNotFound(label);
     if (opts.confirm !== true) {
+      // local-check: protects_local — removing a wallet deletes its local key
       throw new LocalError(`Removing wallet '${label}' deletes its private key and project keystore. This cannot be undone.`, CONTEXT, {
         code: "CONFIRMATION_REQUIRED",
         hint: `Re-run with --yes to confirm: run402 wallets rm ${label} --yes`,

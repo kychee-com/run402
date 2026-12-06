@@ -187,6 +187,7 @@ const CURSOR_RE = /^[A-Za-z0-9_-]{1,256}$/;
 const LIMIT_RE = /^([1-9]|[1-9][0-9]|[1-9][0-9][0-9]|1000)$/;
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: sdk_normalization — host-blind vault protocol checks
   throw new LocalError(message, context, { code, details, ...(nextActions ? { next_actions: nextActions } : {}) });
 }
 
@@ -1777,6 +1778,7 @@ export function createVaultHttpTransport(client: Client, options: VaultHttpTrans
       // (older/staging) gateway behind RUN402_API_BASE, so name it rather
       // than letting it read as a client validation bug.
       if (ref.read.object_kind === "recipient_pin_manifest" && isRun402Error(e) && (e as { code?: string }).code === "VALIDATION_FAILED" && /epoch must be 16 hex/.test((e as Error).message ?? "")) {
+        // local-check: sdk_normalization — gateway too old for this vault read
         throw new LocalError(
           `this gateway predates the 2026-08-28 fix that made object-reads accept recipient_pin_manifest reads by pin_manifest_version (its null-idScalar branch rejected them with key_envelope's epoch-shape complaint) — this vault's pin manifest at ${path} cannot be read back over the network from it by a keystore that did not itself just publish the manifest`,
           "reading vault object",

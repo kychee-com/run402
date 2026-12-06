@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Run402 } from "../index.js";
-import { LocalError } from "../errors.js";
+import { ApiError, LocalError } from "../errors.js";
 import type { CredentialsProvider } from "../credentials.js";
 
 interface FetchCall {
@@ -95,6 +95,21 @@ function historyMock(entries: unknown[] = []) {
   );
 }
 
+const GATEWAY_REFUSAL = {
+  message: "The gateway refused the value.",
+  code: "VALIDATION_FAILED",
+  next_actions: [{ type: "edit_request", why: "The gateway refused the value." }],
+};
+
+/** The gateway's 400 reaches the caller as an ApiError with its code and next_actions. */
+function isGatewayRefusal(err: unknown): boolean {
+  assert.ok(err instanceof ApiError);
+  assert.equal(err.status, 400);
+  assert.equal(err.code, "VALIDATION_FAILED");
+  assert.deepEqual(err.nextActions, GATEWAY_REFUSAL.next_actions);
+  return true;
+}
+
 describe("billing.checkBalance / getAccount", () => {
   it("resolves a wallet through the ?wallet= lookup, sends SIWX, and returns the detail", async () => {
     const { fetch, calls } = mockFetch(() => jsonResponse(accountDetail()));
@@ -147,22 +162,24 @@ describe("billing.checkBalance / getAccount", () => {
     assert.equal(calls[0]!.url, "https://api.example.test/orgs/v1/lookup?email=billing%2Bteam%40example.com");
   });
 
-  it("rejects malformed balance identifiers before requesting", async () => {
-    const invalid = [123, "not an email", "0xabc"];
+  it("refuses a non-string identifier locally", async () => {
+    const { fetch, calls } = mockFetch(() => {
+      throw new Error("unexpected fetch for a non-string identifier");
+    });
+    const sdk = makeSdk(fetch);
+    await assert.rejects(
+      sdk.billing.checkBalance(123 as any),
+      (err: unknown) => err instanceof LocalError && err.context === "checking balance",
+    );
+    assert.equal(calls.length, 0);
+  });
 
-    for (const identifier of invalid) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error("unexpected fetch for malformed billing identifier");
-      });
+  it("sends a malformed email or wallet identifier and surfaces the gateway's refusal", async () => {
+    for (const identifier of ["not an email", "0xabc"]) {
+      const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
       const sdk = makeSdk(fetch);
-
-      await assert.rejects(
-        sdk.billing.checkBalance(identifier as any),
-        (err: unknown) =>
-          err instanceof LocalError &&
-          err.context === "checking balance",
-      );
-      assert.equal(calls.length, 0);
+      await assert.rejects(sdk.billing.checkBalance(identifier), isGatewayRefusal);
+      assert.equal(calls.length, 1);
     }
   });
 });
@@ -195,19 +212,12 @@ describe("billing.lookupOrganization", () => {
     assert.equal(calls[0]!.url, `https://api.example.test/orgs/v1/${ACCOUNT_ID}/billing`);
   });
 
-  it("rejects malformed identifiers before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for malformed lookup identifier");
-    });
+  it("sends a malformed identifier and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(fetch);
 
-    await assert.rejects(
-      sdk.billing.lookupOrganization("nonsense" as any),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "looking up organization",
-    );
-    assert.equal(calls.length, 0);
+    await assert.rejects(sdk.billing.lookupOrganization("nonsense" as any), isGatewayRefusal);
+    assert.equal(calls.length, 1);
   });
 });
 
@@ -294,23 +304,17 @@ describe("billing.history / getHistory", () => {
     assert.equal(calls[0]!.url, `https://api.example.test/orgs/v1/${ACCOUNT_ID}/billing/history?limit=1`);
   });
 
-  it("throws LocalError and does not request for invalid limits", async () => {
-    const invalidLimits = [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1];
-
-    for (const limit of invalidLimits) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error(`unexpected fetch for limit ${String(limit)}`);
-      });
+  it("sends invalid limits and surfaces the gateway's refusal", async () => {
+    for (const limit of [0, -1, 1.5]) {
+      const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
       const sdk = makeSdk(fetch);
 
       await assert.rejects(
-        sdk.billing.history(WALLET_UPPER, { limit }),
-        (err: unknown) =>
-          err instanceof LocalError &&
-          err.context === "fetching billing history" &&
-          /limit.*positive safe integer/i.test(err.message),
+        sdk.billing.history("00000000-0000-4000-8000-000000000001", { limit }),
+        isGatewayRefusal,
       );
-      assert.equal(calls.length, 0, `limit ${String(limit)} should not request`);
+      assert.equal(calls.length, 1);
+      assert.equal(new URL(calls[0]!.url).searchParams.get("limit"), String(limit));
     }
   });
 
@@ -425,13 +429,6 @@ describe("billing.createCheckout", () => {
     const invalidCalls = [
       () => sdk.billing.createCheckout("", { product: "email_pack" }),
       () => sdk.billing.createCheckout("org_123", null as any),
-      () => sdk.billing.createCheckout("org_123", { product: "balance_topup", amountUsdMicros: -1 }),
-      () => sdk.billing.createCheckout("org_123", { product: "balance_topup", amountUsdMicros: 0.5 }),
-      () => sdk.billing.createCheckout("org_123", { product: "balance_topup", amountUsdMicros: Number.NaN }),
-      () => sdk.billing.createCheckout("org_123", { product: "balance_topup", amountUsdMicros: Number.MAX_SAFE_INTEGER + 1 }),
-      () => sdk.billing.createCheckout("org_123", { product: "balance_topup", amountUsdMicros: 499_999 }),
-      () => sdk.billing.createCheckout("org_123", { product: "balance_topup", amountUsdMicros: 500_001 }),
-      () => sdk.billing.createCheckout("org_123", { product: "tier", tier: "../status" } as any),
       () => sdk.billing.createCheckout("org_123", { product: "sku" } as any),
     ];
 
@@ -445,22 +442,66 @@ describe("billing.createCheckout", () => {
     }
     assert.equal(calls.length, 0);
   });
+
+  it("sends an unknown tier and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
+    const sdk = makeSdk(fetch);
+    await assert.rejects(
+      sdk.billing.createCheckout("org_123", { product: "tier", tier: "../status" } as any),
+      isGatewayRefusal,
+    );
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { product: "tier", tier: "../status" });
+  });
+
+  it("sends top-up amounts as given and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "amount_usd_micros must be at least 500000",
+      code: "VALIDATION_FAILED",
+      next_actions: [{ type: "edit_request", why: "amount_usd_micros must be at least 500000" }],
+    };
+    for (const amountUsdMicros of [-1, 0.5, 499_999, 500_001]) {
+      const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
+      const sdk = makeSdk(fetch);
+      await assert.rejects(
+        sdk.billing.createCheckout("org_123", { product: "balance_topup", amountUsdMicros }),
+        (err: unknown) => {
+          assert.ok(err instanceof ApiError);
+          assert.equal(err.status, 400);
+          assert.equal(err.code, "VALIDATION_FAILED");
+          assert.deepEqual(err.nextActions, envelope.next_actions);
+          return true;
+        },
+      );
+      assert.equal(calls.length, 1);
+      assert.deepEqual(JSON.parse(String(calls[0]!.body)), { product: "balance_topup", amount_usd_micros: amountUsdMicros });
+    }
+  });
+
+  it("sends a Lightning amount as given and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "amount_sats must be an integer between 1000 and 1000000",
+      code: "LIGHTNING_TOPUP_AMOUNT_OUT_OF_BOUNDS",
+      details: { field: "amount_sats" },
+      next_actions: [{ type: "edit_request", why: "Pick an amount_sats inside the bounds." }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 422));
+    const sdk = makeSdk(fetch);
+    await assert.rejects(
+      sdk.billing.createCheckout("org_123", { rail: "lightning", amountSats: 0 }),
+      (err: unknown) => err instanceof ApiError && err.status === 422 && err.code === "LIGHTNING_TOPUP_AMOUNT_OUT_OF_BOUNDS",
+    );
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { product: "balance_topup", rail: "lightning", amount_sats: 0 });
+  });
 });
 
 describe("billing.createEmailOrganization", () => {
-  it("rejects malformed emails before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for malformed email organization");
-    });
+  it("sends a malformed email and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(fetch);
 
-    await assert.rejects(
-      sdk.billing.createEmailOrganization("not an email"),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "creating email organization",
-    );
-    assert.equal(calls.length, 0);
+    await assert.rejects(sdk.billing.createEmailOrganization("not an email"), isGatewayRefusal);
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { email: "not an email" });
   });
 });
 
@@ -479,19 +520,12 @@ describe("billing.linkWallet", () => {
     assert.deepEqual(JSON.parse(calls[0]!.body as string), { wallet: WALLET_LOWER });
   });
 
-  it("rejects malformed wallet addresses before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for malformed linked wallet");
-    });
+  it("sends a malformed wallet address and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(fetch);
 
-    await assert.rejects(
-      sdk.billing.linkWallet("org_123", "not-a-wallet"),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "linking wallet",
-    );
-    assert.equal(calls.length, 0);
+    await assert.rejects(sdk.billing.linkWallet("org_123", "not-a-wallet"), isGatewayRefusal);
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { wallet: "not-a-wallet" });
   });
 
   it("returns the v1.46 pool_implications block when the gateway includes it", async () => {
@@ -537,13 +571,14 @@ describe("billing.linkWallet", () => {
 });
 
 describe("billing.setAutoRecharge", () => {
-  it("rejects invalid thresholds before requesting", async () => {
-    const invalidThresholds = [Number.NaN, 1.5, -1, Number.POSITIVE_INFINITY];
-
-    for (const threshold of invalidThresholds) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error(`unexpected fetch for threshold ${String(threshold)}`);
-      });
+  it("sends invalid thresholds and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "threshold must be ≥ 0",
+      code: "VALIDATION_FAILED",
+      next_actions: [{ type: "edit_request", why: "threshold must be ≥ 0" }],
+    };
+    for (const threshold of [1.5, -1]) {
+      const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
       const sdk = makeSdk(fetch);
 
       await assert.rejects(
@@ -552,12 +587,16 @@ describe("billing.setAutoRecharge", () => {
           enabled: true,
           threshold,
         }),
-        (err: unknown) =>
-          err instanceof LocalError &&
-          err.context === "setting auto-recharge" &&
-          /threshold.*non-negative safe integer/i.test(err.message),
+        (err: unknown) => {
+          assert.ok(err instanceof ApiError);
+          assert.equal(err.status, 400);
+          assert.equal(err.code, "VALIDATION_FAILED");
+          assert.deepEqual(err.nextActions, envelope.next_actions);
+          return true;
+        },
       );
-      assert.equal(calls.length, 0, `threshold ${String(threshold)} should not request`);
+      assert.equal(calls.length, 1);
+      assert.equal(JSON.parse(String(calls[0]!.body)).threshold, threshold);
     }
   });
 
@@ -649,25 +688,52 @@ describe("billing.setMetering", () => {
     assert.deepEqual(JSON.parse(calls[0]!.body as string), { enabled: false });
   });
 
-  it("refuses a cap under $1 and a standing-order amount under $5 before requesting", async () => {
+  it("refuses a missing orgId locally", async () => {
     const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for an invalid metering body");
+      throw new Error("unexpected fetch for a missing orgId");
     });
     const sdk = makeSdk(fetch);
-    const isLocal = (err: unknown) => err instanceof LocalError && err.context === "setting metering";
-
-    await assert.rejects(sdk.billing.setMetering({ orgId: "org_123", enabled: true, capUsdMicros: 999_999 }), isLocal);
-    await assert.rejects(sdk.billing.setMetering({ orgId: "org_123", enabled: true, capUsdMicros: 1.5 }), isLocal);
     await assert.rejects(
-      sdk.billing.setMetering({ orgId: "org_123", enabled: true, standingOrder: { enabled: true, thresholdUsdMicros: 4_999_999 } }),
-      isLocal,
+      sdk.billing.setMetering({ orgId: "", enabled: true }),
+      (err: unknown) => err instanceof LocalError && err.context === "setting metering",
     );
-    await assert.rejects(
-      sdk.billing.setMetering({ orgId: "org_123", enabled: true, standingOrder: { enabled: true, rechargeUsdMicros: -1 } }),
-      isLocal,
-    );
-    await assert.rejects(sdk.billing.setMetering({ orgId: "", enabled: true }), isLocal);
     assert.equal(calls.length, 0);
+  });
+
+  it("sends a cap under $1 and standing-order amounts under $5 and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "cap_usd_micros must be at least 1000000",
+      code: "VALIDATION_FAILED",
+      next_actions: [{ type: "edit_request", why: "cap_usd_micros must be at least 1000000" }],
+    };
+    const cases = [
+      { opts: { capUsdMicros: 999_999 }, wire: { enabled: true, cap_usd_micros: 999_999 } },
+      { opts: { capUsdMicros: 1.5 }, wire: { enabled: true, cap_usd_micros: 1.5 } },
+      {
+        opts: { standingOrder: { enabled: true, thresholdUsdMicros: 4_999_999 } },
+        wire: { enabled: true, standing_order: { enabled: true, threshold_usd_micros: 4_999_999 } },
+      },
+      {
+        opts: { standingOrder: { enabled: true, rechargeUsdMicros: -1 } },
+        wire: { enabled: true, standing_order: { enabled: true, recharge_usd_micros: -1 } },
+      },
+    ];
+    for (const { opts, wire } of cases) {
+      const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
+      const sdk = makeSdk(fetch);
+      await assert.rejects(
+        sdk.billing.setMetering({ orgId: "org_123", enabled: true, ...opts }),
+        (err: unknown) => {
+          assert.ok(err instanceof ApiError);
+          assert.equal(err.status, 400);
+          assert.equal(err.code, "VALIDATION_FAILED");
+          assert.deepEqual(err.nextActions, envelope.next_actions);
+          return true;
+        },
+      );
+      assert.equal(calls.length, 1);
+      assert.deepEqual(JSON.parse(String(calls[0]!.body)), wire);
+    }
   });
 });
 
@@ -711,15 +777,13 @@ describe("billing.createCardSetup", () => {
     assert.deepEqual(JSON.parse(calls[1]!.body as string), { return_url: "http://localhost:3000/billing" });
   });
 
-  it("rejects a non-http return URL before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for an invalid return URL");
-    });
+  it("sends a non-http return URL and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(fetch);
     await assert.rejects(
       sdk.billing.createCardSetup("org_123", { returnUrl: "javascript:alert(1)" }),
-      (err: unknown) => err instanceof LocalError && err.context === "creating card setup",
+      isGatewayRefusal,
     );
-    assert.equal(calls.length, 0);
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { return_url: "javascript:alert(1)" });
   });
 });

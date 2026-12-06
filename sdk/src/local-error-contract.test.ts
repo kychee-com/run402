@@ -36,14 +36,9 @@ test("local SDK validation failures throw structured LocalError", async () => {
     "orgId must be a non-empty string.",
   );
   await assertLocalError(
-    r.email.createMailbox("prj_test", "ab"),
-    "creating mailbox",
-    "Slug must be 3-63 characters.",
-  );
-  await assertLocalError(
-    r.email.send("prj_test", { to: "agent@example.com" }),
+    r.email.send("prj_test", null as never),
     "sending email",
-    "Provide either `template` + `variables` or both `subject` + `html`.",
+    "r.email.send(projectId, opts) requires an opts object as the 2nd argument.",
   );
   await assertLocalError(
     r.assets.put("prj_test", "bundle.js", {
@@ -75,6 +70,39 @@ test("public SDK source does not throw plain Error", () => {
     findings.map(({ file, lineNumber, line }) => `${relative(SRC_DIR, file)}:${lineNumber}: ${line.trim()}`),
     [],
     "New public SDK plain Error throws must use Run402Error subclasses or be allowlisted with a justification.",
+  );
+});
+
+// specs/run402/sdk-structured-local-errors.md "Every local refusal states its
+// kind": the SDK refuses locally only what it alone knows (vision #13); every
+// rule about what the API accepts is the gateway's. The comment names which
+// local knowledge a refusal rests on, so a copy of a gateway rule cannot pass
+// as one.
+const LOCAL_CHECK_KINDS = ["argument", "local_state", "protects_local", "sdk_normalization"] as const;
+const LOCAL_CHECK_COMMENT = new RegExp(`^// local-check: (${LOCAL_CHECK_KINDS.join("|")}) — \\S`);
+
+test("every LocalError the SDK builds states which local knowledge it rests on", () => {
+  const findings = sourceFiles(SRC_DIR).flatMap((file) => {
+    const lines = readFileSync(file, "utf8").split("\n");
+    return lines.flatMap((line, index) => {
+      if (!line.includes("new LocalError(")) return [];
+      // The comment sits above the statement that builds the error: walk up
+      // through the statement's earlier lines (an `if (…)` with no braces, a
+      // ternary) to the first statement boundary.
+      for (let at = index - 1; at >= 0; at -= 1) {
+        const above = lines[at]!.trim();
+        if (LOCAL_CHECK_COMMENT.test(above)) return [];
+        if (above === "" || /[;{}]$/.test(above)) break;
+      }
+      return [`${relative(SRC_DIR, file)}:${index + 1}: ${line.trim()}`];
+    });
+  });
+
+  // Every site is listed in the message: a deepEqual diff truncates a long list.
+  assert.equal(
+    findings.length,
+    0,
+    `${findings.length} new LocalError(...) site(s) lack "// local-check: <${LOCAL_CHECK_KINDS.join(" | ")}> — <why>" on the line above. A rule about what the API accepts belongs to the gateway, not the SDK (specs/run402/sdk-structured-local-errors.md, vision #13):\n${findings.join("\n")}`,
   );
 });
 

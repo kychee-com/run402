@@ -169,6 +169,7 @@ export function buildDoctorReport(rawChecks: DoctorCheck[]): DoctorReport {
 export function assertDoctorCheckNames(names: readonly string[]): void {
   for (const name of names) {
     if (!(DOCTOR_CHECK_NAMES as readonly string[]).includes(name)) {
+      // local-check: argument — only names one of the SDK's own local doctor checks
       throw new LocalError(`Unknown doctor check: '${name}'.`, "running doctor", {
         code: "BAD_USAGE",
         hint: `Valid check names: ${DOCTOR_CHECK_NAMES.join(", ")}.`,

@@ -99,6 +99,7 @@ import { openVaultMirrorBackend, resolveMirrorCredentials, type VaultMirrorBacke
 import { readByoConfig } from "./vault-byo-config.js";
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: sdk_normalization — host-blind vault mirror checks
   throw new LocalError(message, context, { code, details, ...(nextActions ? { next_actions: nextActions } : {}) });
 }
 

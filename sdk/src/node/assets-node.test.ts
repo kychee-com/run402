@@ -323,10 +323,9 @@ describe("applyAssetEntryDefaults — per-call visibility for the bulk helpers",
     assert.equal(out[0]!.visibility, undefined);
   });
 
-  it("rejects an unknown visibility before any network call", () => {
-    assert.throws(
-      () => applyAssetEntryDefaults(entries, { visibility: "hidden" as never }, "test"),
-      /visibility must be "public" or "private"/,
-    );
+  it("passes an unknown visibility through unchanged (the gateway's plan refuses it)", () => {
+    const out = applyAssetEntryDefaults(entries, { visibility: "hidden" as never }, "test");
+    assert.equal(out[0]!.visibility, "hidden");
+    assert.equal(out[1]!.visibility, "public");
   });
 });

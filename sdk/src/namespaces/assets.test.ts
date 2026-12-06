@@ -61,6 +61,21 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** The gateway's refusal of a value it judges: 400 with code, message and next_actions. */
+function gateway400(code: string, message: string): Response {
+  return json({ code, message, next_actions: [{ type: "edit_request", why: message }] }, 400);
+}
+
+/** The SDK surfaces the gateway's refusal as its usual ApiError, code and next_actions intact. */
+function isGateway400(code: string) {
+  return (err: unknown) =>
+    err instanceof ApiError &&
+    err.status === 400 &&
+    err.code === code &&
+    Array.isArray(err.nextActions) &&
+    err.nextActions.length > 0;
+}
+
 /**
  * Helper: install a happy-path apply-flow handler on a mockFetch.
  *
@@ -467,24 +482,12 @@ describe("blobs.ls", () => {
     assert.equal(calls[0]!.url, "https://api.example.test/projects/v1/prj_known/storage/blobs");
   });
 
-  it("throws LocalError and does not request for invalid limits", async () => {
-    const invalidLimits = [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1];
-
-    for (const limit of invalidLimits) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error(`unexpected fetch for limit ${String(limit)}`);
-      });
-      const sdk = makeSdk(fetch);
-
-      await assert.rejects(
-        sdk.assets.ls("prj_known", { limit }),
-        (err: unknown) =>
-          err instanceof LocalError &&
-          err.context === "listing blobs" &&
-          /limit.*positive safe integer/i.test(err.message),
-      );
-      assert.equal(calls.length, 0, `limit ${String(limit)} should not request`);
-    }
+  it("sends limit as given and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => gateway400("INVALID_QUERY_PARAM", "Invalid limit: must be at least 1"));
+    const sdk = makeSdk(fetch);
+    await assert.rejects(sdk.assets.ls("prj_known", { limit: 0 }), isGateway400("INVALID_QUERY_PARAM"));
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0]!.url).searchParams.get("limit"), "0");
   });
 });
 
@@ -522,37 +525,26 @@ describe("blobs.sign", () => {
     assert.equal(result.variant, "medium");
   });
 
-  it("rejects an unknown variant locally before request", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch");
-    });
+  it("sends an unknown variant and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => gateway400("VALIDATION_FAILED", "variant must be one of: thumb, medium, large"));
     const sdk = makeSdk(fetch);
     await assert.rejects(
       sdk.assets.sign("prj_known", "photo.jpg", { variant: "huge" as never }),
-      (err: unknown) =>
-        err instanceof LocalError && err.context === "signing blob URL" && /variant must be one of/.test(err.message),
+      isGateway400("VALIDATION_FAILED"),
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { variant: "huge" });
   });
 
-  it("rejects invalid ttl_seconds locally before request", async () => {
-    const invalidTtls = [59, 604801, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1];
-
-    for (const ttl of invalidTtls) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error(`unexpected fetch for ttl ${String(ttl)}`);
-      });
-      const sdk = makeSdk(fetch);
-
-      await assert.rejects(
-        sdk.assets.sign("prj_known", "secret.bin", { ttl_seconds: ttl }),
-        (err: unknown) =>
-          err instanceof LocalError &&
-          err.context === "signing blob URL" &&
-          /ttl_seconds/i.test(err.message),
-      );
-      assert.equal(calls.length, 0, `ttl ${String(ttl)} should not request`);
-    }
+  it("sends ttl_seconds as given and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => gateway400("VALIDATION_FAILED", "ttl_seconds must be an integer ≥ 60"));
+    const sdk = makeSdk(fetch);
+    await assert.rejects(
+      sdk.assets.sign("prj_known", "secret.bin", { ttl_seconds: 59 }),
+      isGateway400("VALIDATION_FAILED"),
+    );
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { ttl_seconds: 59 });
   });
 });
 
@@ -583,25 +575,40 @@ describe("assets.signMany", () => {
     assert.deepEqual(result, answer);
   });
 
-  it("rejects empty, oversized, keyless, unknown-variant and bad-ttl requests locally", async () => {
+  it("rejects a non-array or a keyless item locally", async () => {
     const { fetch, calls } = mockFetch(() => {
       throw new Error("unexpected fetch");
     });
     const sdk = makeSdk(fetch);
-    const cases: Array<[Parameters<typeof sdk.assets.signMany>[1], Parameters<typeof sdk.assets.signMany>[2], RegExp]> = [
-      [[], undefined, /1 to 1000 entries/],
-      [Array.from({ length: 1001 }, (_, i) => ({ key: `k${i}` })), undefined, /1 to 1000 entries/],
-      [[{ key: "" }], undefined, /items\[0\]\.key/],
-      [[{ key: "a.jpg", variant: "huge" as never }], undefined, /items\[0\]\.variant must be one of/],
-      [[{ key: "a.jpg" }], { ttl_seconds: 30 }, /ttl_seconds/],
+    const cases: Array<[Parameters<typeof sdk.assets.signMany>[1], RegExp]> = [
+      ["a.jpg" as never, /items must be an array/],
+      [[{ key: "" }], /items\[0\]\.key/],
     ];
-    for (const [items, opts, pattern] of cases) {
+    for (const [items, pattern] of cases) {
       await assert.rejects(
-        sdk.assets.signMany("prj_known", items, opts),
+        sdk.assets.signMany("prj_known", items),
         (err: unknown) => err instanceof LocalError && err.context === "signing blob URLs" && pattern.test(err.message),
       );
     }
     assert.equal(calls.length, 0);
+  });
+
+  it("sends empty, oversized, unknown-variant and bad-ttl requests and surfaces the gateway's refusal", async () => {
+    const cases: Array<[Parameters<Run402["assets"]["signMany"]>[1], Parameters<Run402["assets"]["signMany"]>[2]]> = [
+      [[], undefined],
+      [Array.from({ length: 1001 }, (_, i) => ({ key: `k${i}` })), undefined],
+      [[{ key: "a.jpg", variant: "huge" as never }], undefined],
+      [[{ key: "a.jpg" }], { ttl_seconds: 30 }],
+    ];
+    for (const [items, opts] of cases) {
+      const { fetch, calls } = mockFetch(() => gateway400("VALIDATION_FAILED", "items must be 1 to 1000 { key, variant? }"));
+      const sdk = makeSdk(fetch);
+      await assert.rejects(sdk.assets.signMany("prj_known", items, opts), isGateway400("VALIDATION_FAILED"));
+      assert.equal(calls.length, 1);
+      const body = JSON.parse(calls[0]!.body as string) as { items: unknown[]; ttl_seconds?: number };
+      assert.equal(body.items.length, items.length);
+      if (opts?.ttl_seconds !== undefined) assert.equal(body.ttl_seconds, opts.ttl_seconds);
+    }
   });
 });
 
@@ -1313,19 +1320,27 @@ describe("assets.put — v1.50 metadata + exifPolicy round-trip", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("rejects invalid exifPolicy with INVALID_EXIF_POLICY before any HTTP call", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch");
-    });
+  it("sends an unknown exifPolicy and surfaces the gateway's INVALID_EXIF_POLICY", async () => {
+    const envelope = {
+      code: "INVALID_EXIF_POLICY",
+      phase: "validate",
+      resource: "assets.put[0].exif_policy",
+      message: "exifPolicy must be 'keep' or 'strip'; got \"drop\"",
+      retryable: false,
+      next_actions: [{ type: "edit_request", why: "exifPolicy must be 'keep' or 'strip'" }],
+    };
+    const { fetch, calls } = mockFetch(() => json(envelope, 400));
     const sdk = makeSdk(fetch);
     await assert.rejects(
       sdk.assets.put("prj_known", "x.txt", { content: "x" }, {
         exifPolicy: "drop" as unknown as "keep",
       }),
       (err: unknown) =>
-        err instanceof LocalError && (err as LocalError).code === "INVALID_EXIF_POLICY",
+        !(err instanceof LocalError) && (err as { code?: string }).code === "INVALID_EXIF_POLICY",
     );
-    assert.equal(calls.length, 0);
+    const planCall = calls.find((c) => c.url.endsWith("/apply/v1/plans"));
+    assert.ok(planCall, "the plan request carrying the policy is sent");
+    assert.equal(JSON.parse(planCall.body as string).spec.assets.put[0].exif_policy, "drop");
   });
 });
 
@@ -1351,32 +1366,44 @@ describe("assets.ls — v1.50 sort + filter surface", () => {
     assert.equal(u.searchParams.get("filter_format"), "webp");
   });
 
-  it("rejects unknown filter keys with INVALID_FILTER_KEY before any HTTP call", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch");
-    });
+  it("sends an unknown filter key and surfaces the gateway's INVALID_FILTER_KEY", async () => {
+    const envelope = {
+      message: "Unknown filter key 'filter_uploadedBy'",
+      code: "INVALID_FILTER_KEY",
+      next_actions: [{ type: "edit_request", why: "Use one of the documented filter_<key> parameters." }],
+    };
+    const { fetch, calls } = mockFetch(() => json(envelope, 400));
     const sdk = makeSdk(fetch);
     await assert.rejects(
       sdk.assets.ls("prj_known", {
         filter: { uploadedBy: "x" } as unknown as Record<string, never>,
       }),
-      (err: unknown) =>
-        err instanceof LocalError && (err as LocalError).code === "INVALID_FILTER_KEY",
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "INVALID_FILTER_KEY");
+        assert.deepEqual(err.nextActions, envelope.next_actions);
+        return true;
+      },
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0]!.url).searchParams.get("filter_uploadedBy"), "x");
   });
 
-  it("rejects invalid sort with INVALID_SORT before any HTTP call", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch");
-    });
+  it("sends an unknown sort and surfaces the gateway's INVALID_SORT", async () => {
+    const envelope = {
+      message: "Invalid sort value 'size:asc'",
+      code: "INVALID_SORT",
+      next_actions: [{ type: "edit_request", why: "Use key:asc, createdAt:asc or createdAt:desc." }],
+    };
+    const { fetch, calls } = mockFetch(() => json(envelope, 400));
     const sdk = makeSdk(fetch);
     await assert.rejects(
       sdk.assets.ls("prj_known", { sort: "size:asc" as unknown as "key:asc" }),
-      (err: unknown) =>
-        err instanceof LocalError && (err as LocalError).code === "INVALID_SORT",
+      (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === "INVALID_SORT",
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0]!.url).searchParams.get("sort"), "size:asc");
   });
 
   it("threads new ls response fields (metadata + image_format + image_info + image_exif + image_exif_policy) through", async () => {

@@ -61,6 +61,21 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** The gateway's refusal of a value it judges: 400 with code, message and next_actions. */
+function gateway400(code: string, message: string): Response {
+  return json({ code, message, next_actions: [{ type: "edit_request", why: message }] }, 400);
+}
+
+/** The SDK surfaces the gateway's refusal as its usual ApiError, code and next_actions intact. */
+function isGateway400(code: string) {
+  return (err: unknown) =>
+    err instanceof ApiError &&
+    err.status === 400 &&
+    err.code === code &&
+    Array.isArray(err.nextActions) &&
+    err.nextActions.length > 0;
+}
+
 /**
  * A `mockFetch` handler that drives the unified-apply engine to terminal
  * success for a single `functions.patch.set` deploy: `missing_content: []`
@@ -238,34 +253,29 @@ describe("functions.deploy", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("rejects invalid config values before calling the gateway", async () => {
-    const invalidValues = [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "30"];
-    for (const value of invalidValues) {
+  it("rejects a config that is not an object before calling the gateway", async () => {
+    for (const value of [null, 30, [30]]) {
       const { fetch, calls } = mockFetch(() => {
         throw new Error(`unexpected fetch for ${String(value)}`);
       });
       const sdk = makeSdk(fetch);
       await assert.rejects(
-        sdk.functions.deploy("prj_known", {
-          name: "x",
-          code: "...",
-          config: { timeout: value as never },
-        }),
-        (err: unknown) => err instanceof LocalError && /config\.timeout/.test(err.message),
+        sdk.functions.deploy("prj_known", { name: "x", code: "...", config: value as never }),
+        (err: unknown) => err instanceof LocalError && /config/.test(err.message),
       );
       assert.equal(calls.length, 0);
     }
   });
 
-  it("rejects invalid name values before calling the gateway", async () => {
-    const invalidValues = ["", "  ", "-bad", "bad/name", "bad name", "Bad"];
+  it("rejects a missing name before calling the gateway (the name's grammar is the gateway's)", async () => {
+    const invalidValues = ["", "  ", 42];
     for (const value of invalidValues) {
       const { fetch, calls } = mockFetch(() => {
         throw new Error(`unexpected fetch for ${JSON.stringify(value)}`);
       });
       const sdk = makeSdk(fetch);
       await assert.rejects(
-        sdk.functions.deploy("prj_known", { name: value, code: "..." }),
+        sdk.functions.deploy("prj_known", { name: value as never, code: "..." }),
         (err: unknown) => err instanceof LocalError && /name/.test(err.message),
       );
       assert.equal(calls.length, 0);
@@ -287,13 +297,11 @@ describe("functions.deploy", () => {
     }
   });
 
-  it("rejects invalid deps before calling the gateway", async () => {
+  it("rejects deps of the wrong type before calling the gateway (spec rules are the gateway's)", async () => {
     const invalidValues = [
+      "lodash",
       [""],
       ["  "],
-      ["@run402/functions"],
-      ["run402-functions"],
-      ["sharp"],
       [42],
     ];
     for (const value of invalidValues) {
@@ -309,8 +317,8 @@ describe("functions.deploy", () => {
     }
   });
 
-  it("rejects invalid schedule values before calling the gateway", async () => {
-    const invalidValues = ["", "  ", "* * * *", "* * * * * *", 42];
+  it("rejects a schedule of the wrong type before calling the gateway (cron grammar is the gateway's)", async () => {
+    const invalidValues = [42, true];
     for (const value of invalidValues) {
       const { fetch, calls } = mockFetch(() => {
         throw new Error(`unexpected fetch for ${JSON.stringify(value)}`);
@@ -509,30 +517,20 @@ describe("functions.logs", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("throws LocalError for invalid tail values before fetching", async () => {
-    const invalidValues = [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 1001, "10"];
-    for (const value of invalidValues) {
-      const { fetch, calls } = mockFetch(() => json({ logs: [] }));
-      const sdk = makeSdk(fetch);
-      await assert.rejects(
-        sdk.functions.logs("prj_known", "x", { tail: value as never }),
-        (err: unknown) => err instanceof LocalError && /tail/.test(err.message),
-      );
-      assert.equal(calls.length, 0);
-    }
+  it("sends tail as given and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => gateway400("INVALID_QUERY_PARAM", "Invalid tail: must be at least 1"));
+    const sdk = makeSdk(fetch);
+    await assert.rejects(sdk.functions.logs("prj_known", "x", { tail: 0 }), isGateway400("INVALID_QUERY_PARAM"));
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0]!.url).searchParams.get("tail"), "0");
   });
 
-  it("throws LocalError for invalid request ids before fetching", async () => {
-    const invalidValues = ["", "req_", "trace_abc123", "req_bad space", 42];
-    for (const value of invalidValues) {
-      const { fetch, calls } = mockFetch(() => json({ logs: [] }));
-      const sdk = makeSdk(fetch);
-      await assert.rejects(
-        sdk.functions.logs("prj_known", "x", { requestId: value as never }),
-        (err: unknown) => err instanceof LocalError && /requestId/.test(err.message),
-      );
-      assert.equal(calls.length, 0);
-    }
+  it("sends requestId as given and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => gateway400("INVALID_QUERY_PARAM", "Invalid request_id"));
+    const sdk = makeSdk(fetch);
+    await assert.rejects(sdk.functions.logs("prj_known", "x", { requestId: "trace_abc123" }), isGateway400("INVALID_QUERY_PARAM"));
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0]!.url).searchParams.get("request_id"), "trace_abc123");
   });
 
   it("allows the maximum tail value", async () => {
@@ -578,14 +576,18 @@ describe("functions.logs", () => {
     assert.equal(result.logs.length, 1);
   });
 
-  it("until is sent as epoch ms, and refused locally when it is not after since", async () => {
-    const { fetch, calls } = mockFetch(() => json({ logs: [] }));
+  it("until is sent as epoch ms; an until before since is the gateway's to refuse", async () => {
+    const { fetch, calls } = mockFetch((call) =>
+      Number(new URL(call.url).searchParams.get("until")) <= Number(new URL(call.url).searchParams.get("since"))
+        ? gateway400("INVALID_QUERY_PARAM", "Invalid until: must be after since")
+        : json({ logs: [] }));
     const sdk = makeSdk(fetch);
     await sdk.functions.logs("prj_known", "hello", { since: "2026-11-12T08:00:00Z", until: "2026-11-12T08:10:00Z" });
     const search = new URL(calls[0]!.url).searchParams;
     assert.equal(search.get("until"), String(Date.parse("2026-11-12T08:10:00Z")));
     assert.equal(search.has("origin"), false, "all is the gateway's default and is not sent");
-    await assert.rejects(() => sdk.functions.logs("prj_known", "hello", { since: "2026-11-12T08:10:00Z", until: "2026-11-12T08:00:00Z" }), /until/);
+    await assert.rejects(() => sdk.functions.logs("prj_known", "hello", { since: "2026-11-12T08:10:00Z", until: "2026-11-12T08:00:00Z" }), isGateway400("INVALID_QUERY_PARAM"));
+    assert.equal(calls.length, 2);
     await assert.rejects(() => sdk.functions.logs("prj_known", "hello", { until: "yesterday" }), /until timestamp/);
   });
 
@@ -611,14 +613,18 @@ describe("functions.logs", () => {
     assert.equal(result.logs.length, 1);
   });
 
-  it("until is sent as epoch ms, and refused locally when it is not after since", async () => {
-    const { fetch, calls } = mockFetch(() => json({ logs: [] }));
+  it("until is sent as epoch ms; an until before since is the gateway's to refuse", async () => {
+    const { fetch, calls } = mockFetch((call) =>
+      Number(new URL(call.url).searchParams.get("until")) <= Number(new URL(call.url).searchParams.get("since"))
+        ? gateway400("INVALID_QUERY_PARAM", "Invalid until: must be after since")
+        : json({ logs: [] }));
     const sdk = makeSdk(fetch);
     await sdk.functions.logs("prj_known", "hello", { since: "2026-11-12T08:00:00Z", until: "2026-11-12T08:10:00Z" });
     const search = new URL(calls[0]!.url).searchParams;
     assert.equal(search.get("until"), String(Date.parse("2026-11-12T08:10:00Z")));
     assert.equal(search.has("origin"), false, "all is the gateway's default and is not sent");
-    await assert.rejects(() => sdk.functions.logs("prj_known", "hello", { since: "2026-11-12T08:10:00Z", until: "2026-11-12T08:00:00Z" }), /until/);
+    await assert.rejects(() => sdk.functions.logs("prj_known", "hello", { since: "2026-11-12T08:10:00Z", until: "2026-11-12T08:00:00Z" }), isGateway400("INVALID_QUERY_PARAM"));
+    assert.equal(calls.length, 2);
     await assert.rejects(() => sdk.functions.logs("prj_known", "hello", { until: "yesterday" }), /until timestamp/);
   });
 
@@ -797,11 +803,10 @@ describe("functions.logsByRequestId", () => {
     assert.equal(calls.length, 1);
   });
 
-  it("rejects a malformed request id, tail, since, or origin before any network call", async () => {
+  it("rejects a missing request id, an unparseable since, or an unknown origin before any network call", async () => {
     const { fetch, calls } = mockFetch(() => json({ functions: [] }));
     const sdk = makeSdk(fetch);
-    await assert.rejects(sdk.functions.logsByRequestId("prj_known", "trace_abc123"), LocalError);
-    await assert.rejects(sdk.functions.logsByRequestId("prj_known", "req_abc123", { tail: 1001 }), LocalError);
+    await assert.rejects(sdk.functions.logsByRequestId("prj_known", ""), LocalError);
     await assert.rejects(sdk.functions.logsByRequestId("prj_known", "req_abc123", { since: "yesterday" }), LocalError);
     await assert.rejects(sdk.functions.logsByRequestId("prj_known", "req_abc123", { origin: "lambda" as never }), LocalError);
     assert.equal(calls.length, 0);
@@ -869,7 +874,7 @@ describe("functions.runs", () => {
     assert.match(body.expires_at, /^20\d\d-/);
   });
 
-  it("rejects missing idempotency and ambiguous scheduling before fetch", async () => {
+  it("rejects a missing idempotencyKey before fetch", async () => {
     const { fetch, calls } = mockFetch(() => {
       throw new Error("unexpected fetch");
     });
@@ -879,6 +884,13 @@ describe("functions.runs", () => {
       sdk.functions.runs.create("prj_known", "worker", { eventType: "x" }),
       LocalError,
     );
+    assert.equal(calls.length, 0);
+  });
+
+  it("sends runAt and delay together and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() =>
+      gateway400("INVALID_FUNCTION_RUN_REQUEST", "run_at and delay_seconds are mutually exclusive"));
+    const sdk = makeSdk(fetch);
     await assert.rejects(
       sdk.functions.runs.create("prj_known", "worker", {
         eventType: "x",
@@ -886,9 +898,12 @@ describe("functions.runs", () => {
         delay: "10m",
         runAt: "2026-07-01T12:00:00.000Z",
       }),
-      LocalError,
+      isGateway400("INVALID_FUNCTION_RUN_REQUEST"),
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    const body = JSON.parse(String(calls[0]!.body)) as Record<string, unknown>;
+    assert.equal(body.run_at, "2026-07-01T12:00:00.000Z");
+    assert.equal(body.delay_seconds, 600);
   });
 
   it("lists, gets, logs, cancels, and redrives runs", async () => {
@@ -1035,31 +1050,26 @@ describe("functions.update", () => {
     assert.equal(calls.length, 0);
   });
 
-  it("rejects invalid config updates before calling the gateway", async () => {
-    const invalidValues = [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "256"];
-    for (const value of invalidValues) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error(`unexpected fetch for ${String(value)}`);
-      });
-      const sdk = makeSdk(fetch);
-      await assert.rejects(
-        sdk.functions.update("prj_known", "x", { memory: value as never }),
-        (err: unknown) => err instanceof LocalError && /memory/.test(err.message),
-      );
-      assert.equal(calls.length, 0);
-    }
+  it("sends config values as given and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => gateway400("VALIDATION_FAILED", "Memory must be at least 128MB."));
+    const sdk = makeSdk(fetch);
+    await assert.rejects(
+      sdk.functions.update("prj_known", "x", { memory: 0 }),
+      isGateway400("VALIDATION_FAILED"),
+    );
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { config: { memory: 0 } });
   });
 
-  it("rejects empty updates before calling the gateway", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for empty update");
-    });
+  it("sends an empty update and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => gateway400("VALIDATION_FAILED", "Provide config.timeout or config.memory"));
     const sdk = makeSdk(fetch);
     await assert.rejects(
       sdk.functions.update("prj_known", "x", {}),
-      (err: unknown) => err instanceof LocalError && /at least one/.test(err.message),
+      isGateway400("VALIDATION_FAILED"),
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.method, "PATCH");
   });
 });
 
@@ -1130,13 +1140,12 @@ describe("functions.schedule / unschedule", () => {
     assert.deepEqual(result.removed, []);
   });
 
-  it("rejects a bad cron, id or timezone before calling the gateway", async () => {
+  it("rejects an empty cron or timezone before calling the gateway (cron and id grammar are the gateway's)", async () => {
     const { fetch, calls } = mockFetch(() => { throw new Error("unexpected fetch"); });
     const sdk = makeSdk(fetch);
-    for (const [cron, opts] of [["* * * *", {}], ["", {}], ["0 9 * * *", { id: "-bad" }], ["0 9 * * *", { timezone: "" }]] as const) {
+    for (const [cron, opts] of [["", {}], ["  ", {}], ["0 9 * * *", { timezone: "" }]] as const) {
       await assert.rejects(sdk.functions.schedule("prj_known", "digest", cron, opts), LocalError);
     }
-    await assert.rejects(sdk.functions.unschedule("prj_known", "digest", { id: "bad id" }), LocalError);
     assert.equal(calls.length, 0);
   });
 });
@@ -1186,8 +1195,8 @@ describe("functions.rebuild", () => {
     assert.equal(calls[0]!.url, "https://api.example.test/projects/v1/prj_not_in_keystore/functions/hello/rebuild");
   });
 
-  it("rejects invalid names before calling the gateway", async () => {
-    const invalidValues = ["", "  ", "-bad", "bad/name", "bad name", "Bad"];
+  it("rejects a missing name before calling the gateway", async () => {
+    const invalidValues = ["", "  "];
     for (const value of invalidValues) {
       const { fetch, calls } = mockFetch(() => {
         throw new Error(`unexpected fetch for ${JSON.stringify(value)}`);

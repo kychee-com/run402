@@ -66,6 +66,7 @@ export class Subdomains {
       const active = await getActive.call(this.client.credentials);
       if (active) return active;
     }
+    // local-check: local_state — no projectId and no active project
     throw new LocalError(
       "Subdomains operation requires opts.projectId or an active project (set with `r.projects.use(id)` or pass it explicitly).",
       context,

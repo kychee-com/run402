@@ -33,6 +33,7 @@ export interface ResolveWalletAccountOptions extends KmsAccountOptions {
 /** The viem account that signs as `wallet`. */
 export async function resolveWalletAccount(wallet: WalletData, opts: ResolveWalletAccountOptions = {}): Promise<LocalAccount> {
   if (wallet.privateKey && wallet.signer) {
+    // local-check: local_state — wallet file has key and signer
     throw new LocalError("This wallet has both a private key and a signer; a wallet is backed by exactly one.", "resolving the wallet signer", {
       code: "BAD_WALLET_FILE",
     });
@@ -42,6 +43,7 @@ export async function resolveWalletAccount(wallet: WalletData, opts: ResolveWall
     const toAccount = opts.privateKeyToAccount ?? (await import("viem/accounts")).privateKeyToAccount;
     return toAccount(wallet.privateKey as `0x${string}`) as LocalAccount;
   }
+  // local-check: local_state — wallet file has neither key nor signer
   throw new LocalError("This wallet has neither a private key nor a signer.", "resolving the wallet signer", {
     code: "BAD_WALLET_FILE",
     next_actions: [{ type: "initialize_wallet", command: "run402 init" }],

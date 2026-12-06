@@ -776,9 +776,6 @@ export interface BlobSignResult {
   variant?: BlobSignVariant;
 }
 
-/** Most items one `assets.signMany` call may carry. */
-export const BLOB_SIGN_MANY_MAX_ITEMS = 1000;
-
 /** One URL to mint with `assets.signMany`: the original of `key`, or one of
  *  its encoded variants. */
 export interface BlobSignManyRequestItem {

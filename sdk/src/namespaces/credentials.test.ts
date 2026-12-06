@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Run402 } from "../index.js";
-import { LocalError, ProjectCredentialNotFound } from "../errors.js";
+import { ApiError, LocalError, ProjectCredentialNotFound } from "../errors.js";
 import type { CredentialsProvider, ProjectKeys } from "../credentials.js";
 
 const known: ProjectKeys = {
@@ -111,7 +111,7 @@ describe("credentials.projectKeys", () => {
 
 type Recorded = { url: string; method: string; body: unknown };
 
-function remoteSdk(respond: (req: Recorded) => unknown) {
+function remoteSdk(respond: (req: Recorded) => unknown, status = 200) {
   const calls: Recorded[] = [];
   const r = new Run402({
     apiBase: "https://api.example.test",
@@ -131,7 +131,7 @@ function remoteSdk(respond: (req: Recorded) => unknown) {
       };
       calls.push(call);
       return new Response(JSON.stringify(respond(call)), {
-        status: 200,
+        status,
         headers: { "content-type": "application/json" },
       });
     }) as unknown as typeof globalThis.fetch,
@@ -170,21 +170,41 @@ describe("credentials — gateway project credentials", () => {
     assert.deepEqual(calls[0].body, { kind: "anon", name: "web", expires_at: "2027-01-01T00:00:00Z" });
   });
 
-  it("issue() rejects a bad kind locally, without spending a round-trip", async () => {
-    const { r, calls } = remoteSdk(() => ({}));
+  it("issue() sends a bad kind and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: 'kind is required and must be "anon" or "service"',
+      code: "VALIDATION_FAILED",
+      details: { field: "kind" },
+      next_actions: [{ type: "edit_request", why: 'kind is required and must be "anon" or "service"' }],
+    };
+    const { r, calls } = remoteSdk(() => envelope, 400);
     await assert.rejects(
       () => r.credentials.issue("prj_1", { kind: "admin" as never, name: "x" }),
-      (e: unknown) => e instanceof LocalError,
+      (e: unknown) => {
+        assert.ok(e instanceof ApiError);
+        assert.equal(e.status, 400);
+        assert.equal(e.code, "VALIDATION_FAILED");
+        assert.deepEqual(e.nextActions, envelope.next_actions);
+        return true;
+      },
     );
-    assert.equal(calls.length, 0, "a local validation failure must not hit the network");
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].body, { kind: "admin", name: "x" });
   });
 
-  it("issue() requires a name — it is the handle you rotate by later", async () => {
-    const { r } = remoteSdk(() => ({}));
+  it("issue() sends a blank name as given and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "name is required and must be 1-128 characters",
+      code: "VALIDATION_FAILED",
+      details: { field: "name" },
+      next_actions: [{ type: "edit_request", why: "name is required and must be 1-128 characters" }],
+    };
+    const { r, calls } = remoteSdk(() => envelope, 400);
     await assert.rejects(
       () => r.credentials.issue("prj_1", { kind: "service", name: "   " }),
-      (e: unknown) => e instanceof LocalError,
+      (e: unknown) => e instanceof ApiError && e.status === 400 && e.code === "VALIDATION_FAILED",
     );
+    assert.deepEqual(calls[0].body, { kind: "service", name: "   " });
   });
 
   it("list() is metadata-only and passes include_revoked through", async () => {

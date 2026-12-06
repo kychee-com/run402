@@ -133,11 +133,30 @@ describe("appRepos SDK", () => {
     assert.deepEqual(calls[0]!.body, { repo_name: "user-42", from: "template" });
   });
 
-  it("delete sends ?confirm=<name> and refuses locally without a matching confirm", async () => {
+  it("delete sends ?confirm as given and surfaces the gateway's refusal of a mismatch", async () => {
+    const envelope = {
+      message: "Deleting an app repo removes its history for good; repeat its name as ?confirm=user-42",
+      code: "VALIDATION_FAILED",
+      details: { field: "confirm" },
+      next_actions: [{ type: "edit_request", why: "Deleting an app repo removes its history for good; repeat its name as ?confirm=user-42" }],
+    };
+    const refused = mockFetch(() => jsonResponse(envelope, 400));
+    await assert.rejects(
+      () => makeSdk(refused.fetch).appRepos.delete("prj_kiwi", "user-42", { confirm: "user-4" }),
+      (err: unknown) => {
+        assert.ok(isApiError(err));
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.deepEqual(err.nextActions, envelope.next_actions);
+        return true;
+      },
+    );
+    assert.equal(refused.calls[0]!.url, `${BASE}/user-42?confirm=user-4`);
+  });
+
+  it("delete sends ?confirm=<name>", async () => {
     const { fetch, calls } = mockFetch(() => jsonResponse({ deleted: true, repo_name: "user-42" }));
     const r = makeSdk(fetch);
-    await assert.rejects(() => r.appRepos.delete("prj_kiwi", "user-42", { confirm: "user-4" }), (err: unknown) => isLocalError(err));
-    assert.equal(calls.length, 0);
     const out = await r.appRepos.delete("prj_kiwi", "user-42", { confirm: "user-42" });
     assert.equal(out.deleted, true);
     assert.equal(calls[0]!.method, "DELETE");

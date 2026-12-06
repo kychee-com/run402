@@ -406,12 +406,6 @@ export class BuzzNotifications {
   async createRoute(orgId: string, input: CreateBuzzEventRouteInput): Promise<CreatedBuzzEventRoute> {
     const context = "creating Buzz event route";
     rejectSecrets(input);
-    const orgWide = input?.projectScope === "org";
-    if (!orgWide && (!Array.isArray(input?.projectIds) || input.projectIds.length === 0)) {
-      throw new LocalError("projectIds must name at least one project — a listed route's scope is explicit (pass projectScope: \"org\" for the whole organization)", context, {
-        details: { field: "projectIds" },
-      });
-    }
     return this.client.request<CreatedBuzzEventRoute>("/buzz-project-event-routes/v1", {
       method: "POST",
       headers: headers(input.idempotencyKey),
@@ -461,6 +455,7 @@ export class BuzzNotifications {
     const context = "updating Buzz event route";
     rejectSecrets(patch);
     if (!Number.isInteger(expectedRevision)) {
+      // local-check: argument — expectedRevision is an integer the SDK sends as If-Match
       throw new LocalError("expectedRevision must be the route's current integer revision", context, {
         details: { field: "expectedRevision" },
       });

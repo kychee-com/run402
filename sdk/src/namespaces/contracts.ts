@@ -12,10 +12,8 @@
 import type { Client } from "../kernel.js";
 import { LocalError } from "../errors.js";
 import { requireProjectCredentials } from "../project-credentials.js";
-import { assertEvmAddress, assertStringInSet, assertWeiString } from "../validation.js";
 
 export type EvmChain = "base-mainnet" | "base-sepolia";
-const EVM_CHAINS: readonly EvmChain[] = ["base-mainnet", "base-sepolia"];
 
 export type SignerStatus = "active" | "suspended" | "deleted";
 
@@ -181,10 +179,6 @@ export class Contracts {
 
   /** Provision a new KMS-backed signer. */
   async provisionSigner(projectId: string, opts: ProvisionSignerOptions): Promise<ProvisionSignerResult> {
-    assertStringInSet(opts.chain, EVM_CHAINS, "chain", "provisioning KMS signer");
-    if (opts.recoveryAddress) {
-      assertEvmAddress(opts.recoveryAddress, "recoveryAddress", "provisioning KMS signer");
-    }
     const project = await requireProjectCredentials(this.client, projectId, "provisioning KMS signer");
     const body: Record<string, unknown> = { chain: opts.chain };
     if (opts.recoveryAddress) body.recovery_address = opts.recoveryAddress;
@@ -219,9 +213,6 @@ export class Contracts {
 
   /** Set or clear the recovery address used for auto-drain on day-90 deletion. */
   async setRecovery(projectId: string, signerId: string, recoveryAddress: string | null): Promise<void> {
-    if (recoveryAddress !== null) {
-      assertEvmAddress(recoveryAddress, "recoveryAddress", "setting recovery address");
-    }
     const project = await requireProjectCredentials(this.client, projectId, "setting recovery address");
     await this.client.request<unknown>(
       `/contracts/v1/signers/${encodeURIComponent(signerId)}/recovery-address`,
@@ -236,7 +227,6 @@ export class Contracts {
 
   /** Set the low-balance threshold (in wei) for email alerts. */
   async setLowBalanceAlert(projectId: string, signerId: string, thresholdWei: string): Promise<void> {
-    assertWeiString(thresholdWei, "thresholdWei", "setting low-balance threshold");
     const project = await requireProjectCredentials(this.client, projectId, "setting low-balance threshold");
     await this.client.request<unknown>(
       `/contracts/v1/signers/${encodeURIComponent(signerId)}/alert`,
@@ -255,17 +245,17 @@ export class Contracts {
     const abiFragment = opts.abiFragment ?? opts.abi;
     const functionName = opts.functionName ?? opts.fn;
     if (!contractAddress) {
+      // local-check: argument — a required argument of the call
       throw new LocalError("contracts.call requires contractAddress (or 'to')", "submitting contract call");
     }
     if (!abiFragment) {
+      // local-check: argument — a required argument of the call
       throw new LocalError("contracts.call requires abiFragment (or 'abi')", "submitting contract call");
     }
     if (!functionName) {
+      // local-check: argument — a required argument of the call
       throw new LocalError("contracts.call requires functionName (or 'fn')", "submitting contract call");
     }
-    assertStringInSet(opts.chain, EVM_CHAINS, "chain", "submitting contract call");
-    assertEvmAddress(contractAddress, "contractAddress", "submitting contract call");
-
     const project = await requireProjectCredentials(this.client, projectId, "submitting contract call");
 
     const headers: Record<string, string> = { Authorization: `Bearer ${project.service_key}` };
@@ -280,7 +270,6 @@ export class Contracts {
       args: opts.args,
     };
     if (opts.value !== undefined) {
-      assertWeiString(opts.value, "value", "submitting contract call");
       body.value = opts.value;
     }
 
@@ -311,7 +300,6 @@ export class Contracts {
       // local-check: argument — bytecode must be a string
       throw new LocalError("contracts.deploy requires non-empty bytecode (hex string)", "deploying contract");
     }
-    assertStringInSet(opts.chain, EVM_CHAINS, "chain", "deploying contract");
 
     const project = await requireProjectCredentials(this.client, projectId, "deploying contract");
 
@@ -324,7 +312,6 @@ export class Contracts {
       bytecode: opts.bytecode,
     };
     if (opts.value !== undefined) {
-      assertWeiString(opts.value, "value", "deploying contract");
       body.value = opts.value;
     }
 
@@ -342,16 +329,17 @@ export class Contracts {
     const abiFragment = opts.abiFragment ?? opts.abi;
     const functionName = opts.functionName ?? opts.fn;
     if (!contractAddress) {
+      // local-check: argument — a required argument of the call
       throw new LocalError("contracts.read requires contractAddress (or 'to')", "reading contract");
     }
     if (!abiFragment) {
+      // local-check: argument — a required argument of the call
       throw new LocalError("contracts.read requires abiFragment (or 'abi')", "reading contract");
     }
     if (!functionName) {
+      // local-check: argument — a required argument of the call
       throw new LocalError("contracts.read requires functionName (or 'fn')", "reading contract");
     }
-    assertStringInSet(opts.chain, EVM_CHAINS, "chain", "reading contract");
-    assertEvmAddress(contractAddress, "contractAddress", "reading contract");
 
     return this.client.request<ContractReadResult>("/contracts/v1/read", {
       method: "POST",
@@ -378,10 +366,9 @@ export class Contracts {
    * poll `transferStatus` until the reconciler finishes it.
    */
   async transfer(projectId: string, opts: SignerTransferOptions): Promise<SignerTransfer> {
-    assertStringInSet(opts.chain, EVM_CHAINS, "chain", "transferring from signer");
-    assertEvmAddress(opts.to, "to", "transferring from signer");
-    if (typeof opts.amount !== "string" || !/^[1-9][0-9]*$/.test(opts.amount)) {
-      throw new LocalError("contracts.transfer requires amount as a positive integer string in the asset's base units", "transferring from signer");
+    if (typeof opts.amount !== "string") {
+      // local-check: argument — amount is a string of base units; the gateway judges its value
+      throw new LocalError("contracts.transfer requires amount as a string in the asset's base units", "transferring from signer");
     }
     const project = await requireProjectCredentials(this.client, projectId, "transferring from signer");
     const headers: Record<string, string> = { Authorization: `Bearer ${project.service_key}` };
@@ -432,7 +419,6 @@ export class Contracts {
    * confirmation header (sent automatically by the SDK).
    */
   async drain(projectId: string, signerId: string, destinationAddress: string): Promise<DrainResult> {
-    assertEvmAddress(destinationAddress, "destinationAddress", "draining signer");
     const project = await requireProjectCredentials(this.client, projectId, "draining signer");
     return this.client.request<DrainResult>(
       `/contracts/v1/signers/${encodeURIComponent(signerId)}/drain`,

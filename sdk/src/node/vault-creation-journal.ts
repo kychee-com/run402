@@ -330,6 +330,7 @@ export interface VaultCreationResult {
 }
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: sdk_normalization — host-blind vault creation checks
   throw new LocalError(message, context, { code, details, ...(nextActions && nextActions.length > 0 ? { next_actions: nextActions } : {}) });
 }
 

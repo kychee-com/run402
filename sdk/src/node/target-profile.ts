@@ -83,6 +83,7 @@ export function resolveRun402TargetProfile(
 
   const requiredTarget = options.requiredTarget ?? "any";
   if (requiredTarget !== "any" && targetKind !== requiredTarget) {
+    // local-check: local_state — resolved target differs from required
     throw new LocalError(
       `Run402 target must be ${requiredTarget}, but resolved ${targetKind} (${apiBase}).`,
       CONTEXT,
@@ -93,6 +94,7 @@ export function resolveRun402TargetProfile(
     );
   }
   if (options.requireProject && !projectId) {
+    // local-check: local_state — no active project
     throw new LocalError(
       "No active Run402 project found. Run `run402 projects provision --name my-app` or set RUN402_PROJECT_ID.",
       CONTEXT,
@@ -100,6 +102,7 @@ export function resolveRun402TargetProfile(
     );
   }
   if (options.requireAnonKey && !anonKey) {
+    // local-check: local_state — no local anon key
     throw new LocalError(
       "No Run402 anon key found. Run `run402 projects provision --name my-app`, or set RUN402_ANON_KEY.",
       CONTEXT,
@@ -107,6 +110,7 @@ export function resolveRun402TargetProfile(
     );
   }
   if (options.requireServiceKey && !serviceKey) {
+    // local-check: local_state — no local service key
     throw new LocalError(
       "No Run402 service key found. Run `run402 projects provision --name my-app`, or set RUN402_SERVICE_KEY.",
       CONTEXT,

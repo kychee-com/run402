@@ -36,6 +36,7 @@ import { LocalError } from "../errors.js";
 import { hardenedGit, hardenedGitEnv, run402PassthroughEnv } from "./vault-snapshot.js";
 
 function fail(code: string, message: string, context: string, details?: unknown): never {
+  // local-check: local_state — restoring the checkpoint into the local checkout failed
   throw new LocalError(message, context, { code, details });
 }
 
@@ -67,6 +68,7 @@ function networkGit(argv: string[], cwd: string, failure: { code: string; contex
       (error, _stdout, stderr) => {
         if (error) {
           const stderrText = Buffer.from(stderr as Buffer).toString("utf8");
+          // local-check: local_state — a local git clone/fetch failed
           reject(new LocalError(`git ${argv.filter((a) => a !== "--").join(" ")} failed: ${stderrText.trim().slice(0, 1000) || (error as Error).message}`, context, { code, details: { ...details, stderr: stderrText.slice(0, 2000) } }));
           return;
         }
@@ -96,6 +98,7 @@ export async function ensureCheckpointObjects(dir: string, oid: string): Promise
   if (await present()) return;
   await networkGit(["fetch", "--no-tags", "origin", "+refs/run402/*:refs/run402/*"], dir, { code: "HANDOFF_CHECKPOINT_FETCH_FAILED", context: "fetching the handoff checkpoint", details: { dir, stash_oid: oid } });
   if (!(await present())) {
+    // local-check: sdk_normalization — the vault's retained objects lack the checkpoint commit
     throw new LocalError(`the checkpoint commit ${oid} is not in the vault's retained objects`, "fetching the handoff checkpoint", { code: "HANDOFF_CHECKPOINT_MISSING", details: { stash_oid: oid } });
   }
 }

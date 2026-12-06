@@ -93,6 +93,21 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+const GATEWAY_REFUSAL = {
+  message: "The gateway refused the value.",
+  code: "VALIDATION_FAILED",
+  next_actions: [{ type: "edit_request", why: "The gateway refused the value." }],
+};
+
+/** The gateway's 400 reaches the caller as an ApiError with its code and next_actions. */
+function isGatewayRefusal(err: unknown): boolean {
+  assert.ok(err instanceof ApiError);
+  assert.equal(err.status, 400);
+  assert.equal(err.code, "VALIDATION_FAILED");
+  assert.deepEqual(err.nextActions, GATEWAY_REFUSAL.next_actions);
+  return true;
+}
+
 describe("email.createMailbox", () => {
   it("returns the full mailbox record with project_id, sends_today, unique_recipients, created_at, updated_at", async () => {
     const { fetch, calls } = mockFetch(() =>
@@ -270,22 +285,46 @@ describe("email.setMailboxDefaults", () => {
     assert.equal(result.mailbox_settings?.auth_sender_mailbox_id, "mbx_support");
   });
 
-  it("rejects slug values before PATCHing", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for invalid defaults");
-    });
+  it("sends a slug as the default and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "Mailbox support not found",
+      code: "RESOURCE_NOT_FOUND",
+      next_actions: [{ type: "edit_request", why: "List the project's mailboxes and pass an mbx_ id." }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 404));
     const sdk = makeSdk(makeCreds(), fetch);
 
     await assert.rejects(
       sdk.email.setMailboxDefaults("prj_known", {
         default_outbound_mailbox_id: "support",
       }),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "setting mailbox defaults" &&
-        /mbx_/.test(err.message),
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 404);
+        assert.equal(err.code, "RESOURCE_NOT_FOUND");
+        assert.deepEqual(err.nextActions, envelope.next_actions);
+        return true;
+      },
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { default_outbound_mailbox_id: "support" });
+  });
+
+  it("sends an empty defaults update and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "Provide default_outbound_mailbox_id and/or auth_sender_mailbox_id",
+      code: "VALIDATION_FAILED",
+      next_actions: [{ type: "edit_request", why: "Provide default_outbound_mailbox_id and/or auth_sender_mailbox_id" }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
+    const sdk = makeSdk(makeCreds(), fetch);
+
+    await assert.rejects(
+      sdk.email.setMailboxDefaults("prj_known", {}),
+      (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === "VALIDATION_FAILED",
+    );
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), {});
   });
 });
 
@@ -360,53 +399,53 @@ describe("email.updateMailbox", () => {
     assert.deepEqual(result.inbound_allowlist, ["*@kysigned.com", "partner@example.com"]);
   });
 
-  it("rejects an invalid inbound_policy before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for invalid inbound policy");
-    });
+  it("sends an unknown inbound_policy and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(makeCreds(), fetch);
 
     await assert.rejects(
-      // @ts-expect-error — exercising runtime validation of a bad value
+      // @ts-expect-error — a value the gateway refuses
       sdk.email.updateMailbox("prj_known", { mailbox: "mbx_support", inbound_policy: "everyone" }),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "updating mailbox" &&
-        /reply_only/.test(err.message),
+      isGatewayRefusal,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { inbound_policy: "everyone" });
   });
 
-  it("rejects an update that names no setting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for an empty update");
-    });
+  it("sends an update that names no setting and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "Provide footer_policy, inbound_policy, and/or inbound_allowlist",
+      code: "VALIDATION_FAILED",
+      next_actions: [{ type: "edit_request", why: "Provide footer_policy, inbound_policy, and/or inbound_allowlist" }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
     const sdk = makeSdk(makeCreds(), fetch);
 
     await assert.rejects(
       sdk.email.updateMailbox("prj_known", { mailbox: "mbx_support" }),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        /footer_policy, inbound_policy, and\/or inbound_allowlist/.test(err.message),
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.deepEqual(err.nextActions, envelope.next_actions);
+        return true;
+      },
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), {});
   });
 
-  it("rejects invalid footer policies before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for invalid footer policy");
-    });
+  it("sends an unknown footer_policy and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(makeCreds(), fetch);
 
     await assert.rejects(
-      // @ts-expect-error — exercising runtime validation of a bad value
+      // @ts-expect-error — a value the gateway refuses
       sdk.email.updateMailbox("prj_known", { mailbox: "mbx_support", footer_policy: "bogus" }),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "updating mailbox" &&
-        /run402_transparency/.test(err.message),
+      isGatewayRefusal,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { footer_policy: "bogus" });
   });
 });
 
@@ -540,10 +579,8 @@ describe("email.send", () => {
     });
   });
 
-  it("rejects malformed recipients before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for malformed recipient");
-    });
+  it("sends a malformed recipient and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(makeCreds(), fetch);
 
     await assert.rejects(
@@ -551,13 +588,12 @@ describe("email.send", () => {
         to: "not an email",
         subject: "test",
         html: "<p>hi</p>",
+        mailbox: "mbx_known",
       }),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "sending email" &&
-        /email/.test(err.message),
+      isGatewayRefusal,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.equal(JSON.parse(calls[0]!.body as string).to, "not an email");
   });
 
   it("includes attachments in the raw-mode send body", async () => {
@@ -612,24 +648,90 @@ describe("email.send", () => {
     assert.deepEqual(result.bcc, [{ address: "archive@example.invalid", status: "sent", bounce_type: null }]);
   });
 
-  it("rejects attachments in template mode before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for template+attachments");
-    });
+  it("sends attachments in template mode and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "Attachments are not supported in template mode",
+      code: "VALIDATION_FAILED",
+      next_actions: [{ type: "edit_request", why: "Attachments are not supported in template mode" }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
+    const sdk = makeSdk(makeCreds(), fetch);
+    const attachments = [{ filename: "a.pdf", content_base64: "JVBERi0=", content_type: "application/pdf" }];
+    await assert.rejects(
+      sdk.email.send("prj_known", {
+        to: "user@example.invalid",
+        template: "notification",
+        variables: { project_name: "X", message: "hi" },
+        attachments,
+        mailbox: "mbx_known",
+      }),
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 400);
+        assert.equal(err.code, "VALIDATION_FAILED");
+        assert.deepEqual(err.nextActions, envelope.next_actions);
+        return true;
+      },
+    );
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string).attachments, attachments);
+  });
+
+  it("sends template and raw fields together, so the gateway judges the mode", async () => {
+    const envelope = {
+      message: "Provide template or raw fields, not both",
+      code: "VALIDATION_FAILED",
+      next_actions: [{ type: "edit_request", why: "Provide template or raw fields, not both" }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
     const sdk = makeSdk(makeCreds(), fetch);
     await assert.rejects(
       sdk.email.send("prj_known", {
         to: "user@example.invalid",
         template: "notification",
         variables: { project_name: "X", message: "hi" },
-        attachments: [{ filename: "a.pdf", content_base64: "JVBERi0=", content_type: "application/pdf" }],
+        subject: "Hi",
+        html: "<p>hi</p>",
+        mailbox: "mbx_known",
       }),
-      (err: unknown) =>
-        err instanceof LocalError &&
-        err.context === "sending email" &&
-        /raw mode/i.test(err.message),
+      (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === "VALIDATION_FAILED",
     );
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), {
+      to: "user@example.invalid",
+      template: "notification",
+      variables: { project_name: "X", message: "hi" },
+      subject: "Hi",
+      html: "<p>hi</p>",
+    });
+  });
+
+  it("sends a subject + text message with no html", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({ message_id: "msg_1", to: "user@example.invalid", status: "sent" }));
+    const sdk = makeSdk(makeCreds(), fetch);
+    await sdk.email.send("prj_known", {
+      to: "user@example.invalid",
+      subject: "Hi",
+      text: "hi",
+      mailbox: "mbx_known",
+    });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { to: "user@example.invalid", subject: "Hi", text: "hi" });
+  });
+
+  it("sends a message with neither template nor raw fields and surfaces the gateway's refusal", async () => {
+    const envelope = {
+      message: "Provide either 'template' + 'variables', or 'subject' + ('text' and/or 'html') for raw mode",
+      code: "VALIDATION_FAILED",
+      next_actions: [{ type: "edit_request", why: "Provide a template or a subject with text and/or html." }],
+    };
+    const { fetch, calls } = mockFetch(() => jsonResponse(envelope, 400));
+    const sdk = makeSdk(makeCreds(), fetch);
+    await assert.rejects(
+      sdk.email.send("prj_known", { to: "user@example.invalid", mailbox: "mbx_known" }),
+      (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === "VALIDATION_FAILED",
+    );
+    assert.equal(calls.length, 1);
   });
 });
 
@@ -765,24 +867,30 @@ describe("email.webhooks", () => {
     assert.deepEqual(JSON.parse(calls[0]!.body as string).events, ["sender_suspended", "mailbox_suspended"]);
   });
 
-  it("validates webhook URLs and events before requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch for invalid webhook input");
-    });
-    const sdk = makeSdk(makeCreds(), fetch);
+  it("sends webhook URLs and events as given and surfaces the gateway's refusal", async () => {
     const invalid = [
-      () => sdk.email.webhooks.register("prj_known", { url: "javascript:alert(1)", events: ["delivery"] }),
-      () => sdk.email.webhooks.register("prj_known", { url: "https://hooks.example.com/run402", events: ["bogus" as any] }),
-      () => sdk.email.webhooks.update("prj_known", "whk_1", { url: "" }),
-      () => sdk.email.webhooks.update("prj_known", "whk_1", { events: [] }),
+      (sdk: Run402) => sdk.email.webhooks.register("prj_known", { url: "javascript:alert(1)", events: ["delivery"], mailbox: "mbx_known" }),
+      (sdk: Run402) => sdk.email.webhooks.register("prj_known", { url: "https://hooks.example.com/run402", events: ["bogus" as any], mailbox: "mbx_known" }),
+      (sdk: Run402) => sdk.email.webhooks.update("prj_known", "whk_1", { url: "", mailbox: "mbx_known" }),
+      (sdk: Run402) => sdk.email.webhooks.update("prj_known", "whk_1", { events: [], mailbox: "mbx_known" }),
     ];
 
     for (const runInvalid of invalid) {
-      await assert.rejects(
-        runInvalid(),
-        (err: unknown) => err instanceof LocalError,
-      );
+      const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
+      await assert.rejects(runInvalid(makeSdk(makeCreds(), fetch)), isGatewayRefusal);
+      assert.equal(calls.length, 1);
     }
+  });
+
+  it("refuses non-array webhook events locally", async () => {
+    const { fetch, calls } = mockFetch(() => {
+      throw new Error("unexpected fetch for non-array events");
+    });
+    const sdk = makeSdk(makeCreds(), fetch);
+    await assert.rejects(
+      sdk.email.webhooks.register("prj_known", { url: "https://hooks.example.com/run402", events: "delivery" as any }),
+      (err: unknown) => err instanceof LocalError && err.context === "registering webhook",
+    );
     assert.equal(calls.length, 0);
   });
 });
@@ -799,23 +907,14 @@ describe("email.list", () => {
     assert.equal(url.searchParams.get("after"), "msg_prev");
   });
 
-  it("throws LocalError and does not request for invalid limits", async () => {
-    const invalidLimits = [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1];
-
-    for (const limit of invalidLimits) {
-      const { fetch, calls } = mockFetch(() => {
-        throw new Error(`unexpected fetch for limit ${String(limit)}`);
-      });
+  it("sends invalid limits and surfaces the gateway's refusal", async () => {
+    for (const limit of [0, -1, 1.5]) {
+      const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
       const sdk = makeSdk(makeCreds(), fetch);
 
-      await assert.rejects(
-        sdk.email.list("prj_known", { limit }),
-        (err: unknown) =>
-          err instanceof LocalError &&
-          err.context === "listing emails" &&
-          /limit.*positive safe integer/i.test(err.message),
-      );
-      assert.equal(calls.length, 0, `limit ${String(limit)} should not request`);
+      await assert.rejects(sdk.email.list("prj_known", { limit, mailbox: "mbx_known" }), isGatewayRefusal);
+      assert.equal(calls.length, 1);
+      assert.equal(new URL(calls[0]!.url).searchParams.get("limit"), String(limit));
     }
   });
 
@@ -835,17 +934,15 @@ describe("email.list", () => {
     assert.equal(url.searchParams.get("direction"), "inbound");
   });
 
-  it("rejects an invalid direction without requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch");
-    });
+  it("sends an unknown direction and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(makeCreds(), fetch);
     await assert.rejects(
-      // @ts-expect-error — exercising runtime validation of a bad value
+      // @ts-expect-error — a value the gateway refuses
       sdk.email.list("prj_known", { direction: "sideways", mailbox: "mbx_known" }),
-      (err: unknown) => err instanceof LocalError && err.context === "listing emails",
+      isGatewayRefusal,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(new URL(calls[0]!.url).searchParams.get("direction"), "sideways");
   });
 });
 
@@ -865,17 +962,15 @@ describe("email.webhooks deliveries", () => {
     assert.equal(res.deliveries[0]!.delivery_id, "d1");
   });
 
-  it("rejects an invalid status without requesting", async () => {
-    const { fetch, calls } = mockFetch(() => {
-      throw new Error("unexpected fetch");
-    });
+  it("sends an unknown status and surfaces the gateway's refusal", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(GATEWAY_REFUSAL, 400));
     const sdk = makeSdk(makeCreds(), fetch);
     await assert.rejects(
-      // @ts-expect-error — bad status value
+      // @ts-expect-error — a value the gateway refuses
       sdk.email.webhooks.listDeliveries("prj_known", { status: "nope", mailbox: "mbx_known" }),
-      (err: unknown) => err instanceof LocalError && err.context === "listing webhook deliveries",
+      isGatewayRefusal,
     );
-    assert.equal(calls.length, 0);
+    assert.equal(new URL(calls[0]!.url).searchParams.get("status"), "nope");
   });
 
   it("redrives a delivery via POST", async () => {

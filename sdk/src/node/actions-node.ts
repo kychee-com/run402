@@ -303,6 +303,7 @@ export class NodeActions implements Run402Actions {
         } }, configurable: true });
         throw err;
       }
+      // local-check: sdk_normalization — wraps a local action step failure
       throw withActionDetails(
         new LocalError(
           err instanceof Error ? err.message : String(err),
@@ -990,6 +991,7 @@ export class NodeActions implements Run402Actions {
             const errorDetails = err.details && typeof err.details === "object" && !Array.isArray(err.details)
               ? err.details as Record<string, unknown>
               : {};
+            // local-check: sdk_normalization — local app manifest compile failed
             throw new LocalError(err.message, "validating Run402 app manifest", {
               cause: err,
               code: "APP_SPEC_INVALID",
@@ -2725,6 +2727,7 @@ export class NodeActions implements Run402Actions {
     try {
       return await this.sdk.projects.keys(projectId);
     } catch (err) {
+      // local-check: local_state — project keys missing from local keystore
       throw withActionDetails(
         new LocalError(
           `Project ${projectId} is selected, but its keys are not available locally. Use a project in the local keystore or provision/link from this machine.`,
@@ -2876,6 +2879,7 @@ class ActionRun {
     // copy to the envelope's top-level `next_actions` so `err.nextActions` /
     // the CLI's `next_actions` field carry it too.
     const nextActions = Array.isArray(details?.next_actions) ? details.next_actions : undefined;
+    // local-check: sdk_normalization — action runner's own error builder
     return withActionDetails(
       new LocalError(message, "running Run402 action", {
         code,
@@ -3510,6 +3514,7 @@ async function loadRun402JsonManifest(path: string): Promise<unknown> {
     if ((err as { code?: unknown } | null)?.code === "ENOENT") {
       throw manifestNotFoundError(path, "loading Run402 manifest");
     }
+    // local-check: local_state — manifest file unreadable
     throw new LocalError(
       `Failed to read Run402 manifest '${path}': ${(err as Error).message}`,
       "loading Run402 manifest",
@@ -3520,6 +3525,7 @@ async function loadRun402JsonManifest(path: string): Promise<unknown> {
   try {
     return JSON.parse(raw) as unknown;
   } catch (err) {
+    // local-check: local_state — manifest file is not JSON
     throw new LocalError(
       `Run402 manifest is not valid JSON: ${(err as Error).message}`,
       "parsing Run402 manifest",
@@ -3588,6 +3594,7 @@ async function readWorkspaceProjectLink(path: string): Promise<WorkspaceProjectL
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
+    // local-check: local_state — workspace link file is not JSON
     throw new LocalError(
       `Workspace project link is not valid JSON: ${(err as Error).message}`,
       "reading workspace project link",
@@ -3595,6 +3602,7 @@ async function readWorkspaceProjectLink(path: string): Promise<WorkspaceProjectL
     );
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    // local-check: local_state — workspace link file is not an object
     throw new LocalError(
       "Workspace project link must be a JSON object.",
       "reading workspace project link",
@@ -3607,6 +3615,7 @@ async function readWorkspaceProjectLink(path: string): Promise<WorkspaceProjectL
     typeof record.project_id !== "string" ||
     !record.project_id
   ) {
+    // local-check: local_state — workspace link file malformed
     throw new LocalError(
       "Workspace project link must contain schema_version=run402.workspace-project.v1 and project_id.",
       "reading workspace project link",
@@ -3625,6 +3634,7 @@ async function assertNotSymlinkPath(path: string): Promise<void> {
     try {
       const stat = await lstat(cursor);
       if (stat.isSymbolicLink()) {
+        // local-check: protects_local — never write the link through a symlink
         throw new LocalError(
           `Refusing to write workspace project link through symlink: ${cursor}`,
           "writing workspace project link",
@@ -3766,6 +3776,7 @@ function actionErrorDetails(err: unknown): Record<string, unknown> {
 }
 
 function assertNever(value: never): never {
+  // local-check: argument — unknown action type
   throw new LocalError(
     `Unknown Run402 action ${(value as { type?: unknown }).type}`,
     "running Run402 action",
@@ -3781,16 +3792,20 @@ export async function resolveDeploymentTarget(input: {
   const linkPath = join(input.appRoot, ".run402", "project.json");
   const link = await readWorkspaceProjectLink(linkPath);
   const conflict = workspaceLinkConflict(link, input, input.targetKind ?? "unknown", linkPath);
+  // local-check: local_state — workspace link conflicts with the target
   if (conflict) throw new LocalError(conflict.message, "resolving deployment target", { code: "RUN402_WORKSPACE_LINK_CONFLICT", details: conflict.details });
   if (link?.target?.api_base && input.apiBase && link.target.api_base.replace(/\/$/, "") !== input.apiBase.replace(/\/$/, "")) {
+    // local-check: local_state — workspace link names another API base
     throw new LocalError("Workspace link belongs to a different API target.", "resolving deployment target", { code: "RUN402_WORKSPACE_LINK_CONFLICT", details: { reason: "api_base_mismatch", link_path: linkPath } });
   }
   const selectors = [input.projectId, input.environmentProjectId, link?.project_id, input.manifestProjectId].filter(Boolean);
   if (new Set(selectors).size > 1) {
+    // local-check: local_state — local project selectors disagree
     throw new LocalError("Deployment project selectors disagree.", "resolving deployment target", { code: "RUN402_PROJECT_CONFLICT", details: { explicit_project_id: input.projectId ?? null, linked_project_id: link?.project_id ?? null, manifest_project_id: input.manifestProjectId ?? null } });
   }
   const projectId = input.projectId ?? input.environmentProjectId ?? link?.project_id ?? input.manifestProjectId ?? null;
   if (projectId && input.name && (!link || link.name !== input.name)) {
+    // local-check: argument — --name cannot select an existing project
     throw new LocalError("--name is creation intent and cannot select or rename an existing project. Pass --project alone.", "resolving deployment target", { code: "RUN402_PROJECT_CONFLICT", details: { project_id: projectId, name: input.name } });
   }
   if (!projectId && !input.name && !input.allowUnresolved) throw projectSelectionRequired(input.appRoot, input.manifestPath);
@@ -3799,6 +3814,7 @@ export async function resolveDeploymentTarget(input: {
 }
 
 function projectSelectionRequired(appRoot: string, manifestPath?: string): LocalError {
+  // local-check: argument — no deployment destination selected
   return new LocalError("No deployment destination is selected. Pass --project for an existing project or --name to create one; -y never selects the global active project.", "resolving deployment target", {
     code: "UP_PROJECT_REQUIRED", details: { app_root: appRoot, manifest_path: manifestPath ?? null, mutation_state: "not_started" },
     next_actions: [{ type: "select_project", safe_to_auto_execute: false, why: "Select the intended project explicitly, or name a new project, then retry in this application directory.", app_root: appRoot }],

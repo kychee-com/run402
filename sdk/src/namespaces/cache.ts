@@ -14,7 +14,6 @@
  */
 
 import type { Client } from "../kernel.js";
-import { LocalError } from "../errors.js";
 
 export interface CacheInvalidateResult {
   /** Number of cache rows DELETEd by this call. */
@@ -93,12 +92,6 @@ export class Cache {
    * Invalidate all cache rows under a path prefix on the given host.
    */
   async invalidatePrefix(opts: CacheInvalidatePrefixOptions): Promise<CacheInvalidateResult> {
-    if (!opts.prefix.startsWith("/")) {
-      throw new LocalError(
-        "cache.invalidatePrefix: prefix must start with '/'",
-        "invalidating cache (prefix)",
-      );
-    }
     return this.client.request<CacheInvalidateResult>("/cache/v1/invalidate", {
       method: "POST",
       body: {

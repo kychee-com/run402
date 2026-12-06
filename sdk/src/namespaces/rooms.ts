@@ -76,6 +76,7 @@ async function nodeOnlyBearerRedeemKey(verb: string): Promise<BearerRedeemKeyMod
   try {
     return await import("../node/bearer-redeem-key.js");
   } catch (e) {
+    // local-check: local_state — runtime cannot load the Node-only key module
     throw new LocalError(
       `\`r.rooms.${verb}\` needs the Node runtime for its bearer-key cryptography; import it from a Node process.`,
       `running rooms ${verb}`,
@@ -147,6 +148,7 @@ function requireRoomInput(
   if (value) return;
   const { code, expected } = ROOM_INPUTS[field];
   const inInput = field === "body" || field === "resource" || field === "mode";
+  // local-check: argument — missing required room input
   throw new LocalError(
     `rooms.${method} requires ${inInput ? `{ ${field} }${receivedFields(input)}` : field}`,
     context,
@@ -608,6 +610,7 @@ export class Rooms {
       // the printed key is assembled from the id THIS call generated, so a
       // gateway that echoed a different one would hand out a key that does
       // not match the stored row.
+      // local-check: sdk_normalization — gateway echoed a different invite_id than the local key
       throw new LocalError(
         `the gateway minted a different invite_id (${result.invite_id}) than requested (${inviteId}) — the assembled key would not match; retry`,
         "minting a room invite",
@@ -688,6 +691,7 @@ export class Rooms {
     );
     const orgId = typeof project.org_id === "string" ? project.org_id : "";
     if (!orgId) {
+      // local-check: sdk_normalization — project read carried no org_id
       throw new LocalError(
         "rooms.forProject could not resolve the project's owning org: the project read carried no org_id",
         "resolving a project's default room",

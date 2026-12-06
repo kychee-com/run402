@@ -31,6 +31,7 @@ import { VaultKeystore, readFileNoFollow, writeFileAtomic0600 } from "./vault-ke
 import type { VaultMirrorCredential, VaultMirrorDestination } from "./vault-mirror-config.js";
 
 function fail(code: string, message: string, context: string, details?: unknown, nextActions?: unknown[]): never {
+  // local-check: local_state — BYO vault config files and credentials on this machine
   throw new LocalError(message, context, { code, details, ...(nextActions ? { next_actions: nextActions } : {}) });
 }
 

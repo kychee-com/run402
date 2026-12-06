@@ -1,9 +1,9 @@
 /**
- * Unit tests for the v1.50 client-side validators in
- * {@link ./assets-validation.ts}. Every rejection must surface with the
- * same `code` the gateway returns for the equivalent server-side
- * rejection so consumers can branch on `e.code` regardless of where the
- * rejection happened.
+ * Unit tests for the v1.50 client-side shape checks in
+ * {@link ./assets-validation.ts}. They refuse only a value of the wrong
+ * JavaScript type, with the gateway's code; what the API accepts (the 4 KB
+ * limit, the EXIF and sort enums, known filter keys, ranges) passes through
+ * to the gateway.
  */
 
 import { describe, it } from "node:test";
@@ -12,7 +12,6 @@ import assert from "node:assert/strict";
 import { LocalError } from "../errors.js";
 import { ASSET_FILTER_KEYS } from "./assets.types.js";
 import {
-  ASSET_METADATA_MAX_BYTES,
   appendAssetFilterTo,
   assertAssetFilter,
   assertAssetMetadata,
@@ -83,12 +82,8 @@ describe("assertAssetMetadata", () => {
     assert.equal(e.code, "INVALID_ASSET_METADATA");
   });
 
-  it("throws INVALID_ASSET_METADATA when serialized size > 4 KB", () => {
-    const big = "x".repeat(ASSET_METADATA_MAX_BYTES + 1);
-    const e = catchLocal(() =>
-      assertAssetMetadata({ huge: big }, "uploading asset"),
-    );
-    assert.equal(e.code, "INVALID_ASSET_METADATA");
+  it("leaves the 4 KB size limit to the gateway", () => {
+    assert.doesNotThrow(() => assertAssetMetadata({ huge: "x".repeat(4097) }, "uploading asset"));
   });
 
   it("accepts empty object", () => {
@@ -102,8 +97,14 @@ describe("assertExifPolicy", () => {
     assert.doesNotThrow(() => assertExifPolicy("strip", "uploading asset"));
   });
 
-  it("rejects unknown values with INVALID_EXIF_POLICY", () => {
-    for (const bad of ["", "drop", "KEEP", null, undefined, 0, true]) {
+  it("leaves the enum to the gateway: any string passes", () => {
+    for (const value of ["", "drop", "KEEP"]) {
+      assert.doesNotThrow(() => assertExifPolicy(value, "uploading asset"));
+    }
+  });
+
+  it("rejects a non-string with INVALID_EXIF_POLICY", () => {
+    for (const bad of [null, undefined, 0, true]) {
       const e = catchLocal(() =>
         assertExifPolicy(bad as unknown, "uploading asset"),
       );
@@ -119,8 +120,14 @@ describe("assertAssetSortKey", () => {
     assert.doesNotThrow(() => assertAssetSortKey("createdAt:desc", "listing assets"));
   });
 
-  it("rejects unknown sort keys with INVALID_SORT", () => {
-    for (const bad of ["", "size", "key:desc", "name:asc", null, undefined]) {
+  it("leaves the sort enum to the gateway: any string passes", () => {
+    for (const value of ["", "size", "key:desc", "name:asc"]) {
+      assert.doesNotThrow(() => assertAssetSortKey(value, "listing assets"));
+    }
+  });
+
+  it("rejects a non-string sort with INVALID_SORT", () => {
+    for (const bad of [null, undefined, 3]) {
       const e = catchLocal(() =>
         assertAssetSortKey(bad as unknown, "listing assets"),
       );
@@ -152,11 +159,8 @@ describe("assertAssetFilter", () => {
     assert.equal(ASSET_FILTER_KEYS.size, 8);
   });
 
-  it("rejects unknown filter keys with INVALID_FILTER_KEY", () => {
-    const e = catchLocal(() =>
-      assertAssetFilter({ uploadedBy: "x" }, "listing assets"),
-    );
-    assert.equal(e.code, "INVALID_FILTER_KEY");
+  it("leaves unknown filter keys to the gateway", () => {
+    assert.doesNotThrow(() => assertAssetFilter({ uploadedBy: "x" } as never, "listing assets"));
   });
 
   it("rejects boolean filter with non-boolean value", () => {
@@ -166,18 +170,9 @@ describe("assertAssetFilter", () => {
     assert.equal(e.code, "INVALID_FILTER_KEY");
   });
 
-  it("rejects width/height filter with non-integer or negative value", () => {
-    const e1 = catchLocal(() =>
-      assertAssetFilter(
-        { min_width: 1.5 as unknown as number },
-        "listing assets",
-      ),
-    );
-    assert.equal(e1.code, "INVALID_FILTER_KEY");
-    const e2 = catchLocal(() =>
-      assertAssetFilter({ max_height: -1 }, "listing assets"),
-    );
-    assert.equal(e2.code, "INVALID_FILTER_KEY");
+  it("leaves width/height ranges to the gateway", () => {
+    assert.doesNotThrow(() => assertAssetFilter({ min_width: 1.5 }, "listing assets"));
+    assert.doesNotThrow(() => assertAssetFilter({ max_height: -1 }, "listing assets"));
   });
 
   it("rejects empty-string string filter values", () => {

@@ -70,6 +70,7 @@ function withQuery(path: string, params: Record<string, string | number | undefi
 
 function requireArg(value: unknown, name: string, context: string): void {
   if (typeof value !== "string" || value.length === 0) {
+    // local-check: argument — projectId/repoName are needed for the URL
     throw new LocalError(`appRepos: ${name} is required`, context);
   }
 }
@@ -96,6 +97,7 @@ function wireFiles(files: AppRepoCommitFiles): Record<string, AppRepoFileContent
     else if (value instanceof Uint8Array) out[path] = { base64: bytesToBase64(value) };
     else if (value && typeof value === "object" && ("text" in value || "base64" in value || "json" in value)) out[path] = value;
     else {
+      // local-check: sdk_normalization — the SDK converts commit file shorthand to the wire shape
       throw new LocalError(
         `appRepos.commit: files["${path}"] must be a string, a Uint8Array, null, or one of { text }, { base64 }, { json }`,
         "committing to app repo",
@@ -150,6 +152,7 @@ function throwFileError(status: number, body: unknown, context: string): never {
 async function serviceKeyHeaders(client: Client, projectId: string, context: string): Promise<Record<string, string>> {
   const project = await client.getProjectCredentials(projectId);
   if (!project?.service_key) {
+    // local-check: local_state — no local service key for the project
     throw new LocalError(`appRepos: no service key for project ${projectId} on this machine; only the service key manages app repo tokens`, context);
   }
   return { Authorization: `Bearer ${project.service_key}` };
@@ -207,14 +210,7 @@ export class AppRepos {
     const context = "deleting app repo";
     requireArg(projectId, "projectId", context);
     requireArg(repoName, "repoName", context);
-    if (opts?.confirm !== repoName) {
-      throw new LocalError(
-        `appRepos.delete: pass { confirm: "${repoName}" } to delete app repo ${repoName}`,
-        context,
-        { code: "CONFIRMATION_REQUIRED", details: { repo_name: repoName } },
-      );
-    }
-    return this.client.request<AppRepoDeleteResult>(withQuery(repoPath(projectId, repoName), { confirm: opts.confirm }), {
+    return this.client.request<AppRepoDeleteResult>(withQuery(repoPath(projectId, repoName), { confirm: opts?.confirm }), {
       method: "DELETE",
       authMeta: authMeta("delete", projectId),
       projectKeyFallback: projectId,
@@ -315,6 +311,7 @@ export class AppRepos {
     requireArg(projectId, "projectId", context);
     requireArg(repoName, "repoName", context);
     if (!opts || typeof opts.files !== "object" || opts.files === null) {
+      // local-check: argument — commit needs a files map to build the body
       throw new LocalError("appRepos.commit: files is required (a map from path to content)", context);
     }
     const body: Record<string, unknown> = { files: wireFiles(opts.files) };

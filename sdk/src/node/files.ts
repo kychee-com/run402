@@ -112,6 +112,7 @@ function ignoreSetFor(opts: FileSetFromDirOptions): Set<string> {
 }
 
 function unreadableDir(path: string, err: unknown): LocalError {
+  // local-check: local_state — local directory unreadable
   return new LocalError(
     `cannot read directory ${path}: ${(err as Error).message}`,
     CONTEXT,
@@ -121,18 +122,21 @@ function unreadableDir(path: string, err: unknown): LocalError {
 
 function assertWalkableRoot(root: string, rootStat: { isSymbolicLink(): boolean; isDirectory(): boolean }): void {
   if (rootStat.isSymbolicLink()) {
+    // local-check: local_state — local root is a symlink
     throw new LocalError(
       `symlink found at ${root} (following symlinks is not supported)`,
       CONTEXT,
     );
   }
   if (!rootStat.isDirectory()) {
+    // local-check: local_state — local path is not a directory
     throw new LocalError(`path ${root} is not a directory`, CONTEXT);
   }
 }
 
 function nonEmpty(root: string, out: Record<string, FsFileSource>): FileSet {
   if (Object.keys(out).length === 0) {
+    // local-check: local_state — local directory has no files
     throw new LocalError(
       `directory ${root} contains no deployable files`,
       CONTEXT,
@@ -159,6 +163,7 @@ function classifyEntry(
   if (!includeSensitive && isSensitiveIgnoredName(entry.name)) return { kind: "skip" };
   const fullPath = join(current, entry.name);
   if (entry.isSymbolicLink()) {
+    // local-check: local_state — symlink inside the local directory
     throw new LocalError(
       `symlink found at ${fullPath} (following symlinks is not supported)`,
       CONTEXT,

@@ -164,12 +164,6 @@ export function applyAssetEntryDefaults(
   if (defaults.exifPolicy !== undefined) {
     assertExifPolicy(defaults.exifPolicy, context);
   }
-  if (defaults.visibility !== undefined && defaults.visibility !== "public" && defaults.visibility !== "private") {
-    throw new LocalError(
-      `visibility must be "public" or "private", got ${JSON.stringify(defaults.visibility)}`,
-      context,
-    );
-  }
   if (
     defaults.metadata === undefined &&
     defaults.exifPolicy === undefined &&
@@ -253,6 +247,7 @@ function manifestFromResult(
   durationMs: number,
 ): AssetManifest {
   if (!result.assets) {
+    // local-check: sdk_normalization — deploy result lacks assets
     throw new LocalError(
       "Deploy result missing `assets` — gateway plan response did not include asset_entries. Requires gateway v1.48+.",
       "building asset manifest",
@@ -374,6 +369,7 @@ export class NodeAssets extends Assets {
     });
     const entries = await entriesFromLocalDir(ref);
     if (entries.length === 0) {
+      // local-check: local_state — no files in the local directory
       throw new LocalError(
         `No files found under ${path} (after applying the ignore list)`,
         "uploading asset directory",
@@ -431,6 +427,7 @@ export class NodeAssets extends Assets {
       return manifestFromResult(result, undefined, Date.now() - start);
     }
     if (!opts.prefix) {
+      // local-check: protects_local — no implicit project-root prune
       throw new LocalError(
         "syncDir({ prune: true }) requires an explicit prefix (no implicit project-root prune)",
         "preparing destructive asset sync",
@@ -518,6 +515,7 @@ export class NodeAssets extends Assets {
       "preparing asset directory",
     );
     if (entries.length === 0) {
+      // local-check: local_state — no files in the local directory
       throw new LocalError(
         `No files found under ${path} (after applying the ignore list)`,
         "preparing asset directory",
@@ -585,6 +583,7 @@ export class NodeAssets extends Assets {
   ): Promise<AssetManifest> {
     const start = Date.now();
     if (items.length === 0) {
+      // local-check: argument — empty items array
       throw new LocalError(
         "putMany() requires at least one item",
         "uploading asset batch",

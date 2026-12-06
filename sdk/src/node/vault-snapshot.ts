@@ -63,6 +63,7 @@ export const VAULT_DEPLOY_REF = "refs/run402/deploys/latest";
 export const VAULT_MIN_GIT_VERSION = [2, 32] as const;
 
 function fail(code: string, message: string, context: string, details?: unknown, next_actions?: NextAction[]): never {
+  // local-check: local_state — local git repository state refuses the capture
   throw new LocalError(message, context, { code, details, ...(next_actions ? { next_actions } : {}) });
 }
 
@@ -164,6 +165,7 @@ export const HARDENED_GIT_ARGV_PREFIX = (): string[] => [
  */
 export function hardenedGit(cwd: string, args: string[], options: HardenedGitOptions = {}): Promise<HardenedGitResult> {
   if (!existsSync(cwd)) {
+    // local-check: local_state — git working directory does not exist
     return Promise.reject(new LocalError(`git working directory does not exist: ${cwd}`, "running hardened git", { code: "GIT_CWD_MISSING", details: { cwd, args } }));
   }
   const argv = [...HARDENED_GIT_ARGV_PREFIX(), ...args];
@@ -176,10 +178,12 @@ export function hardenedGit(cwd: string, args: string[], options: HardenedGitOpt
         const status = error && typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === "number" ? ((error as { code: number }).code) : error ? -1 : 0;
         const stderrText = Buffer.from(stderr as Buffer).toString("utf8");
         if (error && status === -1) {
+          // local-check: local_state — git cannot be executed on this machine
           reject(new LocalError(`git could not be executed: ${(error as Error).message}`, "running hardened git", { code: "GIT_UNAVAILABLE", details: { args: argv }, cause: error }));
           return;
         }
         if (status !== 0 && !(options.okStatuses ?? []).includes(status)) {
+          // local-check: local_state — a local git command failed
           reject(new LocalError(`git ${args[0] ?? ""} failed (exit ${status}): ${stderrText.trim().slice(0, 500)}`, "running hardened git", { code: "GIT_COMMAND_FAILED", details: { args, status, stderr: stderrText.slice(0, 2000) } }));
           return;
         }
@@ -368,6 +372,7 @@ export function parseGitConfigAsData(text: string, file: string): ParsedGitConfi
         section = section.slice(0, dot);
       }
       if (section === "include" || section === "includeif") {
+        // local-check: local_state — local git config uses an unsupported include
         throw new LocalError(`${file}: [${section}] is not supported by the frozen ignore-authority discovery; remove it or set core.excludesFile directly`, "discovering global excludes", { code: "VAULT_CONFIG_INCLUDE_REFUSED", details: { file, key: section } });
       }
       continue;
@@ -398,6 +403,7 @@ function readAsData(file: string, code: "VAULT_CONFIG_UNREADABLE" | "VAULT_EXCLU
   } catch (e: unknown) {
     const err = e as NodeJS.ErrnoException;
     if (err.code === "ENOENT") return null;
+    // local-check: local_state — a local config or excludes file is unreadable
     throw new LocalError(`${file} exists but is unreadable (${err.code ?? "error"}); refusing the capture rather than silently widening the snapshot`, context, { code, details: { file, errno: err.code }, cause: e });
   }
 }

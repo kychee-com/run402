@@ -163,18 +163,19 @@ describe("buzz.notifications.createRoute", () => {
     assert.equal(calls[0]!.headers.get("Idempotency-Key"), "route-1");
   });
 
-  it("refuses locally without an orgId or with an empty project scope", async () => {
-    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+  it("refuses locally without an orgId; an empty project list goes to the gateway", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({ code: "BUZZ_ROUTE_SCOPE_INVALID", message: "a listed route must name at least one project", next_actions: [{ type: "edit_request" }] }, 422));
     const sdk = makeSdk(fetch);
     await assert.rejects(
       () => sdk.buzz.notifications.createRoute("", { installationId: "buzzci_x", routeName: "r", buzzChannelId: "c", projectIds: ["p"] }),
       (err: unknown) => isLocalError(err),
     );
+    assert.equal(calls.length, 0, "a missing orgId never reaches the network");
     await assert.rejects(
       () => sdk.buzz.notifications.createRoute(ORG, { installationId: "buzzci_x", routeName: "r", buzzChannelId: "c", projectIds: [] }),
-      (err: unknown) => isLocalError(err),
+      (err: unknown) => !isLocalError(err) && (err as { status?: number }).status === 422,
     );
-    assert.equal(calls.length, 0, "local validation failures never reach the network");
+    assert.deepEqual(parsedBody(calls[0]!).project_ids, []);
   });
 });
 
@@ -265,11 +266,9 @@ describe("buzz.notifications lifecycle mutations", () => {
     assert.equal(created.project_scope, "org");
     await sdk.buzz.notifications.update(ROUTE_ID, { projectScope: "listed", projectIds: ["prj_a"] }, 2);
     assert.deepEqual(parsedBody(calls[1]!), { expected_revision: 2, project_ids: ["prj_a"], project_scope: "listed" });
-    // A listed route without a list is still refused locally.
-    await assert.rejects(
-      () => sdk.buzz.notifications.createRoute(ORG, { installationId: "buzzci_x", routeName: "r", buzzChannelId: "c" }),
-      (err: unknown) => (err as { message: string }).message.includes("projectScope"),
-    );
+    // A listed route without a list is the gateway's to refuse (422 BUZZ_ROUTE_SCOPE_INVALID); the SDK sends it.
+    await sdk.buzz.notifications.createRoute(ORG, { installationId: "buzzci_x", routeName: "r", buzzChannelId: "c" });
+    assert.equal(parsedBody(calls[2]!).project_ids, undefined);
   });
 
   it("createRoute passes the on-call agent only when given", async () => {

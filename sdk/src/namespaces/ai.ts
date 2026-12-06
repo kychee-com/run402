@@ -139,6 +139,7 @@ export class Ai {
   async generateImage(opts: GenerateImageOptions): Promise<GenerateImageResult> {
     const aspect = opts.aspect ?? "square";
     if (!IMAGE_ASPECTS.includes(aspect)) {
+      // local-check: protects_local — unknown aspect refused before the wallet signs a payment
       throw new LocalError(
         `aspect must be one of: ${IMAGE_ASPECTS.join(", ")}`,
         "generating image",

@@ -29,13 +29,12 @@ export class NostrIdentityLinks {
   constructor(private readonly client: Client) {}
 
   async begin(input: BeginNostrIdentityLinkInput): Promise<PreparedIdentityLinkChallenge> {
+    // local-check: argument — missing input object
     if (!input || typeof input !== "object") throw new LocalError("identityLinks.nostr.begin requires an input object", "beginning Nostr identity link");
     assertNoForbiddenIdentityInput(input as unknown as Record<string, unknown>);
-    if (typeof input.nostrPubkey !== "string" || input.visibility !== "public") {
-      throw new LocalError("nostrPubkey and explicit visibility: 'public' are required", "beginning Nostr identity link", { code: "IDENTITY_LINK_PUBLIC_VISIBILITY_REQUIRED" });
-    }
     const nostrPubkey = normalizeNostrPublicKey(input.nostrPubkey);
     const signer = this.client.credentials.signPersonalMessage;
+    // local-check: local_state — credential provider cannot sign personal messages
     if (!signer) throw new LocalError("The active credential provider cannot sign EIP-191 personal messages", "beginning Nostr identity link", { code: "IDENTITY_LINK_EOA_SIGNER_REQUIRED" });
     const challenge = await this.client.request<IdentityLinkChallenge>("/identity-links/v1/challenges", {
       method: "POST",
@@ -46,6 +45,7 @@ export class NostrIdentityLinks {
     const signed = await signer.call(this.client.credentials, challenge.public_payload);
     const expected = walletFromPublicPayload(challenge.public_payload);
     if (signed.address.toLowerCase() !== expected.toLowerCase()) {
+      // local-check: protects_local — the local signer is not the challenge's EOA
       throw new LocalError("The personal-message signer differs from the EOA that authenticated the challenge", "beginning Nostr identity link", { code: "IDENTITY_LINK_EOA_SIGNER_MISMATCH" });
     }
     const proofContent = canonicalProofContent(challenge.public_payload, signed.signature);
@@ -58,10 +58,12 @@ export class NostrIdentityLinks {
   }
 
   async complete(input: CompleteNostrIdentityLinkInput): Promise<IdentityLinkProof> {
+    // local-check: argument — missing rawEvent
     if (!input || !("rawEvent" in input)) throw new LocalError("identityLinks.nostr.complete requires { rawEvent }", "completing Nostr identity link");
     const event = verifyRawNostrEvent(input.rawEvent);
     const wrapper = JSON.parse(event.content) as { public_payload: string };
     const payload = JSON.parse(wrapper.public_payload) as { challenge_id?: unknown };
+    // local-check: sdk_normalization — SDK reads challenge_id from the signed event locally
     if (typeof payload.challenge_id !== "string") throw new LocalError("Signed payload has no challenge_id", "completing Nostr identity link");
     return this.client.request<IdentityLinkProof>("/identity-links/v1", {
       method: "POST",
@@ -80,6 +82,7 @@ export class IdentityLinks {
   }
 
   async getProof(identityLinkId: string): Promise<IdentityLinkProof> {
+    // local-check: argument — identityLinkId picks the URL
     if (!identityLinkId) throw new LocalError("identityLinks.getProof requires identityLinkId", "reading public identity-link proof");
     return this.client.request<IdentityLinkProof>(`/identity-link-proofs/v1/${encodeURIComponent(identityLinkId)}`, {
       withAuth: false,
@@ -88,6 +91,7 @@ export class IdentityLinks {
   }
 
   async revoke(identityLinkId: string): Promise<IdentityLinkProof> {
+    // local-check: argument — identityLinkId picks the URL
     if (!identityLinkId) throw new LocalError("identityLinks.revoke requires identityLinkId", "revoking identity link");
     return this.client.request<IdentityLinkProof>(`/identity-links/v1/${encodeURIComponent(identityLinkId)}`, {
       method: "DELETE",

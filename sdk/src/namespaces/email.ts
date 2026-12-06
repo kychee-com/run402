@@ -6,16 +6,8 @@
 import type { Client } from "../kernel.js";
 import { ApiError, LocalError } from "../errors.js";
 import { requireProjectCredentials } from "../project-credentials.js";
-import {
-  assertEmailAddress,
-  assertHttpUrl,
-  assertNonEmptyString,
-  assertPositiveSafeInteger,
-  assertStringInSet,
-} from "../validation.js";
+import { assertNonEmptyString } from "../validation.js";
 
-const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
-const WEBHOOK_EVENTS = ["delivery", "bounced", "complained", "reply_received", "mailbox_suspended", "sender_suspended"] as const;
 const MESSAGE_DIRECTIONS = ["inbound", "outbound"] as const;
 const DELIVERY_STATUSES = ["pending", "in_flight", "delivered", "failed_permanent"] as const;
 const MAILBOX_FOOTER_POLICIES = ["run402_transparency", "none"] as const;
@@ -266,6 +258,11 @@ export interface SendEmailResult {
   mailbox_id?: string;
   /** The actual From address used for the send, echoed by the gateway. */
   from_address?: string;
+  /**
+   * Each part sent, as a later read lists it: the content type used (as declared, or inferred by the gateway
+   * from the bytes and filename) and `content_id` for an inline image; absent when the send had no attachments.
+   */
+  attachments_meta?: EmailAttachmentMeta[];
 }
 
 export interface EmailSummary {
@@ -417,12 +414,6 @@ export class Webhooks {
    * at-least-once — consumers MUST dedupe on the envelope `idempotency_key`.
    */
   async listDeliveries(projectId: string, opts: ListDeliveriesOptions = {}): Promise<WebhookDeliveriesResult> {
-    if (opts.status !== undefined) {
-      assertStringInSet(opts.status, DELIVERY_STATUSES, "status", "listing webhook deliveries");
-    }
-    if (opts.limit !== undefined) {
-      assertPositiveSafeInteger(opts.limit, "limit", "listing webhook deliveries");
-    }
     const { id, serviceKey } = await this.resolveMailbox(projectId, opts.mailbox);
     const qs = new URLSearchParams();
     if (opts.status !== undefined) qs.set("status", opts.status);
@@ -494,12 +485,6 @@ export class Webhooks {
     opts: UpdateWebhookOptions,
   ): Promise<MailboxWebhookSummary> {
     const patch = validateUpdateWebhookOptions(opts);
-    if (!patch.hasUrl && !patch.hasEvents) {
-      throw new LocalError(
-        "Provide at least `url` or `events` to update a webhook.",
-        "updating webhook",
-      );
-    }
     const { id, serviceKey } = await this.resolveMailbox(projectId, opts.mailbox);
     const encodedWebhookId = encodePathSegment(webhookId, "webhookId", "updating webhook");
     const body: Record<string, unknown> = {};
@@ -735,6 +720,7 @@ export class Email {
     opts: SetMailboxDefaultsOptions,
   ): Promise<SetMailboxDefaultsResult> {
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — setMailboxDefaults needs an opts object
       throw new LocalError(
         "r.email.setMailboxDefaults(projectId, opts) requires an opts object.",
         "setting mailbox defaults",
@@ -742,12 +728,6 @@ export class Email {
     }
     const hasOutbound = Object.prototype.hasOwnProperty.call(opts, "default_outbound_mailbox_id");
     const hasAuthSender = Object.prototype.hasOwnProperty.call(opts, "auth_sender_mailbox_id");
-    if (!hasOutbound && !hasAuthSender) {
-      throw new LocalError(
-        "Provide default_outbound_mailbox_id and/or auth_sender_mailbox_id.",
-        "setting mailbox defaults",
-      );
-    }
     validateOptionalMailboxId(opts.default_outbound_mailbox_id, "default_outbound_mailbox_id");
     validateOptionalMailboxId(opts.auth_sender_mailbox_id, "auth_sender_mailbox_id");
 
@@ -770,33 +750,22 @@ export class Email {
    */
   async updateMailbox(projectId: string, opts: UpdateMailboxOptions): Promise<UpdateMailboxResult> {
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — updateMailbox needs an opts object
       throw new LocalError(
         "r.email.updateMailbox(projectId, opts) requires an opts object.",
         "updating mailbox",
       );
     }
     const body: { footer_policy?: MailboxFooterPolicy; inbound_policy?: MailboxInboundPolicy; inbound_allowlist?: string[] } = {};
-    if (opts.footer_policy !== undefined) {
-      assertStringInSet(opts.footer_policy, MAILBOX_FOOTER_POLICIES, "footer_policy", "updating mailbox");
-      body.footer_policy = opts.footer_policy;
-    }
-    if (opts.inbound_policy !== undefined) {
-      assertStringInSet(opts.inbound_policy, MAILBOX_INBOUND_POLICIES, "inbound_policy", "updating mailbox");
-      body.inbound_policy = opts.inbound_policy;
-    }
+    if (opts.footer_policy !== undefined) body.footer_policy = opts.footer_policy;
+    if (opts.inbound_policy !== undefined) body.inbound_policy = opts.inbound_policy;
     if (opts.inbound_allowlist !== undefined) {
       if (!Array.isArray(opts.inbound_allowlist) || opts.inbound_allowlist.some((e) => typeof e !== "string")) {
+        // local-check: argument — inbound_allowlist is a string array
         throw new LocalError("inbound_allowlist must be an array of addresses or *@domain entries.", "updating mailbox");
       }
       body.inbound_allowlist = opts.inbound_allowlist;
     }
-    if (Object.keys(body).length === 0) {
-      throw new LocalError(
-        "Provide footer_policy, inbound_policy, and/or inbound_allowlist.",
-        "updating mailbox",
-      );
-    }
-
     const { id, serviceKey } = await this.resolveMailbox(projectId, opts.mailbox, "unique", "updating mailbox");
     return this.client.request<UpdateMailboxResult>(`/mailboxes/v1/${id}`, {
       method: "PATCH",
@@ -818,22 +787,6 @@ export class Email {
   async createMailbox(projectId: string, slug: string): Promise<CreateMailboxResult> {
     const project = await requireProjectCredentials(this.client, projectId, "creating mailbox");
 
-    if (slug.length < 3 || slug.length > 63) {
-      throw new LocalError("Slug must be 3-63 characters.", "creating mailbox");
-    }
-    if (!SLUG_RE.test(slug)) {
-      throw new LocalError(
-        "Slug must be lowercase alphanumeric + hyphens, start/end with alphanumeric.",
-        "creating mailbox",
-      );
-    }
-    if (slug.includes("--")) {
-      throw new LocalError(
-        "Slug must not contain consecutive hyphens.",
-        "creating mailbox",
-      );
-    }
-
     const raw = await this.client.request<CreateMailboxResult | { mailbox: MailboxRecord } & MailboxSelectionEnvelope>("/mailboxes/v1", {
       method: "POST",
       headers: { Authorization: `Bearer ${project.service_key}` },
@@ -849,43 +802,12 @@ export class Email {
   /** Send an email via template or raw (subject + html) mode. */
   async send(projectId: string, opts: SendEmailOptions): Promise<SendEmailResult> {
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — send needs an opts object
       throw new LocalError(
         "r.email.send(projectId, opts) requires an opts object as the 2nd argument.",
         "sending email",
       );
     }
-    assertEmailAddress(opts.to, "to", "sending email");
-    const hasSubject = !!opts.subject;
-    const hasHtml = !!opts.html;
-    const isRaw = hasSubject || hasHtml;
-    const isTemplate = !!opts.template;
-    if (!isRaw && !isTemplate) {
-      throw new LocalError(
-        "Provide either `template` + `variables` or both `subject` + `html`.",
-        "sending email",
-      );
-    }
-    if (isRaw && isTemplate) {
-      throw new LocalError(
-        "Provide `template` OR raw mode (`subject` + `html`), not both.",
-        "sending email",
-      );
-    }
-    if (isRaw && !(hasSubject && hasHtml)) {
-      const missing = hasSubject ? "html" : "subject";
-      throw new LocalError(
-        `Raw mode requires both \`subject\` and \`html\` (missing \`${missing}\`).`,
-        "sending email",
-      );
-    }
-    const hasAttachments = Array.isArray(opts.attachments) && opts.attachments.length > 0;
-    if (hasAttachments && isTemplate) {
-      throw new LocalError(
-        "Attachments are only supported in raw mode (`subject` + `html`), not with `template`.",
-        "sending email",
-      );
-    }
-
     const { id, serviceKey } = await this.resolveMailbox(
       projectId,
       opts.mailbox,
@@ -894,15 +816,13 @@ export class Email {
     );
     const body: Record<string, unknown> = { to: opts.to };
     if (opts.bcc !== undefined) body.bcc = opts.bcc;
-    if (isTemplate) {
-      body.template = opts.template;
-      body.variables = opts.variables;
-    } else {
-      body.subject = opts.subject;
-      body.html = opts.html;
-      if (opts.text !== undefined) body.text = opts.text;
-      if (hasAttachments) body.attachments = opts.attachments;
-    }
+    // Every field the caller set is sent: which combinations make a valid send is the gateway's to judge.
+    if (opts.template !== undefined) body.template = opts.template;
+    if (opts.variables !== undefined) body.variables = opts.variables;
+    if (opts.subject !== undefined) body.subject = opts.subject;
+    if (opts.html !== undefined) body.html = opts.html;
+    if (opts.text !== undefined) body.text = opts.text;
+    if (opts.attachments !== undefined) body.attachments = opts.attachments;
     if (opts.from_name !== undefined) body.from_name = opts.from_name;
     if (opts.from_address !== undefined) body.from_address = opts.from_address;
     if (opts.in_reply_to !== undefined) body.in_reply_to = opts.in_reply_to;
@@ -917,14 +837,6 @@ export class Email {
 
   /** List messages in the project's mailbox. */
   async list(projectId: string, opts: ListEmailsOptions = {}): Promise<EmailSummary[]> {
-    if (opts.limit !== undefined) {
-      assertPositiveSafeInteger(opts.limit, "limit", "listing emails");
-    }
-
-    if (opts.direction !== undefined) {
-      assertStringInSet(opts.direction, MESSAGE_DIRECTIONS, "direction", "listing emails");
-    }
-
     const { id, serviceKey } = await this.resolveMailbox(projectId, opts.mailbox);
     const qs = new URLSearchParams();
     if (opts.limit !== undefined) qs.set("limit", String(opts.limit));
@@ -1093,12 +1005,6 @@ function normalizeEmailDetail(raw: EmailDetail): EmailDetail {
 function validateOptionalMailboxId(value: unknown, field: string): void {
   if (value === undefined || value === null) return;
   assertNonEmptyString(value, field, "setting mailbox defaults");
-  if (!/^mbx_/.test(value)) {
-    throw new LocalError(
-      `${field} must be a mailbox id starting with "mbx_". Use listMailboxes() to resolve a slug first.`,
-      "setting mailbox defaults",
-    );
-  }
 }
 
 function mailboxConfigError(opts: {
@@ -1172,12 +1078,12 @@ function encodePathSegment(value: unknown, name: string, context: string): strin
 
 function validateRegisterWebhookOptions(opts: RegisterWebhookOptions): void {
   if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+    // local-check: argument — webhooks.register needs an opts object
     throw new LocalError(
       "r.email.webhooks.register(projectId, opts) requires an opts object with url and events.",
       "registering webhook",
     );
   }
-  assertHttpUrl(opts.url, "url", "registering webhook");
   validateWebhookEvents(opts.events, "events", "registering webhook");
 }
 
@@ -1185,6 +1091,7 @@ function validateUpdateWebhookOptions(
   opts: UpdateWebhookOptions,
 ): { hasUrl: boolean; hasEvents: boolean } {
   if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+    // local-check: argument — webhooks.update needs an opts object
     throw new LocalError(
       "r.email.webhooks.update(projectId, webhookId, opts) requires an opts object.",
       "updating webhook",
@@ -1192,7 +1099,6 @@ function validateUpdateWebhookOptions(
   }
   const hasUrl = opts.url !== undefined;
   const hasEvents = opts.events !== undefined;
-  if (hasUrl) assertHttpUrl(opts.url, "url", "updating webhook");
   if (hasEvents) validateWebhookEvents(opts.events, "events", "updating webhook");
   return { hasUrl, hasEvents };
 }
@@ -1201,11 +1107,10 @@ function validateWebhookEvents(
   value: unknown,
   name: string,
   context: string,
-): asserts value is Array<(typeof WEBHOOK_EVENTS)[number]> {
-  if (!Array.isArray(value) || value.length === 0) {
-    throw new LocalError(`${name} must be a non-empty array of email webhook events.`, context);
-  }
-  for (const event of value) {
-    assertStringInSet(event, WEBHOOK_EVENTS, name, context);
+): asserts value is unknown[] {
+  // Which events exist, and whether the list may be empty, is the gateway's to judge.
+  if (!Array.isArray(value)) {
+    // local-check: argument — webhook events is an array
+    throw new LocalError(`${name} must be an array of email webhook events.`, context);
   }
 }

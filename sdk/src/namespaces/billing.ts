@@ -13,14 +13,7 @@
 
 import type { Client } from "../kernel.js";
 import { LocalError } from "../errors.js";
-import {
-  assertEmailAddress,
-  assertEvmAddress,
-  assertHttpUrl,
-  assertNonEmptyString,
-  assertPositiveSafeInteger,
-  assertStringInSet,
-} from "../validation.js";
+import { assertNonEmptyString } from "../validation.js";
 import type { ProjectTier } from "./projects.types.js";
 
 export interface OrganizationDetail {
@@ -149,10 +142,6 @@ export interface CreateCardSetupResult {
   setup_url: string;
   expires_at: string;
 }
-
-/** The gateway's floors, mirrored so a bad amount is refused before the request. */
-const METERING_CAP_MIN_USD_MICROS = 1_000_000;
-const STANDING_ORDER_MIN_USD_MICROS = 5_000_000;
 
 export interface BillingHistoryEntry {
   id: string;
@@ -297,8 +286,6 @@ export interface AutoRechargeOptions {
   threshold?: number;
 }
 
-const BILLING_TIERS = ["prototype", "hobby", "team"] as const;
-
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -311,8 +298,9 @@ interface ClassifiedBillingIdentifier {
 
 /**
  * Classify a billing identifier as a canonical organization id (UUID), an EVM
- * wallet address, or an email. Wallets are lowercased; organization ids and emails
- * are returned verbatim. Throws {@link LocalError} for anything else.
+ * wallet address (`0x…`), or else an email, which picks the route to call.
+ * Wallets are lowercased; organization ids and emails are returned verbatim.
+ * Whether the address or email is valid is the gateway's to judge.
  */
 function classifyBillingIdentifier(
   identifier: unknown,
@@ -322,11 +310,10 @@ function classifyBillingIdentifier(
   if (UUID_RE.test(identifier)) {
     return { kind: "org_id", value: identifier };
   }
+  // The shape picks the route; whether it is a valid address or email is the gateway's to judge.
   if (/^0x/i.test(identifier)) {
-    assertEvmAddress(identifier, "identifier", context);
     return { kind: "wallet", value: identifier.toLowerCase() };
   }
-  assertEmailAddress(identifier, "identifier", context);
   return { kind: "email", value: identifier };
 }
 
@@ -375,64 +362,26 @@ async function resolveOrganizationDetail(
     : fetchOrganizationByLookup(client, id.kind, id.value, context);
 }
 
-function assertNonNegativeSafeInteger(
-  value: number,
-  name: string,
-  context: string,
-): void {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new LocalError(`${name} must be a non-negative safe integer.`, context);
-  }
-}
-
-function assertUsdMicrosAmount(
-  value: number,
-  name: string,
-  context: string,
-): void {
-  if (!Number.isSafeInteger(value) || value < 500_000 || value % 10_000 !== 0) {
-    throw new LocalError(
-      `${name} must be a safe integer USD-micros amount of at least 500000 and whole-cent aligned.`,
-      context,
-    );
-  }
-}
-
-function assertUsdMicrosAtLeast(
-  value: unknown,
-  min: number,
-  name: string,
-  context: string,
-): asserts value is number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min) {
-    throw new LocalError(
-      `${name} must be a safe integer USD-micros amount of at least ${min}.`,
-      context,
-    );
-  }
-}
-
 function meteringRequestBody(opts: SetMeteringOptions, context: string): Record<string, unknown> {
   if (typeof opts.enabled !== "boolean") {
+    // local-check: argument — metering enabled is a boolean
     throw new LocalError("enabled must be a boolean.", context);
   }
   const body: Record<string, unknown> = { enabled: opts.enabled };
   if (opts.capUsdMicros !== undefined) {
-    assertUsdMicrosAtLeast(opts.capUsdMicros, METERING_CAP_MIN_USD_MICROS, "capUsdMicros", context);
     body.cap_usd_micros = opts.capUsdMicros;
   }
   if (opts.standingOrder !== undefined) {
     const so = opts.standingOrder;
     if (!so || typeof so !== "object" || Array.isArray(so) || typeof so.enabled !== "boolean") {
+      // local-check: argument — standingOrder is an object with a boolean enabled
       throw new LocalError("standingOrder must be an object with a boolean enabled.", context);
     }
     const standing: Record<string, unknown> = { enabled: so.enabled };
     if (so.thresholdUsdMicros !== undefined) {
-      assertUsdMicrosAtLeast(so.thresholdUsdMicros, STANDING_ORDER_MIN_USD_MICROS, "standingOrder.thresholdUsdMicros", context);
       standing.threshold_usd_micros = so.thresholdUsdMicros;
     }
     if (so.rechargeUsdMicros !== undefined) {
-      assertUsdMicrosAtLeast(so.rechargeUsdMicros, STANDING_ORDER_MIN_USD_MICROS, "standingOrder.rechargeUsdMicros", context);
       standing.recharge_usd_micros = so.rechargeUsdMicros;
     }
     body.standing_order = standing;
@@ -445,19 +394,17 @@ function checkoutRequestBody(
   context: string,
 ): Record<string, unknown> {
   if (!request || typeof request !== "object" || Array.isArray(request)) {
+    // local-check: argument — checkout needs an object
     throw new LocalError("checkout must be an object with a product.", context);
   }
   if ("rail" in request) {
     if (request.rail !== "lightning") {
+      // local-check: argument — rail discriminates which body the SDK builds
       throw new LocalError('rail must be "lightning" (omit it for a Stripe checkout).', context);
-    }
-    if (!Number.isSafeInteger(request.amountSats) || request.amountSats <= 0) {
-      throw new LocalError("amountSats must be a positive integer number of satoshis.", context);
     }
     return { product: "balance_topup", rail: "lightning", amount_sats: request.amountSats };
   }
   if (request.product === "balance_topup") {
-    assertUsdMicrosAmount(request.amountUsdMicros, "amountUsdMicros", context);
     return {
       product: "balance_topup",
       amount_usd_micros: request.amountUsdMicros,
@@ -466,7 +413,6 @@ function checkoutRequestBody(
     };
   }
   if (request.product === "tier") {
-    assertStringInSet(request.tier, BILLING_TIERS, "tier", context);
     return {
       product: "tier",
       tier: request.tier,
@@ -481,6 +427,7 @@ function checkoutRequestBody(
       ...(request.cancelUrl !== undefined ? { cancel_url: request.cancelUrl } : {}),
     };
   }
+  // local-check: argument — product discriminates which body the SDK builds
   throw new LocalError("product must be one of: balance_topup, tier, email_pack.", context);
 }
 
@@ -549,9 +496,6 @@ export class Billing {
     identifier: OrganizationIdentifier,
     opts: BillingHistoryOptions = {},
   ): Promise<BillingHistoryResult> {
-    if (opts.limit !== undefined) {
-      assertPositiveSafeInteger(opts.limit, "limit", "fetching billing history");
-    }
     const id = classifyBillingIdentifier(identifier, "fetching billing history");
     const orgId = id.kind === "org_id"
       ? id.value
@@ -627,7 +571,6 @@ export class Billing {
 
   /** Create an email-only (no-wallet) organization. Sends a verification email. */
   async createEmailOrganization(email: string): Promise<EmailOrganization> {
-    assertEmailAddress(email, "email", "creating email organization");
     return this.client.request<EmailOrganization>("/orgs/v1/email", {
       method: "POST",
       body: { email },
@@ -651,7 +594,7 @@ export class Billing {
     wallet: string,
   ): Promise<LinkWalletResult> {
     assertNonEmptyString(orgId, "orgId", "linking wallet");
-    assertEvmAddress(wallet, "wallet", "linking wallet");
+    assertNonEmptyString(wallet, "wallet", "linking wallet");
     return this.client.request<LinkWalletResult>(
       `/orgs/v1/${encodeURIComponent(orgId)}/wallets`,
       {
@@ -669,7 +612,6 @@ export class Billing {
       enabled: opts.enabled,
     };
     if (opts.threshold !== undefined) {
-      assertNonNegativeSafeInteger(opts.threshold, "threshold", "setting auto-recharge");
       body.threshold = opts.threshold;
     }
 
@@ -724,10 +666,7 @@ export class Billing {
   ): Promise<CreateCardSetupResult> {
     assertNonEmptyString(orgId, "orgId", "creating card setup");
     const body: Record<string, unknown> = {};
-    if (opts.returnUrl !== undefined) {
-      assertHttpUrl(opts.returnUrl, "returnUrl", "creating card setup");
-      body.return_url = opts.returnUrl;
-    }
+    if (opts.returnUrl !== undefined) body.return_url = opts.returnUrl;
     return this.client.request<CreateCardSetupResult>(
       `/orgs/v1/${encodeURIComponent(orgId)}/billing/payment-methods/setup`,
       { method: "POST", body, context: "creating card setup" },

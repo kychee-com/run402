@@ -223,6 +223,7 @@ export async function runInit(r: InitSdk, client: Client, opts: InitOptions = {}
   const voucherCode = opts.voucher ?? null;
   const displayName = opts.name;
   if (displayName !== undefined && displayName.trim() === "") {
+    // local-check: argument — --name flag has a non-empty value
     throw new LocalError("--name requires a non-empty value.", "running init", { code: "BAD_USAGE", details: { flag: "--name" } });
   }
 
@@ -235,6 +236,7 @@ export async function runInit(r: InitSdk, client: Client, opts: InitOptions = {}
   // Creating the wallet writes a private key: the same refusal as wallets.create.
   if (!existingWallet) gateSecret(client, "wallets.create");
   if (existingWallet?.rail && existingWallet.rail !== requestedRail && !opts.switchRail) {
+    // local-check: protects_local — switching the local wallet's rail needs --switch-rail
     throw new LocalError(`Already on rail '${existingWallet.rail}'. Pass --switch-rail to switch to '${requestedRail}'.`, "running init", {
       code: "RAIL_SWITCH_REQUIRES_CONFIRM",
       details: { current_rail: existingWallet.rail, requested_rail: requestedRail },

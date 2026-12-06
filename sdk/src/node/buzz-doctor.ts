@@ -184,6 +184,7 @@ export async function buildBuzzDoctorReport({
     walletProfileCheck,
   ];
   if (checks.some((check, index) => check.name !== BUZZ_DOCTOR_CHECK_ORDER[index])) {
+    // local-check: sdk_normalization — the SDK's own frozen check order drifted
     throw new LocalError("Buzz doctor check order drifted from the frozen contract", "running the Buzz preflight");
   }
   return {
@@ -850,10 +851,12 @@ function safeFailure(error: any) {
 
 function assertRepairMatches(code: any, action: any) {
   const expected = (BUZZ_DOCTOR_REPAIR_MATRIX as Record<string, any>)[code];
+  // local-check: sdk_normalization — no frozen repair mapping for the SDK's own code
   if (!expected) throw new LocalError(`No frozen Buzz doctor repair mapping for ${code}`, "running the Buzz preflight");
   const types = Array.isArray(expected.type) ? expected.type : [expected.type];
   const surfaces = Array.isArray(expected.surface) ? expected.surface : [expected.surface];
   if (!types.includes(action?.type) || !surfaces.includes(action?.surface)) {
+    // local-check: sdk_normalization — the SDK's own repair matrix drifted
     throw new LocalError(`Buzz doctor repair drift for ${code}`, "running the Buzz preflight");
   }
 }

@@ -10,12 +10,7 @@ import { gateSecret } from "../secret-gate.js";
 import type { Client } from "../kernel.js";
 import { LocalError, type NextAction } from "../errors.js";
 import { requireProjectCredentials } from "../project-credentials.js";
-import {
-  assertEmailAddress,
-  assertHttpUrl,
-  assertNonEmptyString,
-  assertStringInSet,
-} from "../validation.js";
+import { assertNonEmptyString } from "../validation.js";
 
 export type EmailAuthDelivery = "link" | "code" | "both";
 
@@ -292,76 +287,44 @@ export interface AuthSessionResult extends MagicLinkVerifyResult {
   intended_role?: "project_admin";
 }
 
-const MAGIC_LINK_INTENTS = ["signin", "invite", "claim", "recovery"] as const;
-const TEST_SESSION_LABEL = /^[a-z0-9][a-z0-9-]{0,31}$/;
-const AUTH_SETTINGS_FIELDS = [
-  "allow_password_set",
-  "preferred_sign_in_method",
-  "public_signup",
-  "require_passkey_for_project_admin",
-  "allowed_email_domains",
-  "google_client_ids",
-  "apple_client_ids",
-  "test_mode",
-  "browser_session_idle_seconds",
-  "browser_session_max_seconds",
-] as const;
-const SIGN_IN_METHODS = ["password", "magic_link", "oauth_google", "passkey"] as const;
-const PUBLIC_SIGNUP_POLICIES = ["open", "known_email", "invite_only"] as const;
 
 function validateAuthSettings(settings: AuthSettings): void {
   const raw = settings as Record<string, unknown>;
-  for (const key of Object.keys(raw)) {
-    if (!(AUTH_SETTINGS_FIELDS as readonly string[]).includes(key)) {
-      throw new LocalError(`Unknown auth settings field: ${key}`, "updating auth settings");
-    }
-  }
   if (
     raw.allow_password_set !== undefined &&
     typeof raw.allow_password_set !== "boolean"
   ) {
+    // local-check: argument — allow_password_set is a boolean
     throw new LocalError("allow_password_set must be a boolean.", "updating auth settings");
   }
   if (
     raw.require_passkey_for_project_admin !== undefined &&
     typeof raw.require_passkey_for_project_admin !== "boolean"
   ) {
+    // local-check: argument — require_passkey_for_project_admin is a boolean
     throw new LocalError(
       "require_passkey_for_project_admin must be a boolean.",
       "updating auth settings",
     );
   }
   if (raw.test_mode !== undefined && raw.test_mode !== null && typeof raw.test_mode !== "boolean") {
+    // local-check: argument — test_mode is boolean or null
     throw new LocalError("test_mode must be true, false, or null.", "updating auth settings");
   }
   // The range and the idle-within-max rule are the server's to judge; the SDK checks the shape.
   for (const key of ["browser_session_idle_seconds", "browser_session_max_seconds"] as const) {
     const v = raw[key];
     if (v !== undefined && v !== null && !(typeof v === "number" && Number.isInteger(v))) {
+      // local-check: argument — session-window fields are integer seconds or null
       throw new LocalError(`${key} must be a whole number of seconds, or null for the default.`, "updating auth settings");
     }
-  }
-  if (raw.preferred_sign_in_method !== undefined && raw.preferred_sign_in_method !== null) {
-    assertStringInSet(
-      raw.preferred_sign_in_method,
-      SIGN_IN_METHODS,
-      "preferred_sign_in_method",
-      "updating auth settings",
-    );
-  }
-  if (raw.public_signup !== undefined) {
-    assertStringInSet(
-      raw.public_signup,
-      PUBLIC_SIGNUP_POLICIES,
-      "public_signup",
-      "updating auth settings",
-    );
   }
   if (raw.allowed_email_domains !== undefined) {
     if (
       !Array.isArray(raw.allowed_email_domains) ||
       !raw.allowed_email_domains.every((d) => typeof d === "string")
     ) {
+      // local-check: argument — allowed_email_domains is a string array
       throw new LocalError(
         'allowed_email_domains must be an array of strings (e.g., ["example.com"]); pass [] to clear.',
         "updating auth settings",
@@ -373,6 +336,7 @@ function validateAuthSettings(settings: AuthSettings): void {
       !Array.isArray(raw.google_client_ids) ||
       !raw.google_client_ids.every((d) => typeof d === "string")
     ) {
+      // local-check: argument — google_client_ids is a string array
       throw new LocalError(
         'google_client_ids must be an array of Google OAuth client IDs (e.g., ["<project_number>-<client_suffix>.apps.googleusercontent.com"]); pass [] to clear.',
         "updating auth settings",
@@ -384,6 +348,7 @@ function validateAuthSettings(settings: AuthSettings): void {
       !Array.isArray(raw.apple_client_ids) ||
       !raw.apple_client_ids.every((d) => typeof d === "string")
     ) {
+      // local-check: argument — apple_client_ids is a string array
       throw new LocalError(
         'apple_client_ids must be an array of Apple bundle IDs or Services IDs (e.g., ["com.example.app"]); pass [] to clear.',
         "updating auth settings",
@@ -501,21 +466,14 @@ export class Auth {
   /** Request a passwordless email credential. Link remains the wire default. */
   async requestMagicLink(projectId: string, opts: MagicLinkOptions): Promise<MagicLinkRequestResult> {
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — requestMagicLink needs an opts object
       throw new LocalError(
         "r.auth.requestMagicLink(projectId, opts) requires an opts object as the 2nd argument (e.g., { email, redirectUrl })",
         "requesting magic link",
       );
     }
-    assertEmailAddress(opts.email, "email", "requesting magic link");
-    const delivery = opts.delivery ?? "link";
-    assertStringInSet(delivery, ["link", "code", "both"] as const, "delivery", "requesting magic link");
-    if (delivery !== "code" || opts.redirectUrl !== undefined) {
-      assertHttpUrl(opts.redirectUrl, "redirectUrl", "requesting magic link");
-    }
-    if (opts.intent !== undefined) {
-      assertStringInSet(opts.intent, MAGIC_LINK_INTENTS, "intent", "requesting magic link");
-    }
     if (opts.locale !== undefined && typeof opts.locale !== "string") {
+      // local-check: argument — locale is a string
       throw new LocalError("locale must be a string such as \"he\"", "requesting magic link");
     }
     const project = await requireProjectCredentials(this.client, projectId, "requesting magic link");
@@ -573,16 +531,11 @@ export class Auth {
   async verifyEmailCode(projectId: string, opts: EmailCodeVerifyOptions): Promise<MagicLinkVerifyResult> {
     gateSecret(this.client, "auth.verifyEmailCode", projectId, opts);
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — verifyEmailCode needs an opts object
       throw new LocalError(
         "r.auth.verifyEmailCode(projectId, opts) requires { challengeId, code }",
         "verifying email code",
       );
-    }
-    if (typeof opts.challengeId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(opts.challengeId)) {
-      throw new LocalError("challengeId must be a UUID.", "verifying email code");
-    }
-    if (typeof opts.code !== "string" || !/^\d{6}$/.test(opts.code)) {
-      throw new LocalError("code must be exactly six digits.", "verifying email code");
     }
     const project = await requireProjectCredentials(this.client, projectId, "verifying email code");
     return this.client.request<MagicLinkVerifyResult>("/auth/v1/token?grant_type=email_code", {
@@ -661,6 +614,7 @@ export class Auth {
   async setUserPassword(projectId: string, opts: SetPasswordOptions): Promise<void> {
     gateSecret(this.client, "auth.setUserPassword", projectId, opts);
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — setUserPassword needs an opts object
       throw new LocalError(
         "r.auth.setUserPassword(projectId, opts) requires an opts object as the 2nd argument (e.g., { accessToken, newPassword })",
         "setting user password",
@@ -690,6 +644,7 @@ export class Auth {
   /** Update project-level auth settings. Requires service key. */
   async settings(projectId: string, settings: AuthSettings): Promise<AuthSettingsResult> {
     if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+      // local-check: argument — settings needs a settings object
       throw new LocalError(
         "r.auth.settings(projectId, settings) requires a settings object as the 2nd argument (e.g., { allow_password_set: true })",
         "updating auth settings",
@@ -712,19 +667,18 @@ export class Auth {
   /** Create or update an auth user. Requires service key. */
   async createUser(projectId: string, opts: CreateAuthUserOptions): Promise<AuthUserAdminResult> {
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — createUser needs an opts object
       throw new LocalError(
         "r.auth.createUser(projectId, opts) requires an opts object as the 2nd argument (e.g., { email, isAdmin })",
         "creating auth user",
       );
     }
-    assertEmailAddress(opts.email, "email", "creating auth user");
-    if (opts.redirectUrl !== undefined) {
-      assertHttpUrl(opts.redirectUrl, "redirectUrl", "creating auth user");
-    }
     if (opts.isAdmin !== undefined && typeof opts.isAdmin !== "boolean") {
+      // local-check: argument — isAdmin is a boolean (the SDK reads it to build the body)
       throw new LocalError("isAdmin must be a boolean when provided.", "creating auth user");
     }
     if (opts.sendInvite !== undefined && typeof opts.sendInvite !== "boolean") {
+      // local-check: argument — sendInvite is a boolean (the SDK reads it to build the body)
       throw new LocalError("sendInvite must be a boolean when provided.", "creating auth user");
     }
     const project = await requireProjectCredentials(this.client, projectId, "creating auth user");
@@ -753,12 +707,13 @@ export class Auth {
    */
   async getUser(projectId: string, opts: GetAuthUserOptions): Promise<AuthUserRecord> {
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — getUser needs an opts object
       throw new LocalError(
         "r.auth.getUser(projectId, opts) requires an opts object as the 2nd argument (e.g., { email })",
         "looking up auth user",
       );
     }
-    assertEmailAddress(opts.email, "email", "looking up auth user");
+    assertNonEmptyString(opts.email, "email", "looking up auth user");
     const project = await requireProjectCredentials(this.client, projectId, "looking up auth user");
 
     return this.client.request<AuthUserRecord>(
@@ -782,18 +737,14 @@ export class Auth {
   async createTestSession(projectId: string, opts: CreateTestSessionOptions): Promise<TestSessionResult> {
     gateSecret(this.client, "auth.createTestSession", projectId, opts);
     if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      // local-check: argument — createTestSession needs an opts object
       throw new LocalError(
         "r.auth.createTestSession(projectId, opts) requires an opts object as the 2nd argument (e.g., { label: \"alice\" })",
         "minting test session",
       );
     }
-    if (typeof opts.label !== "string" || !TEST_SESSION_LABEL.test(opts.label)) {
-      throw new LocalError(
-        "label must match ^[a-z0-9][a-z0-9-]{0,31}$ (lowercase letters, digits and dashes; a test-user label, not an email or user id).",
-        "minting test session",
-      );
-    }
     if (opts.isAdmin !== undefined && typeof opts.isAdmin !== "boolean") {
+      // local-check: argument — isAdmin is a boolean
       throw new LocalError("isAdmin must be a boolean when provided.", "minting test session");
     }
     const project = await requireProjectCredentials(this.client, projectId, "minting test session");
@@ -850,6 +801,7 @@ export class Auth {
   ): Promise<PasskeyOptionsResult> {
     gateSecret(this.client, "auth.createPasskeyRegistrationOptions", projectId, opts);
     if (!opts || typeof opts !== "object") {
+      // local-check: argument — createPasskeyRegistrationOptions needs an opts object
       throw new LocalError(
         "r.auth.createPasskeyRegistrationOptions(projectId, opts) requires { accessToken, appOrigin }",
         "creating passkey registration options",
@@ -875,6 +827,7 @@ export class Auth {
   ): Promise<PasskeyRecord> {
     gateSecret(this.client, "auth.verifyPasskeyRegistration", projectId, opts);
     if (!opts || typeof opts !== "object") {
+      // local-check: argument — verifyPasskeyRegistration needs an opts object
       throw new LocalError(
         "r.auth.verifyPasskeyRegistration(projectId, opts) requires { accessToken, challengeId, response }",
         "verifying passkey registration",
@@ -902,6 +855,7 @@ export class Auth {
   /** Create WebAuthn login options. */
   async createPasskeyLoginOptions(projectId: string, opts: PasskeyLoginOptions): Promise<PasskeyOptionsResult> {
     if (!opts || typeof opts !== "object") {
+      // local-check: argument — createPasskeyLoginOptions needs an opts object
       throw new LocalError(
         "r.auth.createPasskeyLoginOptions(projectId, opts) requires { appOrigin }",
         "creating passkey login options",
@@ -927,6 +881,7 @@ export class Auth {
   async verifyPasskeyLogin(projectId: string, opts: PasskeyLoginVerifyOptions): Promise<AuthSessionResult> {
     gateSecret(this.client, "auth.verifyPasskeyLogin", projectId, opts);
     if (!opts || typeof opts !== "object") {
+      // local-check: argument — verifyPasskeyLogin needs an opts object
       throw new LocalError(
         "r.auth.verifyPasskeyLogin(projectId, opts) requires { challengeId, response }",
         "verifying passkey login",
@@ -952,6 +907,7 @@ export class Auth {
   async listPasskeys(projectId: string, opts: PasskeyListOptions): Promise<{ passkeys: PasskeyRecord[] }> {
     gateSecret(this.client, "auth.listPasskeys", projectId, opts);
     if (!opts || typeof opts !== "object") {
+      // local-check: argument — listPasskeys needs an opts object
       throw new LocalError(
         "r.auth.listPasskeys(projectId, opts) requires { accessToken }",
         "listing passkeys",
@@ -973,6 +929,7 @@ export class Auth {
   async deletePasskey(projectId: string, opts: PasskeyDeleteOptions): Promise<void> {
     gateSecret(this.client, "auth.deletePasskey", projectId, opts);
     if (!opts || typeof opts !== "object") {
+      // local-check: argument — deletePasskey needs an opts object
       throw new LocalError(
         "r.auth.deletePasskey(projectId, opts) requires { accessToken, passkeyId }",
         "deleting passkey",
@@ -999,8 +956,10 @@ export class Auth {
    */
   async setAppleKey(projectId: string, key: AppleSignInKeyInput): Promise<AppleSignInKey> {
     gateSecret(this.client, "auth.setAppleKey", projectId);
+    // local-check: argument — setAppleKey needs the projectId for its URL
     if (!projectId) throw new LocalError("auth.setAppleKey requires a projectId", "setting the Sign in with Apple key");
     if (!key || typeof key.teamId !== "string" || typeof key.keyId !== "string" || typeof key.p8 !== "string") {
+      // local-check: argument — setAppleKey needs { teamId, keyId, p8 } strings
       throw new LocalError(
         "auth.setAppleKey requires { teamId, keyId, p8 } (p8 is the .p8 file's text)",
         "setting the Sign in with Apple key",
@@ -1016,6 +975,7 @@ export class Auth {
 
   /** Native Apple sign-in on a project: the key's public fields, the apps, the notification URL, what is missing. */
   async appleKeyStatus(projectId: string): Promise<AppleSignInStatus> {
+    // local-check: argument — appleKeyStatus needs the projectId for its URL
     if (!projectId) throw new LocalError("auth.appleKeyStatus requires a projectId", "reading Sign in with Apple");
     return this.client.request<AppleSignInStatus>(appleKeyPath(projectId), {
       projectKeyFallback: projectId,
@@ -1025,6 +985,7 @@ export class Auth {
 
   /** Remove the project's Sign in with Apple key. `{ removed: false }` when none was set. */
   async removeAppleKey(projectId: string): Promise<{ removed: boolean }> {
+    // local-check: argument — removeAppleKey needs the projectId for its URL
     if (!projectId) throw new LocalError("auth.removeAppleKey requires a projectId", "removing the Sign in with Apple key");
     return this.client.request<{ removed: boolean }>(appleKeyPath(projectId), {
       method: "DELETE",

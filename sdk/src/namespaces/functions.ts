@@ -52,19 +52,7 @@ import type {
   FunctionUpdateResult,
 } from "./functions.types.js";
 
-const FUNCTION_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,127}$/;
-const FUNCTION_LOG_REQUEST_ID_RE = /^(?:req|fnrun|fnatt)_[A-Za-z0-9_-]{4,128}$/;
 const ISO_DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-const FUNCTION_LOG_TAIL_MAX = 1000;
-const FUNCTION_DEP_MAX = 30;
-const FUNCTION_DEP_SPEC_MAX = 200;
-const DISALLOWED_FUNCTION_DEPS = new Set([
-  "@run402/functions",
-  "run402-functions",
-  "sharp",
-  "canvas",
-  "bcrypt",
-]);
 
 /**
  * Lambda runtime control lines. Every pattern anchors at the start of the
@@ -97,6 +85,7 @@ const FUNCTION_LOG_ORIGIN_FILTERS: ReadonlySet<string> = new Set(["app", "platfo
 function validateFunctionLogOriginFilter(value: unknown, context: string): FunctionLogOriginFilter {
   if (value === undefined) return "all";
   if (typeof value !== "string" || !FUNCTION_LOG_ORIGIN_FILTERS.has(value)) {
+    // local-check: sdk_normalization — origin also drives the SDK's client-side log filter
     throw new LocalError(
       `Invalid functions.logs origin: ${String(value)} (expected "app", "platform", or "all")`,
       context,
@@ -192,7 +181,7 @@ export class Functions {
    * @throws {PaymentRequired} when the project lease has expired.
    */
   async deploy(projectId: string, opts: FunctionDeployOptions): Promise<FunctionDeployResult> {
-    validateFunctionName(opts.name, "name", "deploying function");
+    validateNonEmptyString(opts.name, "name", "deploying function");
     validateFunctionCode(opts.code, "code", "deploying function");
     validateFunctionConfig(opts.config, "config", "deploying function");
     validateFunctionDeps(opts.deps, "deps", "deploying function");
@@ -317,20 +306,15 @@ export class Functions {
     const project = await this.client.getProjectCredentials(projectId);
 
     const tail = opts.tail ?? 50;
-    validatePositiveJsonInteger(tail, "tail", "fetching function logs", { max: FUNCTION_LOG_TAIL_MAX });
     const origin = validateFunctionLogOriginFilter(opts.origin, "fetching function logs");
     const search = new URLSearchParams({ tail: String(tail) });
     const sinceMs = opts.since !== undefined ? parseLogSince(opts.since) : undefined;
     if (sinceMs !== undefined) search.set("since", String(sinceMs));
     if (opts.until !== undefined) {
       const untilMs = parseLogSince(opts.until, "until");
-      if (sinceMs !== undefined && untilMs <= sinceMs) {
-        throw new LocalError(`Invalid functions.logs until: ${opts.until} is not after since`, "fetching function logs");
-      }
       search.set("until", String(untilMs));
     }
     if (opts.requestId !== undefined) {
-      validateFunctionLogRequestId(opts.requestId, "requestId", "fetching function logs");
       search.set("request_id", opts.requestId);
     }
     // The gateway filters while it reads, so `tail` counts the lines kept; the client filter below is then a no-op
@@ -366,9 +350,8 @@ export class Functions {
     opts: FunctionLogsByRequestIdOptions = {},
   ): Promise<FunctionLogsByRequestIdResult> {
     const context = "searching function logs by request id";
-    validateFunctionLogRequestId(requestId, "requestId", context);
+    validateNonEmptyString(requestId, "requestId", context);
     const tail = opts.tail ?? 100;
-    validatePositiveJsonInteger(tail, "tail", context, { max: FUNCTION_LOG_TAIL_MAX });
     const origin = validateFunctionLogOriginFilter(opts.origin, context);
     if (opts.since !== undefined) parseLogSince(opts.since);
     if (opts.until !== undefined) parseLogSince(opts.until, "until");
@@ -459,18 +442,10 @@ export class Functions {
     name: string,
     opts: FunctionUpdateOptions,
   ): Promise<FunctionUpdateResult> {
-    validatePositiveJsonInteger(opts.timeout, "timeout", "updating function");
-    validatePositiveJsonInteger(opts.memory, "memory", "updating function");
     if (Object.prototype.hasOwnProperty.call(opts, "schedule")) {
+      // local-check: argument — removed SDK option the SDK would otherwise drop
       throw new LocalError(
         "functions.update no longer takes schedule: use functions.schedule(projectId, name, cron) or functions.unschedule(projectId, name)",
-        "updating function",
-      );
-    }
-
-    if (opts.timeout === undefined && opts.memory === undefined) {
-      throw new LocalError(
-        "Provide at least one supported update field: timeout or memory",
         "updating function",
       );
     }
@@ -509,9 +484,9 @@ export class Functions {
    * only that trigger is added or replaced. Returns the function's schedule
    * triggers as stored after the change.
    *
-   * @throws {LocalError} on a cron that is not 5 fields or an empty id.
+   * @throws {LocalError} on a cron that is not a non-empty string.
    * @throws {Run402DeployError} when the function is not deployed, or the
-   *   gateway refuses the trigger (tier interval, invalid timezone).
+   *   gateway refuses the trigger (cron, id, tier interval, invalid timezone).
    */
   async schedule(
     projectId: string,
@@ -519,13 +494,14 @@ export class Functions {
     cron: string,
     opts: FunctionScheduleOptions = {},
   ): Promise<FunctionScheduleResult> {
-    validateFunctionName(name, "name", "scheduling function");
+    validateNonEmptyString(name, "name", "scheduling function");
     validateFunctionSchedule(cron, "cron", "scheduling function");
     if (typeof cron !== "string" || cron.trim() === "") {
+      // local-check: argument — cron wrong type or empty
       throw new LocalError("cron must be a 5-field cron string", "scheduling function");
     }
-    validateScheduleTriggerId(opts.id, "scheduling function");
     if (opts.timezone !== undefined && (typeof opts.timezone !== "string" || opts.timezone.trim() === "")) {
+      // local-check: argument — timezone wrong type or empty
       throw new LocalError("timezone must be an IANA time zone name such as \"UTC\"", "scheduling function");
     }
     const current = await currentTriggers(this, projectId, name);
@@ -544,8 +520,7 @@ export class Functions {
     name: string,
     opts: FunctionUnscheduleOptions = {},
   ): Promise<FunctionScheduleResult> {
-    validateFunctionName(name, "name", "unscheduling function");
-    validateScheduleTriggerId(opts.id, "unscheduling function");
+    validateNonEmptyString(name, "name", "unscheduling function");
     const current = await currentTriggers(this, projectId, name);
     const next = withSchedule(current, null, { id: opts.id });
     if (next.removed.length === 0) {
@@ -584,7 +559,7 @@ export class Functions {
    *   locking (`deps_resolved` is NULL) — redeploy from source to refresh.
    */
   async rebuild(projectId: string, name: string): Promise<FunctionRebuildResult> {
-    validateFunctionName(name, "name", "rebuilding function");
+    validateNonEmptyString(name, "name", "rebuilding function");
 
     return this.client.request<FunctionRebuildResult>(
       `/projects/v1/${encodeURIComponent(projectId)}/functions/${encodeURIComponent(name)}/rebuild`,
@@ -633,7 +608,7 @@ export class FunctionRuns {
     functionName: string,
     opts: FunctionRunCreateOptions,
   ): Promise<FunctionRunHandle> {
-    validateFunctionName(functionName, "functionName", "creating function run");
+    validateNonEmptyString(functionName, "functionName", "creating function run");
     const project = await requireProjectCredentials(this.client, projectId, "creating function run");
     const body = normalizeFunctionRunCreate(opts, "creating function run");
     return this.client.request<FunctionRunHandle>(
@@ -655,23 +630,17 @@ export class FunctionRuns {
     functionName: string,
     opts: FunctionRunListOptions = {},
   ): Promise<FunctionRunListResult> {
-    validateFunctionName(functionName, "functionName", "listing function runs");
+    validateNonEmptyString(functionName, "functionName", "listing function runs");
     const project = await requireProjectCredentials(this.client, projectId, "listing function runs");
     const search = new URLSearchParams();
-    if (opts.status !== undefined) {
-      validateFunctionRunStatus(opts.status, "status", "listing function runs");
-      search.set("status", opts.status);
-    }
+    if (opts.status !== undefined) search.set("status", opts.status);
     if (opts.eventType !== undefined) {
       validateNonEmptyString(opts.eventType, "eventType", "listing function runs");
       search.set("event_type", opts.eventType);
     }
-    if (opts.since !== undefined) search.set("since", isoOrEpochString(opts.since, "since", "listing function runs"));
-    if (opts.until !== undefined) search.set("until", isoOrEpochString(opts.until, "until", "listing function runs"));
-    if (opts.limit !== undefined) {
-      validatePositiveJsonInteger(opts.limit, "limit", "listing function runs", { max: 100 });
-      search.set("limit", String(opts.limit));
-    }
+    if (opts.since !== undefined) search.set("since", String(opts.since));
+    if (opts.until !== undefined) search.set("until", String(opts.until));
+    if (opts.limit !== undefined) search.set("limit", String(opts.limit));
     if (opts.cursor !== undefined) {
       validateNonEmptyString(opts.cursor, "cursor", "listing function runs");
       search.set("cursor", opts.cursor);
@@ -688,7 +657,7 @@ export class FunctionRuns {
 
   async get(projectId: string, runId: string): Promise<FunctionRunHandle> {
     const project = await requireProjectCredentials(this.client, projectId, "fetching function run");
-    validateFunctionRunId(runId, "runId", "fetching function run");
+    validateNonEmptyString(runId, "runId", "fetching function run");
     return this.client.request<FunctionRunHandle>(
       `/functions/v1/runs/${encodeURIComponent(runId)}`,
       {
@@ -704,11 +673,10 @@ export class FunctionRuns {
     opts: FunctionRunLogsOptions = {},
   ): Promise<FunctionLogsResult> {
     const project = await requireProjectCredentials(this.client, projectId, "fetching function run logs");
-    validateFunctionRunId(runId, "runId", "fetching function run logs");
+    validateNonEmptyString(runId, "runId", "fetching function run logs");
     const tail = opts.tail ?? 50;
-    validatePositiveJsonInteger(tail, "tail", "fetching function run logs", { max: FUNCTION_LOG_TAIL_MAX });
     const search = new URLSearchParams({ tail: String(tail) });
-    if (opts.since !== undefined) search.set("since", isoOrEpochString(opts.since, "since", "fetching function run logs"));
+    if (opts.since !== undefined) search.set("since", String(opts.since));
     const wire = await this.client.request<{ logs?: FunctionLogEntry[] }>(
       `/functions/v1/runs/${encodeURIComponent(runId)}/logs?${search.toString()}`,
       {
@@ -721,7 +689,7 @@ export class FunctionRuns {
 
   async cancel(projectId: string, runId: string): Promise<FunctionRunHandle> {
     const project = await requireProjectCredentials(this.client, projectId, "cancelling function run");
-    validateFunctionRunId(runId, "runId", "cancelling function run");
+    validateNonEmptyString(runId, "runId", "cancelling function run");
     return this.client.request<FunctionRunHandle>(
       `/functions/v1/runs/${encodeURIComponent(runId)}/cancel`,
       {
@@ -738,7 +706,7 @@ export class FunctionRuns {
     opts: FunctionRunRedriveOptions = {},
   ): Promise<FunctionRunHandle> {
     const project = await requireProjectCredentials(this.client, projectId, "redriving function run");
-    validateFunctionRunId(runId, "runId", "redriving function run");
+    validateNonEmptyString(runId, "runId", "redriving function run");
     const body: Record<string, unknown> = {};
     if (opts.retry !== undefined) body.retry = normalizeRetry(opts.retry);
     return this.client.request<FunctionRunHandle>(
@@ -769,6 +737,7 @@ export class FunctionRuns {
         return run;
       }
       if (Date.now() >= deadline) {
+        // local-check: sdk_normalization — the SDK's own polling deadline
         throw new LocalError(`Timed out waiting for function run ${runId}`, "waiting for function run");
       }
       await sleep(Math.max(0, intervalMs));
@@ -784,6 +753,7 @@ function parseLogSince(since: string, field: "since" | "until" = "since"): numbe
       ? Date.parse(raw)
       : Number.NaN;
   if (!Number.isSafeInteger(ms) || ms < 0) {
+    // local-check: sdk_normalization — SDK converts since/until to epoch ms
     throw new LocalError(
       `Invalid functions.logs ${field} timestamp: ${since}`,
       "fetching function logs",
@@ -797,17 +767,16 @@ function normalizeFunctionRunCreate(
   context: string,
 ): Record<string, unknown> & { idempotency_key: string } {
   if (!opts || typeof opts !== "object") {
+    // local-check: argument — missing options object
     throw new LocalError("function run options must be an object", context);
   }
   validateNonEmptyString(opts.eventType, "eventType", context);
   if (typeof opts.idempotencyKey !== "string" || opts.idempotencyKey.trim() === "") {
+    // local-check: argument — missing required idempotencyKey
     throw new LocalError("idempotencyKey is required for function run creation", context);
   }
-  const hasDelay = opts.delay !== undefined || opts.delaySeconds !== undefined;
-  if (hasDelay && opts.runAt !== undefined) {
-    throw new LocalError("runAt and delay are mutually exclusive for function run creation", context);
-  }
   if (opts.delay !== undefined && opts.delaySeconds !== undefined) {
+    // local-check: argument — two SDK aliases for one wire field
     throw new LocalError("delay and delaySeconds are mutually exclusive for function run creation", context);
   }
   const body: Record<string, unknown> & { idempotency_key: string } = {
@@ -822,14 +791,6 @@ function normalizeFunctionRunCreate(
   if (opts.expiresAfter !== undefined) {
     const seconds = parseDurationSeconds(opts.expiresAfter, "expiresAfter", context);
     body.expires_at = new Date(Date.now() + seconds * 1000).toISOString();
-  }
-  if (body.expires_at !== undefined) {
-    const runAtMs = body.run_at
-      ? Date.parse(String(body.run_at))
-      : Date.now() + Number(body.delay_seconds ?? 0) * 1000;
-    if (Date.parse(String(body.expires_at)) <= runAtMs) {
-      throw new LocalError("expiresAt/expiresAfter must be after the function run time", context);
-    }
   }
   if (opts.retry !== undefined) body.retry = normalizeRetry(opts.retry);
   return body;
@@ -848,6 +809,7 @@ function normalizeRetry(retry: FunctionRunRetryPolicy): Record<string, unknown> 
 
 function validateJsonObject(value: unknown, resource: string, context: string): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    // local-check: argument — value is not a JSON object
     throw new LocalError(`${resource} must be a JSON object`, context);
   }
   return value as Record<string, unknown>;
@@ -855,6 +817,7 @@ function validateJsonObject(value: unknown, resource: string, context: string): 
 
 function validateNonEmptyString(value: unknown, resource: string, context: string): asserts value is string {
   if (typeof value !== "string" || value.trim() === "") {
+    // local-check: argument — value wrong type or empty
     throw new LocalError(`${resource} must be a non-empty string`, context);
   }
 }
@@ -862,30 +825,23 @@ function validateNonEmptyString(value: unknown, resource: string, context: strin
 function isoFromDateInput(value: string | Date, resource: string, context: string): string {
   const date = value instanceof Date ? value : new Date(value);
   if (!Number.isFinite(date.getTime())) {
+    // local-check: sdk_normalization — SDK converts the date input to ISO
     throw new LocalError(`${resource} must be an ISO-8601 timestamp`, context);
   }
   return date.toISOString();
 }
 
-function isoOrEpochString(value: string, resource: string, context: string): string {
-  const raw = value.trim();
-  if (/^\d+$/.test(raw)) {
-    const epoch = Number(raw);
-    if (Number.isSafeInteger(epoch) && epoch >= 0) return raw;
-  }
-  if (ISO_DATE_TIME_RE.test(raw) && Number.isFinite(Date.parse(raw))) return raw;
-  throw new LocalError(`${resource} must be an ISO-8601 timestamp or epoch millisecond integer`, context);
-}
-
 function parseDurationSeconds(value: string | number, resource: string, context: string): number {
   if (typeof value === "number") {
     if (!Number.isFinite(value) || value < 0) {
+      // local-check: sdk_normalization — SDK converts the duration to seconds
       throw new LocalError(`${resource} must be a non-negative duration`, context);
     }
     return Math.ceil(value);
   }
   const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$/i);
   if (!match) {
+    // local-check: sdk_normalization — SDK parses the duration string
     throw new LocalError(`${resource} must be a duration such as "10m", "1h", or "3d"`, context);
   }
   const amount = Number(match[1]);
@@ -899,29 +855,6 @@ function parseDurationSeconds(value: string | number, resource: string, context:
   return Math.ceil(amount * multiplier);
 }
 
-function validateFunctionRunId(value: unknown, resource: string, context: string): void {
-  if (typeof value !== "string" || !/^fnrun_[A-Za-z0-9_-]{4,128}$/.test(value)) {
-    throw new LocalError(`${resource} must match fnrun_<4-128 url-safe chars>`, context);
-  }
-}
-
-function validateFunctionRunStatus(value: unknown, resource: string, context: string): void {
-  const statuses = new Set<FunctionRunStatus>([
-    "scheduled",
-    "queued",
-    "running",
-    "retrying",
-    "blocked",
-    "succeeded",
-    "failed",
-    "cancelled",
-    "expired",
-  ]);
-  if (typeof value !== "string" || !statuses.has(value as FunctionRunStatus)) {
-    throw new LocalError(`${resource} must be a function run status`, context);
-  }
-}
-
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -929,24 +862,14 @@ function sleep(ms: number): Promise<void> {
 function validateFunctionConfig(config: unknown, resource: string, context: string): void {
   if (config === undefined) return;
   if (!config || typeof config !== "object" || Array.isArray(config)) {
+    // local-check: argument — config wrong type
     throw new LocalError(`${resource} must be an object`, context);
-  }
-  const record = config as Record<string, unknown>;
-  validatePositiveJsonInteger(record.timeout, `${resource}.timeout`, context);
-  validatePositiveJsonInteger(record.memory, `${resource}.memory`, context);
-}
-
-function validateFunctionName(value: unknown, resource: string, context: string): void {
-  if (typeof value !== "string" || !FUNCTION_NAME_RE.test(value)) {
-    throw new LocalError(
-      `${resource} must be a lowercase URL-safe function name (1-128 chars, starts with a letter or digit)`,
-      context,
-    );
   }
 }
 
 function validateFunctionCode(value: unknown, resource: string, context: string): void {
   if (typeof value !== "string" || value.trim() === "") {
+    // local-check: argument — code wrong type or empty
     throw new LocalError(`${resource} must be a non-empty source string`, context);
   }
 }
@@ -954,41 +877,16 @@ function validateFunctionCode(value: unknown, resource: string, context: string)
 function validateFunctionDeps(value: unknown, resource: string, context: string): void {
   if (value === undefined) return;
   if (!Array.isArray(value)) {
+    // local-check: argument — deps wrong type
     throw new LocalError(`${resource} must be an array of npm package specs`, context);
-  }
-  if (value.length > FUNCTION_DEP_MAX) {
-    throw new LocalError(`${resource} must contain at most ${FUNCTION_DEP_MAX} entries`, context);
   }
   for (const [index, dep] of value.entries()) {
     const entry = `${resource}[${index}]`;
     if (typeof dep !== "string" || dep.trim() === "") {
+      // local-check: argument — dep entry wrong type or empty
       throw new LocalError(`${entry} must be a non-empty npm package spec`, context);
     }
-    if (dep !== dep.trim()) {
-      throw new LocalError(`${entry} must not contain leading or trailing whitespace`, context);
-    }
-    if (dep.length > FUNCTION_DEP_SPEC_MAX) {
-      throw new LocalError(`${entry} must be ${FUNCTION_DEP_SPEC_MAX} characters or fewer`, context);
-    }
-    if (/\s/.test(dep)) {
-      throw new LocalError(`${entry} must not contain whitespace`, context);
-    }
-    const packageName = depPackageName(dep);
-    if (DISALLOWED_FUNCTION_DEPS.has(packageName)) {
-      throw new LocalError(`${entry} references unsupported dependency ${packageName}`, context);
-    }
   }
-}
-
-function depPackageName(spec: string): string {
-  if (spec.startsWith("@")) {
-    const slash = spec.indexOf("/");
-    if (slash === -1) return spec;
-    const versionAt = spec.indexOf("@", slash);
-    return versionAt === -1 ? spec : spec.slice(0, versionAt);
-  }
-  const versionAt = spec.indexOf("@");
-  return versionAt === -1 ? spec : spec.slice(0, versionAt);
 }
 
 /** The function's deployed triggers from the service-key list; `[]` when it is not deployed. */
@@ -1025,24 +923,14 @@ async function applyTriggers(
   };
 }
 
-const SCHEDULE_TRIGGER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
-
-function validateScheduleTriggerId(id: unknown, context: string): void {
-  if (id === undefined) return;
-  if (typeof id !== "string" || !SCHEDULE_TRIGGER_ID_RE.test(id)) {
-    throw new LocalError(
-      "id must start with a letter or digit and contain only letters, digits, underscore, dot, colon, or dash",
-      context,
-    );
-  }
-}
-
 function validateScheduleTimezone(timezone: unknown, schedule: unknown, context: string): void {
   if (timezone === undefined) return;
   if (typeof timezone !== "string" || timezone.trim() === "") {
+    // local-check: argument — timezone wrong type or empty
     throw new LocalError("timezone must be an IANA time zone name such as \"UTC\"", context);
   }
   if (typeof schedule !== "string" || schedule === "") {
+    // local-check: argument — SDK only builds a schedule trigger when given a schedule
     throw new LocalError("timezone is only accepted with a schedule", context);
   }
 }
@@ -1086,31 +974,8 @@ function withSchedule(
 function validateFunctionSchedule(value: unknown, resource: string, context: string): void {
   if (value === undefined || value === null) return;
   if (typeof value !== "string") {
+    // local-check: argument — schedule wrong type
     throw new LocalError(`${resource} must be a 5-field cron string, null, or undefined`, context);
   }
-  const parts = value.trim().split(/\s+/);
-  if (value.trim() === "" || parts.length !== 5 || parts.some((part) => part === "")) {
-    throw new LocalError(`${resource} must be a 5-field cron string`, context);
-  }
 }
 
-function validateFunctionLogRequestId(value: unknown, resource: string, context: string): void {
-  if (typeof value !== "string" || !FUNCTION_LOG_REQUEST_ID_RE.test(value)) {
-    throw new LocalError(`${resource} must match req_, fnrun_, or fnatt_ followed by 4-128 url-safe chars`, context);
-  }
-}
-
-function validatePositiveJsonInteger(
-  value: unknown,
-  resource: string,
-  context: string,
-  opts: { max?: number } = {},
-): void {
-  if (value === undefined) return;
-  if (!Number.isSafeInteger(value) || (value as number) < 1) {
-    throw new LocalError(`${resource} must be a positive safe JSON integer`, context);
-  }
-  if (opts.max !== undefined && (value as number) > opts.max) {
-    throw new LocalError(`${resource} must be <= ${opts.max}`, context);
-  }
-}

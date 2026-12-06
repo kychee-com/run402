@@ -62,6 +62,7 @@ export function controlPlaneSessionCredentials(
   opts: ControlPlaneSessionCredentialsOptions,
 ): ControlPlaneSessionMarkedCredentialsProvider {
   if (!opts?.token && !opts?.getToken) {
+    // local-check: argument — needs a token or getToken
     throw new LocalError(
       "controlPlaneSessionCredentials requires token or getToken",
       "creating control-plane session credentials",
@@ -72,6 +73,7 @@ export function controlPlaneSessionCredentials(
     async getAuth() {
       const token = opts.getToken ? await opts.getToken() : opts.token;
       if (!token) {
+        // local-check: local_state — the caller's token provider returned no token
         throw new LocalError(
           "control-plane session credentials did not return a token",
           "authenticating with control-plane session",

@@ -54,6 +54,7 @@ export class Events {
    */
   async list(projectId: string, opts: ListEventsOptions = {}): Promise<ProjectEventFeedPage> {
     if (!projectId) {
+      // local-check: argument — projectId picks the URL
       throw new LocalError("events.list requires a projectId", "reading project events feed");
     }
     return this.client.request<ProjectEventFeedPage>(
@@ -79,6 +80,7 @@ export class Events {
    */
   async listForOrg(orgId: string, opts: ListEventsOptions = {}): Promise<ProjectEventFeedPage> {
     if (!orgId) {
+      // local-check: argument — orgId picks the URL
       throw new LocalError("events.listForOrg requires an orgId", "reading org events feed");
     }
     return this.client.request<ProjectEventFeedPage>(
