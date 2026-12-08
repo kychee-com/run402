@@ -680,16 +680,10 @@ async function sqlCmd(projectId, args = []) {
   }
 }
 
-/** One stderr line per wait while the SDK waits out a retryable refusal
- *  (a deploy's write pause); stdout keeps only the final result. */
-function reportSqlWait({ code, attempt, waitMs, details }) {
-  const kind = details && typeof details === "object" ? details.snapshot_kind : undefined;
-  const holder = typeof kind === "string"
-    ? `a ${kind.replace(/_/g, "-")} snapshot`
-    : details && typeof details === "object" && details.holder_kind === "archive_export"
-      ? "an archive export"
-      : null;
-  const why = code === "PROJECT_WRITES_PAUSED" && holder ? `writes are paused while ${holder} captures` : `${code ?? "retryable refusal"}`;
+/** One stderr line per wait while the SDK waits out a retryable refusal;
+ *  stdout keeps only the final result. */
+function reportSqlWait({ code, attempt, waitMs }) {
+  const why = code === "PROJECT_DATABASE_BUSY" ? "every database connection for this project is busy" : `${code ?? "retryable refusal"}`;
   console.error(`Waiting ${(waitMs / 1000).toFixed(1)}s: ${why} (attempt ${attempt})`);
 }
 

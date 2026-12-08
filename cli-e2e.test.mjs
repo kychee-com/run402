@@ -2074,7 +2074,7 @@ describe("CLI e2e happy path", () => {
     assert.ok(captured().includes("tables"), "should show schema for active project");
   });
 
-  it("projects sql waits out a deploy's write pause, one stderr line per wait, the result alone on stdout", async () => {
+  it("projects sql waits out a busy database, one stderr line per wait, the result alone on stdout", async () => {
     const { run } = await import("./cli/lib/projects.mjs");
     const prevFetch = globalThis.fetch;
     let sqlCalls = 0;
@@ -2083,12 +2083,12 @@ describe("CLI e2e happy path", () => {
       const method = (init?.method || (input instanceof Request ? input.method : "GET") || "GET").toUpperCase();
       if (/\/sql$/.test(url) && method === "POST" && sqlCalls++ === 0) {
         return Promise.resolve(json({
-          error: "Project writes are paused",
-          code: "PROJECT_WRITES_PAUSED",
+          error: "The project's database had no free connection",
+          code: "PROJECT_DATABASE_BUSY",
           retryable: true,
           safe_to_retry: true,
           mutation_state: "none",
-          details: { holder_kind: "snapshot", snapshot_kind: "pre_migration", retry_after_seconds: 0.5 },
+          details: { retry_after_seconds: 0.5 },
         }, 503));
       }
       return prevFetch(input, init);
@@ -2102,7 +2102,7 @@ describe("CLI e2e happy path", () => {
     }
     assert.equal(sqlCalls, 2, "the write was sent again after the wait");
     assert.equal(stderrLines.length, 1, `one wait line, got: ${stderrLines.join(" | ")}`);
-    assert.match(stderrLines[0], /^Waiting 0\.5s: writes are paused while a pre-migration snapshot captures \(attempt 1\)$/);
+    assert.match(stderrLines[0], /^Waiting 0\.5s: every database connection for this project is busy \(attempt 1\)$/);
     assert.ok(stdoutLines.every((l) => !/Waiting/.test(l)), "stdout carries only the result");
   });
 

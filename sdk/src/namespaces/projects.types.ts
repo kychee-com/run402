@@ -427,19 +427,19 @@ export interface SqlOptions {
    *  DATABASE_READ_ONLY). Honored for every caller, service key included. */
   readOnly?: boolean;
   /** Called before each wait when the gateway answers a retryable refusal
-   *  (a deploy's write pause answers `PROJECT_WRITES_PAUSED`). */
+   *  (`PROJECT_DATABASE_BUSY`: no database connection in time). */
   onRetry?: (info: SqlRetryInfo) => void;
 }
 
 /** What {@link SqlOptions.onRetry} is told before a wait. */
 export interface SqlRetryInfo {
-  /** The refusal's code, e.g. `PROJECT_WRITES_PAUSED`. */
+  /** The refusal's code, e.g. `PROJECT_DATABASE_BUSY`. */
   code: string | undefined;
   /** The attempt that was refused (1 for the first request). */
   attempt: number;
   /** How long the client waits before the next attempt. */
   waitMs: number;
-  /** The refusal's `details` (for `PROJECT_WRITES_PAUSED`: `holder_kind`, `snapshot_kind`). */
+  /** The refusal's `details` (for `PROJECT_DATABASE_BUSY`: `retry_after_seconds`). */
   details: unknown;
 }
 

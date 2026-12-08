@@ -1193,16 +1193,16 @@ describe("projects database calls never retry on another credential", () => {
   });
 });
 
-describe("projects.sql / sqlBatch wait out a retryable refusal (a deploy's write pause)", () => {
-  const paused = () =>
+describe("projects.sql / sqlBatch wait out a retryable refusal", () => {
+  const busy = () =>
     jsonResponse(
       {
-        error: "Project writes are paused",
-        code: "PROJECT_WRITES_PAUSED",
+        error: "The project's database had no free connection",
+        code: "PROJECT_DATABASE_BUSY",
         retryable: true,
         safe_to_retry: true,
         mutation_state: "none",
-        details: { holder_kind: "snapshot", snapshot_kind: "pre_migration", retry_after_seconds: 1 },
+        details: { retry_after_seconds: 1 },
         next_actions: [{ type: "retry" }],
       },
       503,
@@ -1223,7 +1223,7 @@ describe("projects.sql / sqlBatch wait out a retryable refusal (a deploy's write
   it("repeats after the hint, tells onRetry before each wait, and returns the answer", async () => {
     mock.timers.enable({ apis: ["setTimeout", "Date"] });
     try {
-      const answers = [paused(), paused(), sqlOk()];
+      const answers = [busy(), busy(), sqlOk()];
       const { fetch } = mockFetch(() => answers.shift()!);
       const sdk = makeSdk(makeCreds(), fetch);
       const waits: Array<{ code: string | undefined; attempt: number; waitMs: number }> = [];
@@ -1232,8 +1232,8 @@ describe("projects.sql / sqlBatch wait out a retryable refusal (a deploy's write
       }));
       assert.deepEqual(result.rows, [{ id: 1 }]);
       assert.deepEqual(waits, [
-        { code: "PROJECT_WRITES_PAUSED", attempt: 1, waitMs: 1000 },
-        { code: "PROJECT_WRITES_PAUSED", attempt: 2, waitMs: 1000 },
+        { code: "PROJECT_DATABASE_BUSY", attempt: 1, waitMs: 1000 },
+        { code: "PROJECT_DATABASE_BUSY", attempt: 2, waitMs: 1000 },
       ]);
     } finally {
       mock.timers.reset();
@@ -1243,7 +1243,7 @@ describe("projects.sql / sqlBatch wait out a retryable refusal (a deploy's write
   it("gives up within 20 seconds, throwing the last refusal with attempts and waitedMs", async () => {
     mock.timers.enable({ apis: ["setTimeout", "Date"] });
     try {
-      const { fetch, calls } = mockFetch(() => paused());
+      const { fetch, calls } = mockFetch(() => busy());
       const sdk = makeSdk(makeCreds(), fetch);
       const startedAt = Date.now();
       const err = await drive(sdk.projects.sqlBatch("prj_known", [{ sql: "UPDATE t SET n = 1" }]).then(
@@ -1251,7 +1251,7 @@ describe("projects.sql / sqlBatch wait out a retryable refusal (a deploy's write
         (e: unknown) => e,
       ));
       assert.ok(err instanceof Run402Error);
-      assert.equal(err.code, "PROJECT_WRITES_PAUSED");
+      assert.equal(err.code, "PROJECT_DATABASE_BUSY");
       assert.equal(err.attempts, calls.length);
       assert.ok(calls.length > 2);
       assert.ok((err.waitedMs ?? 0) > 0);
@@ -1262,19 +1262,6 @@ describe("projects.sql / sqlBatch wait out a retryable refusal (a deploy's write
     }
   });
 
-  const busy = () =>
-    jsonResponse(
-      {
-        error: "The project's database had no free connection",
-        code: "PROJECT_DATABASE_BUSY",
-        retryable: true,
-        safe_to_retry: true,
-        mutation_state: "none",
-        details: { retry_after_seconds: 1 },
-        next_actions: [{ type: "retry" }],
-      },
-      503,
-    );
   // The gateway's side of Run402-Connection-Wait-Ms: it waits for a connection
   // at most what the header says, and never past its 5-second ceiling.
   const offered = (headers: Record<string, string>): number => {
@@ -1314,26 +1301,20 @@ describe("projects.sql / sqlBatch wait out a retryable refusal (a deploy's write
     const sdk = makeSdk(makeCreds(), fetch);
     await sdk.projects.sqlBatch("prj_known", [{ sql: "SELECT 1" }]);
     assert.equal(offered(calls[0]!.headers), 19_000);
-    assert.equal(calls[0]!.headers["Prefer"], "wait=19", "the gateway's hold ends inside the budget too");
+    assert.equal(calls[0]!.headers["Prefer"], undefined, "no Prefer: wait; a capture pauses no SQL call");
   });
 
-  it("every attempt says how long the gateway may hold a write through a pause, in whole seconds of the budget left", async () => {
+  it("no attempt sends Prefer: wait", async () => {
     mock.timers.enable({ apis: ["setTimeout", "Date"] });
     try {
       let n = 0;
-      const { fetch, calls } = mockFetch(async () => {
-        n++;
-        if (n === 1) {
-          await new Promise((r) => setTimeout(r, 4_500));
-          return paused();
-        }
-        return jsonResponse({ status: "ok", schema: "p0001", rows: [], row_count: 1, fields: [], statements: [], warnings: [] });
-      });
+      const { fetch, calls } = mockFetch(async () => (++n === 1
+        ? busy()
+        : jsonResponse({ status: "ok", schema: "p0001", rows: [], row_count: 1, fields: [], statements: [], warnings: [] })));
       const sdk = makeSdk(makeCreds(), fetch);
       await drive(sdk.projects.sql("prj_known", "INSERT INTO t VALUES (1)"));
-      assert.equal(calls[0]!.headers["Prefer"], "wait=19");
-      const second = Number(/^wait=(\d+)$/.exec(calls[1]!.headers["Prefer"]!)![1]);
-      assert.ok(second < 19 && second >= 13, `the retry offers what is left: wait=${second}`);
+      assert.equal(calls.length, 2);
+      assert.ok(calls.every((c) => c.headers["Prefer"] === undefined));
     } finally {
       mock.timers.reset();
     }
@@ -1344,7 +1325,7 @@ describe("projects.sql / sqlBatch wait out a retryable refusal (a deploy's write
     try {
       const { fetch, calls } = mockFetch(async () => {
         await new Promise((r) => setTimeout(r, 18_000));
-        return paused();
+        return busy();
       });
       const sdk = makeSdk(makeCreds(), fetch);
       const err = await drive(sdk.projects.sql("prj_known", "INSERT INTO t VALUES (1)").then(
