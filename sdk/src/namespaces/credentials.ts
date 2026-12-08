@@ -263,6 +263,20 @@ export class ProjectKeysCache {
     return redactedEntry(projectId, entry, provenance(this.client));
   }
 
+  /**
+   * The cached anon/service pair for a project, or `null` when this machine
+   * holds none (or only part of one). Reads local state only; the nullable
+   * counterpart of `export`, for a caller that decides for itself what a miss
+   * means. Returns key material, so it is refused on a surface that may not
+   * return secrets.
+   */
+  async keys(projectId: string): Promise<{ anon_key: string; service_key: string } | null> {
+    gateSecret(this.client, "credentials.projectKeys.keys", projectId);
+    const entry = await this.client.getProjectCredentials(projectId);
+    if (!entry?.anon_key || !entry.service_key) return null;
+    return { anon_key: entry.anon_key, service_key: entry.service_key };
+  }
+
   async import(projectId: string, opts: ProjectKeyCacheImportOptions): Promise<ProjectKeyCacheMutationResult> {
     gateSecret(this.client, "credentials.projectKeys.import", projectId, opts);
     if (!this.client.credentials.saveProject) {

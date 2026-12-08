@@ -169,6 +169,7 @@ export const SECRET_RETURNING_METHODS = {
     command: (projectId: unknown) => `run402 credentials project-keys import${projectFlag(projectId)} --service-key-stdin`,
     why: PROJECT_KEYS_WHY,
   },
+  "credentials.projectKeys.keys": { command: (projectId: unknown) => `run402 credentials project-keys export${projectFlag(projectId)} --reveal`, why: PROJECT_KEYS_WHY },
   "credentials.projectKeys.export": { command: (projectId: unknown) => `run402 credentials project-keys export${projectFlag(projectId)} --reveal`, why: PROJECT_KEYS_WHY },
   "credentials.issue": {
     command: (projectId: unknown, input: unknown) => {

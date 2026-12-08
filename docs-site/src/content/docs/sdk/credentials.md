@@ -58,3 +58,9 @@ await r.projects.use(projectId);             // make this the active project
 const keys = await r.projects.keys(projectId);
 const info = await r.projects.info(projectId);
 ```
+
+`r.credentials.projectKeys.keys(projectId)` reads the same cached pair without throwing: it resolves `{ anon_key, service_key }`, or `null` when this machine holds no complete pair for the project. Use it when a miss is a branch to take, and `r.projects.keys(projectId)` when a miss is an error (`ProjectCredentialNotFound`). Both read local state only and both return key material, so an MCP `run` snippet gets `SECRET_REQUIRES_CLI` from either.
+
+```ts
+const cached = await r.credentials.projectKeys.keys(projectId); // { anon_key, service_key } | null
+```

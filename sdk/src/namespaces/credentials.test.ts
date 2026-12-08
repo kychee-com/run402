@@ -84,6 +84,12 @@ describe("credentials.projectKeys", () => {
     );
   });
 
+  it("keys returns the cached pair for a known project and null for an unknown one", async () => {
+    const keys = await sdk().credentials.projectKeys.keys("prj_known");
+    assert.deepEqual(keys, { anon_key: "anon_secret_value", service_key: "service_secret_value" });
+    assert.equal(await sdk().credentials.projectKeys.keys("prj_missing"), null);
+  });
+
   it("import and remove delegate to provider persistence hooks", async () => {
     const client = sdk();
 

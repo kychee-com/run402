@@ -34,6 +34,13 @@ describe("cli/lib/dev.mjs is a shim over the SDK's dev-session module", () => {
     }
   });
 
+  it("reads a named branch's keys through the SDK's local project-key cache", async () => {
+    assert.match(source, /keysFor: \(id\) => sdk\.credentials\.projectKeys\.keys\(id\),/);
+    assert.doesNotMatch(source, /credentials\?\.getProjectCredentials/);
+    const { getSdk } = await import("./cli/lib/sdk.mjs");
+    assert.equal(typeof getSdk().credentials.projectKeys.keys, "function");
+  });
+
   it("hands the dev server the session file's path and the SDK module that wrote it, never a token", () => {
     assert.match(source, /process\.env\[DEV_SESSION_FILE_ENV\] = signIn\.path;/);
     assert.match(source, /process\.env\[DEV_SESSION_MODULE_ENV\] = import\.meta\.resolve\("#sdk\/node"\);/);

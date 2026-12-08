@@ -572,6 +572,7 @@ const SURFACE: Capability[] = [
   { id: "project_key_cache_list",   endpoint: "(local credential cache)",            cli: "credentials:project-keys:list",   openclaw: "credentials:project-keys:list" },
   { id: "project_key_cache_status", endpoint: "(local credential cache)",            cli: "credentials:project-keys:status", openclaw: "credentials:project-keys:status" },
   { id: "project_key_cache_import", endpoint: "(local credential cache)",            cli: "credentials:project-keys:import", openclaw: "credentials:project-keys:import" },
+  { id: "project_key_cache_keys",   endpoint: "(local credential cache; CLI: credentials project-keys export)", cli: null, openclaw: null },
   { id: "project_key_cache_export", endpoint: "(local credential cache)",            cli: "credentials:project-keys:export", openclaw: "credentials:project-keys:export" },
   { id: "project_key_cache_delete", endpoint: "(local credential cache)",            cli: "credentials:project-keys:delete", openclaw: "credentials:project-keys:delete" },
 
@@ -1251,6 +1252,7 @@ const SDK_BY_CAPABILITY: Record<string, string | null> = {
   project_key_cache_list: "credentials.projectKeys.list",
   project_key_cache_status: "credentials.projectKeys.status",
   project_key_cache_import: "credentials.projectKeys.import",
+  project_key_cache_keys: "credentials.projectKeys.keys",
   project_key_cache_export: "credentials.projectKeys.export",
   project_key_cache_delete: "credentials.projectKeys.delete",
   create_checkout: "billing.createCheckout",

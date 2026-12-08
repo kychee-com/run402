@@ -173,7 +173,7 @@ export async function run(sub, args = []) {
       const sdk = getSdk();
       branch = await ensureDevBranch({
         branches: sdk.branches,
-        keysFor: (id) => sdk.credentials?.getProjectCredentials?.(id),
+        keysFor: (id) => sdk.credentials.projectKeys.keys(id),
         parentProjectId: projectId,
         branchProjectId: flags.branch === true ? undefined : flags.branch,
         copySecrets: flags.copySecrets,

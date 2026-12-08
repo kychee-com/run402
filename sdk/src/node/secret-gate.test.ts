@@ -58,6 +58,7 @@ const SAMPLE_ARGS: Record<SecretReturningMethod, unknown[]> = {
   "projects.info": [PROJECT],
   "projects.keys": [PROJECT],
   "credentials.projectKeys.import": [PROJECT, { serviceKey: "service_key_secret" }],
+  "credentials.projectKeys.keys": [PROJECT],
   "credentials.projectKeys.export": [PROJECT, { reveal: true }],
   "credentials.issue": [PROJECT, { kind: "service", name: "ci" }],
   "credentials.rotate": [PROJECT, "pcr_1"],

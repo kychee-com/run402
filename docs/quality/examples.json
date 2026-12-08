@@ -1256,6 +1256,14 @@
     "validation": "sdk-snippets"
   },
   {
+    "file": "docs-site/src/content/docs//sdk/credentials.md",
+    "line": 64,
+    "language": "ts",
+    "kind": "application-or-sdk",
+    "sha256": "b8639c20e2c426590ed0540a35e4191074d51bb6c43fe60727d07931eac55a75",
+    "validation": "sdk-snippets"
+  },
+  {
     "file": "docs-site/src/content/docs//sdk/environment.md",
     "line": 9,
     "language": "ts",
