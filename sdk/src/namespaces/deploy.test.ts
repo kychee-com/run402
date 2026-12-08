@@ -7212,6 +7212,48 @@ describe("Deploy.apply (transient platform conditions, kychee-com/run402#628)", 
     assert.equal(contentPlans, 4);
   });
 
+  // A 503 commit is re-sent in place first (sendCommitWithRetry); a database
+  // that stays busy through those attempts re-plans the whole apply on the code.
+  it("retries a whole apply whose commit found the project database busy", async () => {
+    const w = makeWiring();
+    const events: DeployEvent[] = [];
+    let planCalls = 0;
+    let busyCommits = 0;
+    w.setHandler((req) => {
+      if (req.path === "/apply/v1/plans") {
+        planCalls += 1;
+        return noContentPlan(`plan_${planCalls}`, `op_${planCalls}`);
+      }
+      if (req.path === "/apply/v1/plans/plan_1/commit") {
+        busyCommits += 1;
+        throw new ApiError(
+          "Every database connection for this project is busy",
+          503,
+          {
+            code: "PROJECT_DATABASE_BUSY",
+            retryable: true,
+            safe_to_retry: true,
+            mutation_state: "none",
+            details: { retry_after_seconds: 1 },
+          },
+          "committing deploy",
+        );
+      }
+      if (req.path === "/apply/v1/plans/plan_2/commit") return readyCommit("op_2", "rel_2");
+      throw new Error(`unexpected path ${req.path}`);
+    });
+
+    const result = await new Deploy(w.client).apply(site, { onEvent: (event) => events.push(event) });
+
+    assert.equal(result.release_id, "rel_2");
+    assert.equal(planCalls, 2);
+    assert.ok(busyCommits >= 1);
+    const retry = events.find((event) => event.type === "deploy.retry");
+    assert.ok(retry && retry.type === "deploy.retry");
+    assert.equal(retry.code, "PROJECT_DATABASE_BUSY");
+    assert.ok(retry.delayMs >= 2_000, "a capacity retry backs off longer than a release-race replan");
+  });
+
   it("repeats a content plan lost to a 503 instead of failing the apply", async () => {
     const w = makeWiring();
     const html = "<p>lost plan</p>";

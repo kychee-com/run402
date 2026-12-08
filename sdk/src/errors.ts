@@ -690,6 +690,7 @@ export type Run402DeployErrorCode =
   | "IMAGE_ENCODE_TIMEOUT"
   | "TOO_MANY_ENCODES_QUEUED"
   | "PROJECT_WRITES_PAUSED"
+  | "PROJECT_DATABASE_BUSY"
   | (string & {});
 
 export interface Run402DeployErrorFix {
