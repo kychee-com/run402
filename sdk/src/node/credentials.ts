@@ -16,6 +16,7 @@ import {
   removeProject as coreRemoveProject,
 } from "../../core-dist/keystore.js";
 import {
+  clearActiveProjectId,
   getActiveOrgId,
   getActiveProjectId,
   setActiveProjectId,
@@ -171,6 +172,11 @@ export class NodeCredentialsProvider implements CredentialsProvider {
 
   async removeProject(id: string): Promise<void> {
     coreRemoveProject(id, this.options.keystorePath);
+    // The key cache and the active-project pointer are separate files. With an
+    // explicit keystore path the cache removal leaves the pointer alone, so
+    // clear it here, in the same scope `setActiveProject` writes: a removed
+    // project must not stay active. Falls back to the previously active one.
+    clearActiveProjectId(id, this.options.profileStatePath, this.activeScope());
   }
 
   async setActiveProject(id: string): Promise<void> {

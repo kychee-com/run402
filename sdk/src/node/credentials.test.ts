@@ -199,3 +199,48 @@ describe("NodeCredentialsProvider.getAuth — surface resolution (no ambient app
     assert.equal(h?.["X-Run402-Write-Approval"], undefined, "wallet present ⇒ no approval");
   });
 });
+
+describe("NodeCredentialsProvider.removeProject — explicit paths", () => {
+  function provider(): NodeCredentialsProvider {
+    return new NodeCredentialsProvider({
+      keystorePath: join(tempDir, "explicit", "project-keys.v1.json"),
+      profileStatePath: join(tempDir, "explicit", "profile-state.json"),
+    });
+  }
+  const keys = { anon_key: "anon_x", service_key: "service_x" };
+
+  it("clears the active project when the removed project was active", async () => {
+    const p = provider();
+    await p.saveProject("prj_gone", keys);
+    await p.setActiveProject("prj_gone");
+    assert.equal(await p.getActiveProject(), "prj_gone");
+
+    await p.removeProject("prj_gone");
+
+    assert.equal(await p.getProjectCredentials("prj_gone"), null);
+    assert.equal(await p.getActiveProject(), null);
+  });
+
+  it("falls back to the previously active project", async () => {
+    const p = provider();
+    await p.saveProject("prj_kept", keys);
+    await p.saveProject("prj_gone", keys);
+    await p.setActiveProject("prj_kept");
+    await p.setActiveProject("prj_gone");
+
+    await p.removeProject("prj_gone");
+
+    assert.equal(await p.getActiveProject(), "prj_kept");
+  });
+
+  it("leaves the active project alone when another project is removed", async () => {
+    const p = provider();
+    await p.saveProject("prj_kept", keys);
+    await p.saveProject("prj_other", keys);
+    await p.setActiveProject("prj_kept");
+
+    await p.removeProject("prj_other");
+
+    assert.equal(await p.getActiveProject(), "prj_kept");
+  });
+});

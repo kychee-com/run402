@@ -4716,6 +4716,10 @@ describe("CLI e2e happy path", () => {
 
   it("status --human renders a compact summary instead of JSON", async () => {
     const { run } = await import("./cli/lib/status.mjs");
+    // "projects delete" above removed this project and, with it, the active
+    // pointer; select it again so the summary has an active project to render.
+    const { setActiveProjectId } = await import("./cli/lib/config.mjs");
+    setActiveProjectId(TEST_PROJECT.project_id);
     captureStart();
     await run(["--human"]);
     captureStop();
