@@ -28,7 +28,7 @@ Subcommands:
   logs            <job_id>                Read job logs
   cancel          <job_id>                Cancel a queued or running job
   purge                                   Purge all jobs for the project
-  artifacts get   <job_id> --file <name>  Download a completed job's artifact (legacy: <job_id> <file>)
+  artifacts get   <job_id> --file <name> --output <path>  Download a completed job's artifact
 
 Examples:
   run402 jobs submit --file job.json
@@ -37,7 +37,7 @@ Examples:
   run402 jobs logs job_abc123 --tail 100
   run402 jobs cancel job_abc123
   run402 jobs purge --project prj_abc123
-  run402 jobs artifacts get job_abc123 result.json --output ./result.json
+  run402 jobs artifacts get job_abc123 --file result.json --output ./result.json
 
 Notes:
   - --project defaults to the active project from 'run402 projects use'
@@ -110,10 +110,10 @@ Prints { deleted_jobs, cancelled_active_jobs, terminated_instances }.
   artifacts: `run402 jobs artifacts — Download outputs from a completed managed job
 
 Usage:
-  run402 jobs artifacts get <job_id> <file> --output <path> [--project <project_id>]
+  run402 jobs artifacts get <job_id> --file <name> --output <path> [--project <project_id>]
 
 Actions:
-  get <job_id> <file>   Download the named artifact to a local file
+  get <job_id> --file <name> --output <path>   Download the named artifact to a local file
 
 Use 'run402 jobs get <job_id>' and read the 'artifacts' map for the exact
 recorded filenames on a given run.
@@ -136,7 +136,7 @@ gateway returns 404. Prints a JSON envelope { job_id, filename, project_id,
 output, ... } on success.
 
 Example:
-  run402 jobs artifacts get job_abc123 result.json --output ./result.json
+  run402 jobs artifacts get job_abc123 --file result.json --output ./result.json
 `,
 };
 
@@ -385,7 +385,7 @@ async function artifactsGet(args = []) {
     fail({
       code: "BAD_USAGE",
       message: "--output <file> required",
-      hint: "Use `run402 jobs artifacts get <job_id> <file> --output <path>`.",
+      hint: "Use `run402 jobs artifacts get <job_id> --file <name> --output <path>`.",
     });
   }
   const projectId = resolveProjectId(flagValue(parsed, "--project"));

@@ -511,6 +511,28 @@ describe("CLI --help contract", () => {
           { expectHeadingStartsWith: `run402 jobs artifacts ${action}` });
       });
     }
+
+    // `--output` is required, so help that omits it teaches a command that
+    // fails; the canonical form everywhere is `--file <name> --output <path>`.
+    const CANONICAL = "<job_id> --file <name> --output <path>";
+    for (const argv of [["jobs", "--help"], ["jobs", "artifacts", "--help"], ["jobs", "artifacts", "get", "--help"]]) {
+      it(`${argv.join(" ")} teaches a runnable artifacts get`, async () => {
+        const { stdout } = await runCli(argv);
+        assert.match(stdout, /artifacts get\s+<job_id> --file <name> --output <path>/,
+          `expected '${CANONICAL}' in:\n${stdout}`);
+        const examples = stdout.split("\n").filter((l) => /run402 jobs artifacts get job_/.test(l));
+        for (const line of examples) {
+          assert.match(line, /--file \S+ --output \S+/, `example is not the canonical form: ${line}`);
+        }
+      });
+    }
+
+    it("the missing --output hint names the canonical form", async () => {
+      const result = await runCli(["jobs", "artifacts", "get", "job_abc123", "--file", "result.json"]);
+      assert.notEqual(result.code, 0);
+      assert.ok(result.stderr.includes(`run402 jobs artifacts get ${CANONICAL}`), result.stderr);
+      assert.equal(result.requestsMade.length, 0);
+    });
   });
 
 

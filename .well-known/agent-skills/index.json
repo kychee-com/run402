@@ -5,8 +5,8 @@
       "name": "run402",
       "type": "skill-md",
       "description": "Build, deploy and operate full-stack applications with the Run402 CLI. Postgres, auth, storage, functions and hosting with a free prototype tier and an explicit spending allowance. Use for web apps, database-backed sites, APIs and deploy.",
-      "url": "https://run402.com/skills/run402/22136b951ee9c8a824c70140b395ebfb0afb77d36be0aecaa75fd8a18d87cadd/SKILL.md",
-      "digest": "sha256:22136b951ee9c8a824c70140b395ebfb0afb77d36be0aecaa75fd8a18d87cadd"
+      "url": "https://run402.com/skills/run402/bf96768417de46762ddc62693c68d811876339cf18a27d17a6960cca3bb81e7d/SKILL.md",
+      "digest": "sha256:bf96768417de46762ddc62693c68d811876339cf18a27d17a6960cca3bb81e7d"
     },
     {
       "name": "run402-buzz",

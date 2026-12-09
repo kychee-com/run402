@@ -889,7 +889,7 @@ run402 jobs get    <job_id> --project <project_id>
 run402 jobs logs   <job_id> --project <project_id> --tail 100
 run402 jobs cancel <job_id> --project <project_id>
 run402 jobs purge           --project <project_id>
-run402 jobs artifacts get <job_id> result.json --output ./result.json --project <project_id>
+run402 jobs artifacts get <job_id> --file result.json --output ./result.json --project <project_id>
 ```
 
 When a job completes, `jobs get` returns an `artifacts` map keyed by filename, each value an object `{ url, content_type, sha256, size_bytes }` (`sha256`/`size_bytes` are omitted for pre-change jobs). Download the bytes with `jobs artifacts get`; discover the recorded filenames from the job's `artifacts` map.

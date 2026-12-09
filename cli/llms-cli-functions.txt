@@ -233,7 +233,7 @@ Platform-managed jobs. This is not arbitrary Docker execution: submit a gateway-
 - `run402 jobs logs <job_id> [--project <project_id>] [--tail <n>] [--since <iso-timestamp>]`
 - `run402 jobs cancel <job_id> [--project <project_id>]`
 - `run402 jobs purge [--project <project_id>]`
-- `run402 jobs artifacts get <job_id> <file> --output <path> [--project <project_id>]`
+- `run402 jobs artifacts get <job_id> --file <name> --output <path> [--project <project_id>]`
 
 Submit request shape:
 
@@ -249,7 +249,7 @@ Artifacts: when a job completes, `jobs get` returns an `artifacts` map keyed by
 filename. Each value is an object — `{ "url", "content_type", "sha256",
 "size_bytes" }` — not a bare ref string. `sha256`/`size_bytes` may be absent on older
 jobs; the `url` still serves. Download the bytes
-with `run402 jobs artifacts get <job_id> <file> --output <path>` (auth is the
+with `run402 jobs artifacts get <job_id> --file <name> --output <path>` (auth is the
 project service key, same as the rest of the jobs API). Discover recorded
 filenames from the `artifacts` map; a 404 means the job has not completed or
 the filename was not recorded for that run.
