@@ -97,7 +97,7 @@ describe("networkTrustPassthroughEnv — the remote helper reaches the API the w
     const source = {
       NODE_EXTRA_CA_CERTS: "/etc/proxy-ca.pem", SSL_CERT_FILE: "/etc/ca.pem", SSL_CERT_DIR: "/etc/certs",
       HTTPS_PROXY: "http://proxy:3128", https_proxy: "http://proxy:3128", HTTP_PROXY: "http://proxy:3128", http_proxy: "http://proxy:3128",
-      NO_PROXY: "localhost", no_proxy: "localhost", ALL_PROXY: "socks5://proxy:1080", all_proxy: "socks5://proxy:1080",
+      NODE_USE_ENV_PROXY: "1", NO_PROXY: "localhost", no_proxy: "localhost", ALL_PROXY: "socks5://proxy:1080", all_proxy: "socks5://proxy:1080",
       RUN402_WALLET: "b", HOME: "/home/x", GIT_DIR: "/evil", SSH_AUTH_SOCK: "/s", NODE_OPTIONS: "--require /evil.js", GIT_SSL_NO_VERIFY: "1", NODE_TLS_REJECT_UNAUTHORIZED: "0",
     };
     const { RUN402_WALLET: _w, HOME: _h, GIT_DIR: _g, SSH_AUTH_SOCK: _s, NODE_OPTIONS: _n, GIT_SSL_NO_VERIFY: _v, NODE_TLS_REJECT_UNAUTHORIZED: _t, ...expected } = source;

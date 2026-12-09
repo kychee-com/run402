@@ -146,6 +146,8 @@ const NETWORK_TRUST_ENV_KEYS = [
   "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
   "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
   "NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy",
+  // Node's own fetch reads the proxy variables only when this is set.
+  "NODE_USE_ENV_PROXY",
 ] as const;
 
 /**
