@@ -1080,7 +1080,7 @@ describe("projects database reads without a cached key (run402-private#827)", ()
     assert.equal(calls[0]!.headers["Authorization"], "Bearer service_xxx");
   });
 
-  // sql-batch-as-yourself (D-project-sql-endpoint-41): the batch chooses its credential as sql does.
+  // D-project-sql-endpoint-41: the batch chooses its credential as sql does.
   const batchBody = { status: "ok", schema: "p0001", transaction: "all", results: [], warnings: [] };
 
   it("sqlBatch goes as the caller's principal, with no key cached or one cached", async () => {
