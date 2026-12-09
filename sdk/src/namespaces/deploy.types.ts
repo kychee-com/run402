@@ -270,7 +270,8 @@ export interface ContentTrackedMigrationSpec extends BaseMigrationSpec {
  *  `membership.user_column`), and takes `force_group_on_insert`, which fills a
  *  NULL group from the request's `Run402-Group` header and raises when none is
  *  named; a request's `Run402-Group` narrows the rows to that group and never
- *  widens them. `public_read_write_UNRESTRICTED` needs
+ *  widens them; `private_column` names a uuid column whose user id makes a row
+ *  that member's alone within the group (NULL: the group's). `public_read_write_UNRESTRICTED` needs
  *  `i_understand_this_is_unrestricted: true`; `custom` needs `custom_sql`. */
 export type ExposePolicy = "user_owns_rows" | "group_owns_rows" | "public_read_authenticated_write" | "public_read_append_only" | "public_read_write_UNRESTRICTED" | "custom";
 export interface EffectiveAccessPreview {

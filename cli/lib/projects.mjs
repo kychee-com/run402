@@ -100,7 +100,8 @@ Notes:
     group_column and membership: {table, group_column, user_column}, the
     membership table declared user_owns_rows on its user_column; a request's
     Run402-Group header narrows to one group; force_group_on_insert fills a
-    NULL group from that header), public_read_authenticated_write (anyone
+    NULL group from that header; private_column names a uuid column whose
+    user id makes a row that member's alone), public_read_authenticated_write (anyone
     reads, any auth'd user writes any row), public_read_append_only (anyone
     reads and inserts; update/delete denied), public_read_write_UNRESTRICTED
     (fully open; requires "i_understand_this_is_unrestricted": true on the

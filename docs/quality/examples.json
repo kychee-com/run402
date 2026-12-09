@@ -1585,7 +1585,15 @@
   },
   {
     "file": "docs-site/src/content/docs//sdk/patterns.md",
-    "line": 474,
+    "line": 472,
+    "language": "json",
+    "kind": "configuration",
+    "sha256": "640609bd06fa4f3a5324fd1b4ab66c40e00a943fbfa1a74e1b2f2d16bcd8b005",
+    "validation": "sdk-snippets"
+  },
+  {
+    "file": "docs-site/src/content/docs//sdk/patterns.md",
+    "line": 484,
     "language": "sql",
     "kind": "application-or-sdk",
     "sha256": "3cf07f54853e92e037be8c9277de19fdbce3197ab79102c050155a422dd31d4a",
@@ -1593,7 +1601,7 @@
   },
   {
     "file": "docs-site/src/content/docs//sdk/patterns.md",
-    "line": 494,
+    "line": 504,
     "language": "sql",
     "kind": "application-or-sdk",
     "sha256": "2a27fac55ed1d14cac4285767f370ae956c7225a4a08ca21d8f147e2fae06210",
@@ -1601,7 +1609,7 @@
   },
   {
     "file": "docs-site/src/content/docs//sdk/patterns.md",
-    "line": 530,
+    "line": 540,
     "language": "ts",
     "kind": "application-or-sdk",
     "sha256": "9a6309c9448c1c27c32cdd1573ca37f2c07c58199243567dea0759633517b86a",

@@ -108,6 +108,10 @@
           "type": "boolean",
           "description": "group_owns_rows: false compiles only the SELECT policy, so members read their groups' rows and only the service key writes them (a member's INSERT is refused by the database, an UPDATE or DELETE touches no row). Defaults to true. Refused with any other policy, and false is refused beside force_group_on_insert: true."
         },
+        "private_column": {
+          "$ref": "#/definitions/identifier",
+          "description": "group_owns_rows: a uuid column holding a user id. A row whose private_column is NULL is the group's; a row whose private_column holds a user id is that member's alone within the group (other members neither read nor change it, and its live hints reach only that member). Refused with any other policy, and when it names group_column."
+        },
         "live": {
           "type": "boolean"
         },
@@ -269,6 +273,20 @@
           "if": {
             "required": [
               "member_writes"
+            ]
+          },
+          "then": {
+            "properties": {
+              "policy": {
+                "const": "group_owns_rows"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "private_column"
             ]
           },
           "then": {

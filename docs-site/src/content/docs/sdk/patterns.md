@@ -433,7 +433,7 @@ The manifest itself is a JSON object:
 }
 ```
 
-Built-in policies: `user_owns_rows` (rows where `owner_column = auth.uid()`), `group_owns_rows` (rows whose `group_column` is one of the groups the user belongs to, read from `membership: { table, group_column, user_column }`; the membership table is declared in the same manifest either as `user_owns_rows` on its `user_column`, so a member sees only their own memberships, or as `group_owns_rows` on the same `group_column` naming itself, so members of a group see each other; a request's `Run402-Group` header narrows to one group and never widens; `member_writes: false` makes the table read-only for members, so only the service key writes it), `public_read_authenticated_write` (anyone reads, any auth user writes), `public_read_append_only` (anyone reads and inserts; update/delete denied), `public_read_write_UNRESTRICTED` (fully open; requires `i_understand_this_is_unrestricted: true`), `custom` (provide `custom_sql`).
+Built-in policies: `user_owns_rows` (rows where `owner_column = auth.uid()`), `group_owns_rows` (rows whose `group_column` is one of the groups the user belongs to, read from `membership: { table, group_column, user_column }`; the membership table is declared in the same manifest either as `user_owns_rows` on its `user_column`, so a member sees only their own memberships, or as `group_owns_rows` on the same `group_column` naming itself, so members of a group see each other; a request's `Run402-Group` header narrows to one group and never widens; `member_writes: false` makes the table read-only for members, so only the service key writes it; `private_column` names a uuid column whose user id makes a row that member's alone within the group), `public_read_authenticated_write` (anyone reads, any auth user writes), `public_read_append_only` (anyone reads and inserts; update/delete denied), `public_read_write_UNRESTRICTED` (fully open; requires `i_understand_this_is_unrestricted: true`), `custom` (provide `custom_sql`).
 
 A `group_owns_rows` table compiles four permissive policies (SELECT, INSERT `WITH CHECK`, UPDATE, DELETE) over one predicate. With a `user_owns_rows` membership table the caller's groups are a subselect read as the caller (it sees only the caller's own membership rows, so no privileged helper is involved):
 
@@ -466,6 +466,16 @@ A `group_owns_rows` table may instead be read-only for members with `member_writ
 ```
 
 `member_writes` is refused with any other policy, and `member_writes: false` is refused beside `force_group_on_insert: true` (the trigger fills a group for an insert members may not make; a service-key insert sets the group column explicitly). `run402 projects get-expose <project_id>` reads `member_writes: false` back from a group table holding only the SELECT policy.
+
+A row a member holds alone inside a group (their own conversation in a family's circle) is declared with `private_column`, a `uuid` column of the table: a row whose column holds a user id is that member's alone, and a row whose column is NULL is the group's. Every policy the table compiles adds `AND (<private_column> IS NULL OR <private_column> = (SELECT auth.uid()))`, in USING and WITH CHECK, so another member of the group neither reads, updates nor deletes such a row and cannot insert one private to someone else (`42501`); the service key reads and writes every row, and setting the column to NULL hands the row to the group. A live table's hints for a private row reach only that member and the service role; a change of private owner is a `delete` to the old audience and an `insert` to the new one. The check compares a column of the row already read, so it needs no index.
+
+```json
+{ "name": "messages", "expose": true, "policy": "group_owns_rows", "group_column": "circle_id",
+  "membership": { "table": "members", "group_column": "circle_id", "user_column": "user_id" },
+  "private_column": "private_to", "live": true }
+```
+
+`private_column` is refused with any other policy and when it names `group_column` (`private-column-pairing`), and a column the table does not have is `missing-column`. `run402 projects get-expose <project_id>` returns it from the applied manifest; a manifest introspected from the database does not carry it.
 
 A `Run402-Group` the caller is not a member of yields no rows. The two group columns are introspected like `owner_column` (equality when their types agree, a text cast with a warning otherwise) and `group_column` is indexed. Validation refuses a `membership.table` that is declared neither `user_owns_rows` on `membership.user_column` nor `group_owns_rows` on itself (`membership-not-user-owned`, whose `fix` names both declarations), and a `group_owns_rows` membership table naming another table; `force_group_on_insert` with any other policy, and `force_owner_on_insert` with `group_owns_rows`, are errors. The service role bypasses the policy as it bypasses every policy.
 

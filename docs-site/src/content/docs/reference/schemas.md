@@ -785,6 +785,7 @@ Use `run402 up --check` for local validation and `run402 up --plan` for gateway 
 | `membership` | `#/definitions/membership` | no | See the downloadable schema for constraints. |
 | `force_group_on_insert` | `boolean` | no | group_owns_rows: a BEFORE INSERT trigger fills a NULL group column from the request's Run402-Group and raises when no group is named. |
 | `member_writes` | `boolean` | no | group_owns_rows: false compiles only the SELECT policy, so members read their groups' rows and only the service key writes them (a member's INSERT is refused by the database, an UPDATE or DELETE touches no row). Defaults to true. Refused with any other policy, and false is refused beside force_group_on_insert: true. |
+| `private_column` | `#/definitions/identifier` | no | group_owns_rows: a uuid column holding a user id. A row whose private_column is NULL is the group's; a row whose private_column holds a user id is that member's alone within the group (other members neither read nor change it, and its live hints reach only that member). Refused with any other policy, and when it names group_column. |
 | `live` | `boolean` | no | See the downloadable schema for constraints. |
 | `i_understand_this_is_unrestricted` | `boolean` | no | See the downloadable schema for constraints. |
 | `custom_sql` | `string` | no | See the downloadable schema for constraints. |
