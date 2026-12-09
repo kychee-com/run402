@@ -167,9 +167,10 @@ export class Functions {
    * version at deploy time; pinned or range specs (`"lodash@4.17.21"`,
    * `"date-fns@^3.0.0"`) are honored verbatim. `@run402/functions` and native
    * binary modules are rejected by the gateway. The actually-installed concrete
-   * versions land on the function record (read via {@link Functions.list}) —
-   * the apply/deploy result does not carry them, so
-   * {@link FunctionDeployResult.deps_resolved} and `runtime_version` are `null`.
+   * versions land on the function record; the deploy reads that record back
+   * after the apply and returns them as
+   * {@link FunctionDeployResult.deps_resolved} and `runtime_version` (`null`
+   * when the record does not carry the field).
    *
    * Authorizes through the standard apply credential — a SIWX wallet, or the
    * write-approval `project.deploy` gate for a wallet-less person — NOT the
@@ -218,13 +219,16 @@ export class Functions {
     };
 
     const result = await new Deploy(this.client).apply(spec, {});
-    const stored = await currentTriggers(this, projectId, opts.name);
+    // The apply result carries urls + warnings, not per-function build
+    // metadata; the function record does, so read it back once.
+    const { functions } = await this.list(projectId);
+    const record = (functions ?? []).find((f) => f.name === opts.name);
 
     // Map the release-level `DeployResult` back to the stable
-    // `FunctionDeployResult`. The apply result carries urls + warnings, not
-    // per-function build metadata, so `runtime_version` / `deps_resolved` are
-    // `null` (the function record holds them — read via `list`). `runtime` /
-    // `timeout` / `memory` echo the request (or the documented defaults).
+    // `FunctionDeployResult`. Triggers, `runtime_version` and
+    // `deps_resolved` come from the record (`null` when it does not carry
+    // them). `runtime` / `timeout` / `memory` echo the request (or the
+    // documented defaults).
     const warnings = result.warnings.map((w: WarningEntry) => w.message);
     return {
       name: opts.name,
@@ -233,10 +237,10 @@ export class Functions {
       runtime: "node22",
       timeout: opts.config?.timeout ?? 15,
       memory: opts.config?.memory ?? 128,
-      triggers: stored,
+      triggers: record?.triggers ?? [],
       created_at: new Date().toISOString(),
-      runtime_version: null,
-      deps_resolved: null,
+      runtime_version: record?.runtime_version ?? null,
+      deps_resolved: record?.deps_resolved ?? null,
       ...(warnings.length > 0 ? { warnings } : {}),
     };
   }

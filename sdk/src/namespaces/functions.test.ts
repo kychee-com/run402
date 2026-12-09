@@ -148,14 +148,46 @@ describe("functions.deploy", () => {
     assert.equal(typeof fn.source?.sha256, "string");
     assert.deepEqual(fn.deps, ["lodash"]);
 
-    // Mapped back to the stable FunctionDeployResult contract — apply does not
-    // carry per-function build metadata, so these are null.
+    // Mapped back to the stable FunctionDeployResult contract. The build
+    // metadata is read from the function record after the apply; this list
+    // has no record for the function, so both are null.
     assert.equal(result.name, "hello");
     assert.equal(result.status, "deployed");
     assert.equal(result.url, "https://api.example.test/functions/v1/hello");
     assert.equal(result.runtime_version, null);
     assert.equal(result.deps_resolved, null);
     assert.deepEqual(result.warnings, ["bundle is large"]);
+  });
+
+  it("reports runtime_version and deps_resolved from the function record read after the deploy", async () => {
+    const record = (extra: Record<string, unknown>) => [
+      { name: "other", url: "u", runtime: "node22", timeout: 10, memory: 128, triggers: [], created_at: "t", updated_at: "t", runtime_version: "9.9.9", deps_resolved: { other: "1.0.0" } },
+      { name: "hello", url: "u", runtime: "node22", timeout: 10, memory: 128, triggers: [], created_at: "t", updated_at: "t", ...extra },
+    ];
+    const deploy = (lists: unknown[][]) => {
+      const { fetch, calls } = applyOkFetch({ planId: "plan_meta", lists });
+      return makeSdk(fetch).functions
+        .deploy("prj_known", { name: "hello", code: "export default async () => new Response('ok')", deps: ["date-fns@^3.6.0"] })
+        .then((result) => ({ result, calls }));
+    };
+
+    // Before the deploy the function does not exist; the record read after
+    // the apply carries what the platform built.
+    const built = await deploy([[], record({ runtime_version: "3.7.0", deps_resolved: { "date-fns": "3.6.0" } })]);
+    assert.equal(built.result.runtime_version, "3.7.0");
+    assert.deepEqual(built.result.deps_resolved, { "date-fns": "3.6.0" });
+    // One list read before the apply (the triggers to keep) and one after.
+    assert.equal(built.calls.filter((c) => c.method === "GET" && c.url.endsWith("/functions")).length, 2);
+
+    // A record without the fields (an older platform) reads as null.
+    const bare = await deploy([[], record({})]);
+    assert.equal(bare.result.runtime_version, null);
+    assert.equal(bare.result.deps_resolved, null);
+
+    // Only one of the two present.
+    const half = await deploy([[], record({ runtime_version: "3.7.0" })]);
+    assert.equal(half.result.runtime_version, "3.7.0");
+    assert.equal(half.result.deps_resolved, null);
   });
 
   it("maps legacy config { timeout, memory } to the apply FunctionSpec shape", async () => {

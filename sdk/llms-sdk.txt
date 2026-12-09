@@ -2115,7 +2115,7 @@ deploy(projectId, opts: {
   // function's other triggers (null removes it; omitted keeps the triggers it has). tools: leave out with @run402/sdk/node, which reads
   // `export const tool` / `export const tools` from code and sends them ([] for none); pass it to carry MCP tools as data. A deploy
   // replaces the function, so with neither it has no tools afterwards. result: { name, url, status, runtime, triggers, warnings },
-  // triggers as stored; runtime_version & deps_resolved are null via this path - read r.functions.list() for resolved versions
+  // triggers as stored; runtime_version & deps_resolved are read from the function record after the deploy (null when it does not carry them)
 invoke(projectId, name, opts?: { method?, body?, headers?, idempotencyKey?, wait? }): Promise<FunctionInvokeResult> // paid calls require a stable idempotencyKey; wait polls a 202 run handle and replays the same key for the retained result
 logs(projectId, name, opts?: { tail?, since?, until?, requestId?, origin? }): Promise<FunctionLogsResult>
   // every entry carries origin: "app" | "platform" (computed client-side by the exported classifyFunctionLogLine);

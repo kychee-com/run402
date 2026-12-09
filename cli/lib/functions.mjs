@@ -161,11 +161,12 @@ Notes:
   Deploy may require payment if the project lease has expired.
 
   Deploy routes through the unified apply engine (functions.patch.set), not
-  a legacy admin route. The result sets runtime_version and deps_resolved to
-  null (apply returns release-level data, not per-function build metadata) -
-  read the resolved versions from 'run402 functions list', whose records
-  carry both. The result still includes an optional top-level warnings:
-  string[] for non-fatal notes such as bundle-size advisories.
+  a legacy admin route. The result carries runtime_version (the bundled
+  @run402/functions version) and deps_resolved (each --deps name with its
+  installed version), read from the function record after the deploy; a
+  value the record does not carry is null. The result also includes an
+  optional top-level warnings: string[] for non-fatal notes such as
+  bundle-size advisories.
 
 Examples:
   run402 functions deploy prj_abc123 stripe-webhook --file handler.ts
