@@ -405,7 +405,7 @@ export async function runDoctor(r: Run402, opts: DoctorOptions = {}): Promise<Do
           name: "account_health",
           status: "warning",
           value: { gaps },
-          hint: "Address the above gaps; they're what 'run402 notifications' is designed to surface.",
+          hint: "Address the above gaps: 'run402 deliveries list' shows the notifications that were skipped, 'run402 contacts add <email>' adds a recipient, and 'run402 subscriptions add' routes events to a destination.",
         });
       } else {
         checks.push({ name: "account_health", status: "ok" });

@@ -119,6 +119,19 @@ describe("r.doctor — report shape and severity", () => {
     assert.ok(frozen.warnings.some((w) => w.check === "account_health"));
   });
 
+  it("the account_health hint names only commands the CLI has", async () => {
+    const withGaps = { ...BASE_STATUS, contact: { email_status: "verified", passkey_status: "not_bound" } };
+    const report = await doctor({ only: ["account_health"] }, { "/agent/v1/me/status": withGaps });
+    const hint = report.checks.find((c) => c.name === "account_health")!.hint!;
+    assert.doesNotMatch(hint, /run402 notifications/);
+    const manifestUrl = new URL("../../../cli/lib/command-manifest.mjs", import.meta.url).href;
+    const { COMMAND_MANIFEST } = (await import(manifestUrl)) as { COMMAND_MANIFEST: Array<{ path: string[] }> };
+    const known = new Set(COMMAND_MANIFEST.map((entry) => entry.path.join(" ")));
+    const named = [...hint.matchAll(/run402 ([a-z-]+(?: [a-z-]+)*)/g)].map((m) => m[1]!);
+    assert.ok(named.length >= 3, `expected the hint to name commands, got: ${hint}`);
+    for (const command of named) assert.ok(known.has(command), `'run402 ${command}' is not a CLI command`);
+  });
+
   it("the tier status is a fixed vocabulary, never the tier name", async () => {
     const ok = await doctor({ only: ["tier"] }, { "/tiers/v1/status": ACTIVE_TIER });
     assert.equal(ok.checks[0]!.status, "ok");
