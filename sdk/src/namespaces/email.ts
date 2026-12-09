@@ -778,11 +778,15 @@ export class Email {
   /**
    * Create a mailbox for a project.
    *
-   * NOT idempotent. A 409 from the gateway now means `Slug already in use`,
-   * `Address is in cooldown period`, or `Project mailbox limit reached (5)` —
-   * none of which mean "you already own this slug" — so the 409 is surfaced
-   * verbatim rather than silently returning some other existing mailbox.
-   * Callers that want create-or-get should `list`/`getMailbox` explicitly.
+   * NOT idempotent. A 409 from the gateway means `Slug already in use` or
+   * `Address is in cooldown period`, neither of which means "you already own
+   * this slug", so the 409 is surfaced verbatim rather than silently
+   * returning some other existing mailbox. Callers that want create-or-get
+   * should `list`/`getMailbox` explicitly.
+   *
+   * A project at its mailbox limit gets a 403 `MAILBOX_LIMIT_REACHED`
+   * (`details.limit`, `details.active`); its next actions are to delete a
+   * mailbox or to use plus addresses on one it has.
    */
   async createMailbox(projectId: string, slug: string): Promise<CreateMailboxResult> {
     const project = await requireProjectCredentials(this.client, projectId, "creating mailbox");
