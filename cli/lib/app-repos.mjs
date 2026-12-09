@@ -58,8 +58,10 @@ Options:
 
 Prints:
   list    { app_repos: [{ repo_name, head, seq, commit_count, size_bytes, size,
-            clone_url, created_at, updated_at }] }
-  log     { commits: [{ commit, parent, seq, author, committer, message,
+            clone_url, created_at, updated_at }] }; commit_count is the
+          commits main advanced over (its first-parent line, equal to seq): a
+          merge counts once, its side commits are not counted
+  log    { commits: [{ commit, parent, seq, author, committer, message,
             committed_at, paths, paths_total, actor_user_id }], head, has_more,
             next_cursor }, newest first
   cat     { repo_name, path, commit, oid, content_type, size_bytes, text } for

@@ -870,6 +870,7 @@ revert(projectId, repoName, commit, { message? }): Promise<AppRepoCommitResult>
 createToken(projectId, repoName, { access, ttl_seconds? }): Promise<AppRepoToken>   // service key only; refuses in MCP's run (SECRET_REQUIRES_CLI)
 revokeToken(projectId, repoName, tokenId): Promise<AppRepoTokenRevocation>         // service key only
 // AppRepo = { repo_name, head: string | null, seq: number | null, commit_count, size_bytes, size, clone_url, created_at, updated_at }
+// commit_count: the commits main advanced over (its first-parent line, equal to seq); a merge's side commits are not counted
 // AppRepoToken = { token_id, token, repo_name, access, clone_url, expires_at, expires_in, next_actions }; token is returned only here
 // AppRepoLogPage = { commits: AppRepoCommit[], head, has_more, next_cursor }
 // AppRepoCommit = { commit, parent, seq, author: { name, email }, committer: { name, email }, message, committed_at,

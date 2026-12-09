@@ -23,6 +23,10 @@ export interface AppRepo {
   head: string | null;
   /** The head commit's per-repo sequence number; `null` for an empty repo. */
   seq: number | null;
+  /**
+   * How many commits `main` has advanced over: its first-parent line, equal to
+   * `seq`. A merge counts once; the commits on its side branch are not counted.
+   */
   commit_count: number;
   /** Bytes of the objects this repo references (counted toward the organization's pooled storage). */
   size_bytes: number;
