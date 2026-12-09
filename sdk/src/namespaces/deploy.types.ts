@@ -131,13 +131,20 @@ export interface ReleaseSpec {
  *   inventory mutates between commit and activation.
  */
 export interface AssetSpec {
-  /** Accept either the wire-shaped {@link AssetPutEntry} (`sha256` +
+  /** An entry array, a {@link FileSet} (key → source), or a `dir(path)`
+   *  reference. A FileSet or directory is shorthand for one
+   *  {@link AssetPutEntryInput} per key with the default `visibility`
+   *  (`"public"`) and `immutable` (`true`); the content type comes from a
+   *  `{ data, contentType }` source or is guessed from the key. Use the
+   *  array form to set per-entry options.
+   *
+   *  Array entries are either the wire-shaped {@link AssetPutEntry} (`sha256` +
    *  `size_bytes` set, byte upload already happened or about to happen via
    *  pre-uploaded CAS) OR the SDK-input shape {@link AssetPutEntryInput}
    *  (carries `source: ContentSource`; the SDK normalizer hashes the
    *  bytes, registers a byte-reader, and emits wire-shaped entries before
    *  submission). The two forms can be mixed in the same array. */
-  put?: (AssetPutEntry | AssetPutEntryInput)[];
+  put?: FileSet | LocalDirRef | (AssetPutEntry | AssetPutEntryInput)[];
   delete?: string[];
   sync?: {
     prefix: string;

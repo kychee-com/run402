@@ -542,6 +542,12 @@ sees only one wire shape:
 3. In-memory `ContentSource` — accepted by `putMany`; hashed locally and
    converted to `AssetPutEntry` before submission.
 
+In `apply`, `spec.assets.put` takes any of these directly: an entry array
+(`{ key, source, ... }` or wire-shaped entries, mixed freely), a `FileSet`
+(`{ "static/app.css": source }`, one entry per key with `visibility:
+"public"` and `immutable: true`), or `dir(path)`. Use the array form for
+per-entry options. An empty array or empty `FileSet` is no content.
+
 This is enforced by the wire-schema validator and verified by
 `three-schema fidelity` tests under `sdk/src/`.
 

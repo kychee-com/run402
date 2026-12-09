@@ -1143,12 +1143,7 @@ async function applyOnce(
     // are committed, the release is live, and the variant fields are
     // strictly additive — leaving them empty when the recheck errors is
     // worse than failing the apply.
-    const hasImagePut = spec.assets?.put?.some((entry) => {
-      const ct = ("content_type" in entry && typeof entry.content_type === "string")
-        ? entry.content_type
-        : "";
-      return ct.startsWith("image/");
-    });
+    const hasImagePut = hasDeclaredImagePut(spec.assets?.put);
     if (hasImagePut) {
       try {
         const { plan: recheck } = await planInternal(client, spec, undefined, { dryRun: true });
@@ -3186,8 +3181,9 @@ function hasI18nContent(i18n: unknown): boolean {
 
 function hasAssetsContent(assets: unknown): boolean {
   if (!isRecord(assets)) return false;
-  if (hasArrayEntries(assets.put)) return true;
-  if (hasArrayEntries(assets.delete)) return true;
+  // `put` is an entry array, a FileSet (key → source) or a `dir()` reference.
+  if (hasArrayEntries(assets.put) || hasRecordEntries(assets.put)) return true;
+  if (hasDeleteContent(assets.delete)) return true;
   return isRecord(assets.sync);
 }
 
@@ -3216,7 +3212,7 @@ function hasSiteContent(site: unknown): boolean {
   // asks to confirm ZERO_SITE_FILES_AFTER unless an ssr function serves them).
   if (isRecord(site.replace)) return true;
   if (isRecord(site.patch)) {
-    return hasRecordEntries(site.patch.put) || hasArrayEntries(site.patch.delete);
+    return hasRecordEntries(site.patch.put) || hasDeleteContent(site.patch.delete);
   }
   return isRecord(site.public_paths);
 }
@@ -3225,12 +3221,12 @@ function hasFunctionsContent(functions: unknown): boolean {
   if (!isRecord(functions)) return false;
   if (hasRecordEntries(functions.replace)) return true;
   if (!isRecord(functions.patch)) return false;
-  return hasRecordEntries(functions.patch.set) || hasArrayEntries(functions.patch.delete);
+  return hasRecordEntries(functions.patch.set) || hasDeleteContent(functions.patch.delete);
 }
 
 function hasSecretsContent(secrets: unknown): boolean {
   if (!isRecord(secrets)) return false;
-  return hasArrayEntries(secrets.require) || hasArrayEntries(secrets.delete);
+  return hasArrayEntries(secrets.require) || hasDeleteContent(secrets.delete);
 }
 
 function hasSubdomainsContent(subdomains: unknown): boolean {
@@ -3248,6 +3244,17 @@ function hasRecordEntries(value: unknown): boolean {
 
 function hasArrayEntries(value: unknown): boolean {
   return Array.isArray(value) && value.length > 0;
+}
+
+/**
+ * A `delete` list is content unless it is absent or an empty array. A value
+ * of the wrong shape (a string, an object) still counts: it is sent as
+ * written so the gateway refuses it with INVALID_SPEC, instead of the spec
+ * being reported as empty.
+ */
+function hasDeleteContent(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  return !(Array.isArray(value) && value.length === 0);
 }
 
 function hasOwn(obj: Record<string, unknown>, key: string): boolean {
@@ -3717,7 +3724,7 @@ async function normalizeReleaseSpec(
       if (spec.functions.patch.set) {
         fns.patch.set = await normalizeFunctionMap(spec.functions.patch.set, rememberRelease, "functions.patch.set");
       }
-      if (spec.functions.patch.delete) fns.patch.delete = spec.functions.patch.delete;
+      if (spec.functions.patch.delete !== undefined) fns.patch.delete = spec.functions.patch.delete;
     }
     normalized.functions = fns;
   }
@@ -3953,7 +3960,7 @@ function isLocalDirRef(source: unknown): source is LocalDirRef {
   );
 }
 
-async function expandLocalDirRef(ref: LocalDirRef): Promise<FileSet> {
+async function expandLocalDirRef(ref: LocalDirRef, resource = "site.replace"): Promise<FileSet> {
   // Lazy import — keeps the root SDK V8-isolate-safe. The site slice's
   // LocalDirRef branch is Node-only by construction (the walker reads
   // from disk).
@@ -3963,10 +3970,10 @@ async function expandLocalDirRef(ref: LocalDirRef): Promise<FileSet> {
   } catch {
     // local-check: local_state — a local directory source needs a Node runtime
     throw new Run402DeployError(
-      "site dir() is only supported in Node runtimes (received a LocalDirRef in a non-Node environment)",
+      `${resource.split(".")[0]} dir() is only supported in Node runtimes (received a LocalDirRef in a non-Node environment)`,
       {
         code: "INVALID_SPEC",
-        resource: "site.replace",
+        resource,
         retryable: false,
         context: "normalizing byte sources",
       },
@@ -4105,6 +4112,9 @@ function isAssetPutEntryInput(
  * in `put`, key in both `put` and `delete`, empty manifest (only the
  * assets slice was set and it had no `put`/`delete`/`sync` content).
  *
+ * `put` may also be a `FileSet` (key → source) or a `dir()` reference; both
+ * are turned into input entries first (default visibility and immutability).
+ *
  * `spec.assets.delete` and `spec.assets.sync` pass through unchanged.
  */
 async function normalizeAssetSlice(
@@ -4113,10 +4123,14 @@ async function normalizeAssetSlice(
 ): Promise<NormalizedAssetSpec> {
   const out: NormalizedAssetSpec = {};
 
-  if (slice.put && slice.put.length > 0) {
+  // A FileSet (key → source) or a `dir()` reference becomes one input entry
+  // per key, then takes the same path as a caller-written entry array.
+  const entries = await assetPutEntries(slice.put);
+
+  if (entries.length > 0) {
     const put: AssetPutEntry[] = [];
-    for (let idx = 0; idx < slice.put.length; idx++) {
-      const entry = slice.put[idx]!;
+    for (let idx = 0; idx < entries.length; idx++) {
+      const entry = entries[idx]!;
       // A duplicate key, or a key both put and deleted, is the gateway's rule
       // (ASSET_DUPLICATE_KEY_IN_PUT / ASSET_KEY_IN_PUT_AND_DELETE at plan).
       if (isAssetPutEntryInput(entry) && (!entry.key || typeof entry.key !== "string")) {
@@ -4214,6 +4228,28 @@ async function normalizeAssetSlice(
   }
 
   return out;
+}
+
+async function assetPutEntries(
+  put: AssetSpec["put"],
+): Promise<(AssetPutEntry | AssetPutEntryInput)[]> {
+  if (!put) return [];
+  if (Array.isArray(put)) return put;
+  if (!isRecord(put)) return [];
+  const fileSet = isLocalDirRef(put) ? await expandLocalDirRef(put, "assets.put") : (put as FileSet);
+  return Object.entries(fileSet).map(([key, source]) => ({ key, source }));
+}
+
+/** True when a put declares an image content type (entry `content_type`, or a
+ *  FileSet value's `contentType`). */
+function hasDeclaredImagePut(put: AssetSpec["put"]): boolean {
+  if (!put) return false;
+  const declared: unknown[] = Array.isArray(put)
+    ? put.map((entry) => (entry as { content_type?: unknown } | null)?.content_type)
+    : isRecord(put) && !isLocalDirRef(put)
+      ? Object.values(put).map((source) => (isRecord(source) ? source.contentType : undefined))
+      : [];
+  return declared.some((ct) => typeof ct === "string" && ct.startsWith("image/"));
 }
 
 function binaryContentRequiresBytes(

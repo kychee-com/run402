@@ -79,7 +79,8 @@ export interface LocalFileReference {
   /** Absolute path the reference resolved to. */
   path: string;
   kind: LocalFileReferenceKind;
-  /** `site_dir` references must be directories; everything else a file. */
+  /** A `dir(path)` reference (`site_dir`, or `assets.put` given a directory)
+   *  must be a directory; everything else a file. */
   expects: "file" | "directory";
 }
 
@@ -137,6 +138,10 @@ export function collectLocalFileReferences(spec: Partial<ReleaseSpec>): LocalFil
       const source = (entry as { source?: unknown } | null)?.source;
       if (isFsFileSource(source)) pushFile(`assets.put[${idx}].source`, source.path, "asset");
     });
+  } else if (isLocalDirRef(puts)) {
+    refs.push({ field_path: "assets.put", path: puts.path, kind: "asset", expects: "directory" });
+  } else if (puts && typeof puts === "object") {
+    visitFileSet(puts as FileSet, "assets.put", "asset");
   }
 
   return refs;
@@ -485,7 +490,8 @@ export interface DeployManifestAssetPutEntry {
 }
 
 export interface DeployManifestAssetSpec {
-  put?: DeployManifestAssetPutEntry[];
+  /** An entry array, a key → source map, or a `dir(path)` reference. */
+  put?: DeployManifestAssetPutEntry[] | DeployManifestFileSet | LocalDirRef;
   delete?: string[];
   sync?: {
     prefix: string;
@@ -1597,14 +1603,13 @@ function mapAssets(
   assertKnownFields(assets, "Deploy manifest assets", MANIFEST_ASSETS_FIELDS);
   const out: AssetSpec = {};
 
-  if (assets.put !== undefined) {
-    if (!Array.isArray(assets.put)) {
-      // local-check: sdk_normalization — the SDK iterates put entries to resolve sources
-      throw new LocalError(
-        "Deploy manifest assets.put must be an array of put entries",
-        CONTEXT,
-      );
-    }
+  if (assets.put !== undefined && !Array.isArray(assets.put)) {
+    // A key → source map or a `dir()` reference: the same two forms `site`
+    // takes. Anything else fails mapFileSet's object check.
+    out.put = isLocalDirRef(assets.put)
+      ? resolveLocalDirRef(assets.put, opts)
+      : mapFileSet(assets.put as DeployManifestFileSet, opts);
+  } else if (assets.put !== undefined) {
     const put: (AssetPutEntryInput)[] = [];
     for (let idx = 0; idx < assets.put.length; idx++) {
       const rawEntry = assets.put[idx];
@@ -1991,6 +1996,8 @@ export function collectAuthoringFileReferences(input: unknown, baseDir: string):
   files(record(record(raw.site).patch).put, "site.patch.put", "site_file");
   const puts = record(raw.assets).put;
   if (Array.isArray(puts)) puts.forEach((entry, index) => add(record(entry).source, `assets.put[${index}].source`, "asset"));
+  else if (isLocalDirRef(puts)) refs.push({ field_path: "assets.put", path: resolvePath(baseDir, puts.path), kind: "asset", expects: "directory" });
+  else files(puts, "assets.put", "asset");
   const migrations = record(raw.database).migrations;
   if (Array.isArray(migrations)) migrations.forEach((entry, index) => {
     const migration = record(entry);

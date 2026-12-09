@@ -2640,6 +2640,111 @@ describe("Deploy.apply (validation)", () => {
     );
   });
 
+  describe("assets.put as a FileSet, and non-array deletes", () => {
+    function planWiring(): { w: FakeWiring; bodies: unknown[] } {
+      const w = makeWiring();
+      const bodies: unknown[] = [];
+      w.setHandler((req) => {
+        assert.equal(req.path, "/apply/v1/plans?dry_run=true");
+        bodies.push(req.body);
+        return {
+          plan_id: null,
+          operation_id: null,
+          base_release_id: null,
+          manifest_digest: "assets-fileset",
+          missing_content: [],
+          diff: {},
+          warnings: [],
+        } satisfies PlanResponse;
+      });
+      return { w, bodies };
+    }
+
+    it("plans a FileSet put alone, normalized to put entries", async () => {
+      const { w, bodies } = planWiring();
+      const deploy = new Deploy(w.client);
+      await deploy.plan(
+        { project_id: "prj_test", assets: { put: { "static/app.css": "body{}", "data/x.json": { data: "{}", contentType: "application/json" } } } },
+        { dryRun: true },
+      );
+      assert.equal(bodies.length, 1);
+      const put = (bodies[0] as { spec: { assets: { put: Array<Record<string, unknown>> } } }).spec.assets.put;
+      assert.ok(Array.isArray(put));
+      assert.deepEqual(put.map((e) => e.key), ["static/app.css", "data/x.json"]);
+      for (const entry of put) {
+        assert.match(String(entry.sha256), /^[0-9a-f]{64}$/);
+        assert.equal(typeof entry.size_bytes, "number");
+        assert.equal(entry.visibility, "public");
+        assert.equal(entry.immutable, true);
+        assert.equal("source" in entry, false);
+      }
+      assert.equal(put[0]!.size_bytes, 6);
+      assert.equal(put[0]!.content_type, "text/css; charset=utf-8");
+      assert.equal(put[1]!.content_type, "application/json");
+    });
+
+    it("keeps a FileSet put that sits beside a delete", async () => {
+      const { w, bodies } = planWiring();
+      const deploy = new Deploy(w.client);
+      await deploy.plan(
+        { project_id: "prj_test", assets: { put: { "a.txt": "hello" }, delete: ["old.txt"] } },
+        { dryRun: true },
+      );
+      const assets = (bodies[0] as { spec: { assets: { put?: Array<{ key: string }>; delete?: string[] } } }).spec.assets;
+      assert.deepEqual(assets.put?.map((e) => e.key), ["a.txt"]);
+      assert.deepEqual(assets.delete, ["old.txt"]);
+    });
+
+    it("expands a dir() put into one entry per file", async () => {
+      const root = mkdtempSync(join(tmpdir(), "run402-deploy-assets-dir-"));
+      try {
+        mkdirSync(join(root, "img"));
+        writeFileSync(join(root, "app.css"), "body{}");
+        writeFileSync(join(root, "img", "note.txt"), "hi");
+        const { w, bodies } = planWiring();
+        const deploy = new Deploy(w.client);
+        await deploy.plan({ project_id: "prj_test", assets: { put: dir(root) } }, { dryRun: true });
+        const put = (bodies[0] as { spec: { assets: { put: Array<{ key: string; size_bytes: number }> } } }).spec.assets.put;
+        assert.deepEqual(
+          put.map((e) => [e.key, e.size_bytes]).sort(),
+          [["app.css", 6], ["img/note.txt", 2]],
+        );
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it("treats an empty FileSet put as no content", async () => {
+      const w = makeWiring();
+      const deploy = new Deploy(w.client);
+      await assert.rejects(
+        () => deploy.apply({ project_id: "prj_test", assets: { put: {} } } as never),
+        (err: unknown) => err instanceof Run402DeployError && err.code === "MANIFEST_EMPTY",
+      );
+      assert.equal(w.requests.length, 0);
+    });
+
+    it("sends a non-array delete to the plan request for the platform to refuse", async () => {
+      const specs = [
+        { path: ["assets", "delete"], spec: { project_id: "prj_test", assets: { delete: "old.txt" } } },
+        { path: ["site", "patch", "delete"], spec: { project_id: "prj_test", site: { patch: { delete: "old.html" } } } },
+        { path: ["functions", "patch", "delete"], spec: { project_id: "prj_test", functions: { patch: { delete: "fn" } } } },
+        { path: ["secrets", "delete"], spec: { project_id: "prj_test", secrets: { delete: { KEY: true } } } },
+      ];
+      for (const { path, spec } of specs) {
+        const { w, bodies } = planWiring();
+        const deploy = new Deploy(w.client);
+        await deploy.plan(spec as never, { dryRun: true });
+        assert.equal(bodies.length, 1, `${path.join(".")} reaches the plan request`);
+        let value: unknown = (bodies[0] as { spec: unknown }).spec;
+        for (const key of path) value = (value as Record<string, unknown>)[key];
+        let written: unknown = spec;
+        for (const key of path) written = (written as Record<string, unknown>)[key];
+        assert.deepEqual(value, written, `${path.join(".")} is carried as written`);
+      }
+    });
+  });
+
   it("accepts implicit site public paths as deployable content", async () => {
     const w = makeWiring();
     let plannedBody: unknown;

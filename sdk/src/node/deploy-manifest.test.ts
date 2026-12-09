@@ -1163,6 +1163,33 @@ describe("local filesystem references", () => {
     }
   });
 
+  it("accepts assets.put as a key-to-source map or a dir() reference and collects their references", async () => {
+    const root = mkdtempSync(join(tmpdir(), "run402-manifest-asset-map-"));
+    try {
+      const mapped = await normalizeDeployManifest({
+        project_id: "prj_refs",
+        assets: { put: { "img/a.png": { path: "assets/a.png" }, "note.txt": { data: "hi" } } },
+      } as never, { baseDir: root });
+      assert.equal(Array.isArray(mapped.spec.assets?.put), false);
+      assert.deepEqual(Object.keys(mapped.spec.assets?.put ?? {}), ["img/a.png", "note.txt"]);
+      assert.deepEqual(
+        collectLocalFileReferences(mapped.spec).map((ref) => [ref.field_path, ref.path, ref.kind, ref.expects]),
+        [['assets.put["img/a.png"]', join(root, "assets", "a.png"), "asset", "file"]],
+      );
+
+      const fromDir = await normalizeDeployManifest({
+        project_id: "prj_refs",
+        assets: { put: dir("static") },
+      } as never, { baseDir: root });
+      assert.deepEqual(
+        collectLocalFileReferences(fromDir.spec).map((ref) => [ref.field_path, ref.path, ref.kind, ref.expects]),
+        [["assets.put", join(root, "static"), "asset", "directory"]],
+      );
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
   it("reports only the references that are absent (or of the wrong kind)", async () => {
     const root = mkdtempSync(join(tmpdir(), "run402-manifest-refs-missing-"));
     try {
