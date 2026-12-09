@@ -219,7 +219,7 @@ The application authentication contract rejected or could not establish the requ
 
 Owner: `public:sdk/src/node/source-scan.ts`, `gateway:packages/gateway/src/utils/error-envelope.ts`.
 
-The application authentication contract rejected or could not establish the requested actor context. Follow the returned message and suggested fix. Use supported auth helpers in request context; do not manufacture actor headers or bypass role/freshness gates.
+An exported `GET` handler's own code runs a database write: `db().insert(…)`, `.update(…)`, `.delete(…)`, or `.sql(…)` whose statement starts with `UPDATE`, `INSERT` or `DELETE`. Move the write to a `POST` handler. The source scan matches code only: the same words inside a string or a template literal are not a finding, and a write inside a template's `${…}` is. The scan reads one file at a time, so a GET re-exported from another module (`export { GET } from "./other.js"`) is checked in the module that declares it.
 
 <h2 id="R402_AUTH_TENANT_SUBJECT_INVALID">R402_AUTH_TENANT_SUBJECT_INVALID</h2>
 

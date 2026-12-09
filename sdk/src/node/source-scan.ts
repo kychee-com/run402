@@ -17,7 +17,10 @@ interface ScanOptions { excludeFiles?: Set<string>; cwd?: string; filePath?: str
  *   - **State-changing GET handlers.** Astro pages that export a GET
  *     handler containing DB-mutation patterns (`db().insert`, `db().update`,
  *     `db().delete`, `adminDb().sql("UPDATE"`, etc.). Emit
- *     `R402_AUTH_STATE_CHANGING_GET`.
+ *     `R402_AUTH_STATE_CHANGING_GET`. Only code counts: the same words
+ *     inside a string are not a call. The scan reads one file at a time, so
+ *     a GET re-exported from another module is checked in the module that
+ *     declares it.
  *
  *   - **`auth.*` calls in prerendered pages.** Astro pages declaring
  *     `export const prerender = true` that also call `auth.*` helpers.
@@ -240,11 +243,18 @@ export function scanFileContent(source: string, opts: ScanOptions = {}) {
   // 5) State-changing GET handlers: an exported GET (`export function GET`,
   //    `export const GET = …`, typed or wrapped, or a name of a handler
   //    declared in the file) whose own code runs a DB mutation. A mutation in
-  //    another handler of the same file is that handler's.
+  //    another handler of the same file is that handler's. The calls are
+  //    matched as code: text inside a string or a template literal that only
+  //    reads like a write is not one, and a write inside `${…}` is. The scan
+  //    reads one file at a time, so a GET re-exported from another module
+  //    (`export { GET } from "./other.js"`) is checked in the module that
+  //    declares it, not here.
   const mutationInGetRegex = /\b(?:db|adminDb)\s*\(\s*\)?[^)]*\)?\s*\.(?:insert|update|delete)\s*\(/g;
-  const sqlMutationRegex = /\.sql\s*\(\s*['"`]\s*(?:UPDATE|INSERT|DELETE)\b/gi;
+  const sqlCallRegex = /\.sql\s*\(\s*['"`]/g;
+  const sqlMutationStart = /^\s*(?:UPDATE|INSERT|DELETE)\b/i;
+  const code = blankStrings(content, { html: filePath.endsWith(".astro") });
   for (const [from, to] of getHandlerExtents(content)) {
-    const body = content.slice(from, to);
+    const body = code.slice(from, to);
     let match;
     mutationInGetRegex.lastIndex = 0;
     while ((match = mutationInGetRegex.exec(body)) !== null) {
@@ -257,8 +267,11 @@ export function scanFileContent(source: string, opts: ScanOptions = {}) {
         docs: "https://docs.run402.com/auth/hosted-ui#post-only",
       });
     }
-    sqlMutationRegex.lastIndex = 0;
-    while ((match = sqlMutationRegex.exec(body)) !== null) {
+    // `.sql(` followed by an opening quote is found in the code; what the
+    // statement starts with is read from the string itself.
+    sqlCallRegex.lastIndex = 0;
+    while ((match = sqlCallRegex.exec(body)) !== null) {
+      if (!sqlMutationStart.test(content.slice(from + match.index + match[0].length, to))) continue;
       findings.push({
         code: "R402_AUTH_STATE_CHANGING_GET",
         severity: SCAN_SEVERITY.ERROR,
@@ -526,24 +539,42 @@ function walk(dir: string, visitor: (path: string) => void) {
  *  templates). Regex literals are not tracked: a quote inside one only stops
  *  blanking until the end of that line, never blanks code. */
 export function blankComments(content: string, opts: { html?: boolean } = {}) {
+  return blankRegions(content, { comments: true, strings: false, html: opts.html });
+}
+
+/** Replace the text inside every `'…'`, `"…"` and template literal with
+ *  spaces, keeping the quote characters and newlines, so offsets and line
+ *  numbers still match the original. `${…}` inside a template stays code.
+ *  Comments are skipped, not blanked. A pattern run over the result matches
+ *  code only: a string that merely reads like a call is not one. */
+export function blankStrings(content: string, opts: { html?: boolean } = {}) {
+  return blankRegions(content, { comments: false, strings: true, html: opts.html });
+}
+
+/** The one state machine behind `blankComments` and `blankStrings`. */
+function blankRegions(content: string, opts: { comments: boolean; strings: boolean; html?: boolean }) {
   const out = content.split("");
+  const n = content.length;
   const blank = (from: number, to: number) => {
-    for (let k = from; k < to; k++) if (out[k] !== "\n" && out[k] !== "\r") out[k] = " ";
+    for (let k = from; k < Math.min(to, n); k++) if (out[k] !== "\n" && out[k] !== "\r") out[k] = " ";
   };
+  const comment = (from: number, to: number) => { if (opts.comments) blank(from, to); };
+  const text = (from: number, to: number) => { if (opts.strings) blank(from, to); };
   // Each entry is the brace depth at which a template's `${` opened.
   const templates: number[] = [];
   let depth = 0;
   let i = 0;
-  const n = content.length;
   const scanTemplate = () => {
     // At the character after a backtick (or after a closing `}`).
+    const from = i;
     while (i < n) {
       const ch = content[i];
       if (ch === "\\") { i += 2; continue; }
-      if (ch === "`") { i++; return; }
-      if (ch === "$" && content[i + 1] === "{") { templates.push(depth); depth++; i += 2; return; }
+      if (ch === "`") { text(from, i); i++; return; }
+      if (ch === "$" && content[i + 1] === "{") { text(from, i); templates.push(depth); depth++; i += 2; return; }
       i++;
     }
+    text(from, n);
   };
   while (i < n) {
     const ch = content[i];
@@ -551,21 +582,23 @@ export function blankComments(content: string, opts: { html?: boolean } = {}) {
     if (ch === "/" && next === "/") {
       const end = content.indexOf("\n", i);
       const stop = end === -1 ? n : end;
-      blank(i, stop);
+      comment(i, stop);
       i = stop;
     } else if (ch === "/" && next === "*") {
       const end = content.indexOf("*/", i + 2);
       const stop = end === -1 ? n : end + 2;
-      blank(i, stop);
+      comment(i, stop);
       i = stop;
     } else if (opts.html && ch === "<" && content.startsWith("<!--", i)) {
       const end = content.indexOf("-->", i + 4);
       const stop = end === -1 ? n : end + 3;
-      blank(i, stop);
+      comment(i, stop);
       i = stop;
     } else if (ch === "'" || ch === "\"") {
       i++;
+      const from = i;
       while (i < n && content[i] !== ch && content[i] !== "\n") i += content[i] === "\\" ? 2 : 1;
+      text(from, i);
       i++;
     } else if (ch === "`") {
       i++;

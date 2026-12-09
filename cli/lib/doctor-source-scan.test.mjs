@@ -300,6 +300,40 @@ describe("scanFileContent — state-changing GET handlers", () => {
     assert.equal(changing(`export { GET } from "./other.js"; const x = async () => { await db().sql("UPDATE t SET a = 1"); };`).length, 0);
   });
 
+  it("does NOT fire on text that only reads like a write: strings and template text are not code", () => {
+    for (const src of [
+      `export const GET = async () => Response.json({ hint: "POST here; .sql('UPDATE foo SET x = 1') runs there" });`,
+      `export const GET = async () => Response.json({ hint: 'call db().from("posts").update({ a: 1 }) from POST' });`,
+      `export const GET = async () => new Response(\`Use adminDb().insert(row) or .sql("DELETE FROM t") in POST\`);`,
+      `export async function GET() {
+         const help = "db().delete() is not allowed here";
+         return Response.json({ help, rows: await db().sql("SELECT 'UPDATE' AS word") });
+       }`,
+    ]) assert.deepEqual(changing(src), [], src);
+  });
+
+  it("still fires on a real write beside such text, and on a write inside a template's ${…}", () => {
+    const f = changing(`
+      export const GET = async () => {
+        const hint = "POST here; .sql('UPDATE foo SET x = 1') runs there";
+        await adminDb().sql("UPDATE foo SET x = 1");
+        await db().from("posts").update({ title: "x" });
+        return Response.json({ hint });
+      };
+    `);
+    assert.deepEqual(f.map((x) => x.line), [5, 4]);
+    const inTemplate = changing(`
+      export const GET = async () => {
+        return new Response(\`saved \${await db().from("posts").insert({ title: "x" })}\`);
+      };
+    `);
+    assert.deepEqual(inTemplate.map((x) => x.line), [3]);
+    const sqlInTemplate = changing(`
+      export const GET = async () => new Response(\`n=\${await db().sql('DELETE FROM t')}\`);
+    `);
+    assert.equal(sqlInTemplate.length, 1);
+  });
+
   it("does NOT fire on read-only GET handlers", () => {
     const findings = scanFileContent(`
       import { db } from "@run402/functions";
