@@ -786,7 +786,8 @@ describe("projects admin helpers (SDK/CLI parity)", () => {
     const sdk = makeSdk(makeCreds(), fetch);
     const result = await sdk.projects.sqlBatch("prj_known", [{ sql: "SELECT 1" }], { transaction: "each" });
     assert.equal(calls[0]!.url, "https://api.example.test/projects/v1/prj_known/sql/batch");
-    assert.equal(calls[0]!.headers["Authorization"], "Bearer service_xxx");
+    assert.equal(calls[0]!.headers["SIGN-IN-WITH-X"], "test-siwx", "goes as the caller's principal");
+    assert.equal(calls[0]!.headers["Authorization"], undefined, "no project key is sent");
     assert.deepEqual(JSON.parse(calls[0]!.body as string), { statements: [{ sql: "SELECT 1" }], transaction: "each" });
     assert.deepEqual(result, wireBody);
     await sdk.project("prj_known").projects.sqlBatch([{ sql: "SELECT 2" }]);
@@ -1076,6 +1077,36 @@ describe("projects database reads without a cached key (run402-private#827)", ()
     const { fetch, calls } = mockFetch(() => jsonResponse(wireBody));
     const sdk = makeSdk(makeCreds({ async getAuth() { return null; } }), fetch);
     await sdk.projects.sql("prj_known", "SELECT 1");
+    assert.equal(calls[0]!.headers["Authorization"], "Bearer service_xxx");
+  });
+
+  // sql-batch-as-yourself (D-project-sql-endpoint-41): the batch chooses its credential as sql does.
+  const batchBody = { status: "ok", schema: "p0001", transaction: "all", results: [], warnings: [] };
+
+  it("sqlBatch goes as the caller's principal, with no key cached or one cached", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(batchBody));
+    const sdk = makeSdk(makeCreds(), fetch);
+    await sdk.projects.sqlBatch("prj_unknown", [{ sql: "SELECT 1" }]);
+    await sdk.projects.sqlBatch("prj_known", [{ sql: "SELECT 1" }]);
+    for (const call of calls) {
+      assert.equal(call.url.endsWith("/sql/batch"), true);
+      assert.equal(call.headers["SIGN-IN-WITH-X"], "test-siwx");
+      assert.equal(call.headers["Authorization"], undefined, "no project key is sent");
+    }
+  });
+
+  it("sqlBatch with projectAuth: service_key sends the cached key instead", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(batchBody));
+    const sdk = new Run402({ apiBase: "https://api.example.test", credentials: makeCreds(), fetch, projectAuth: "service_key" });
+    await sdk.projects.sqlBatch("prj_known", [{ sql: "SELECT 1" }]);
+    assert.equal(calls[0]!.headers["Authorization"], "Bearer service_xxx");
+    assert.equal(calls[0]!.headers["SIGN-IN-WITH-X"], undefined);
+  });
+
+  it("sqlBatch on a machine with no principal sends the cached key", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(batchBody));
+    const sdk = makeSdk(makeCreds({ async getAuth() { return null; } }), fetch);
+    await sdk.projects.sqlBatch("prj_known", [{ sql: "SELECT 1" }]);
     assert.equal(calls[0]!.headers["Authorization"], "Bearer service_xxx");
   });
 

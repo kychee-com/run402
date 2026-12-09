@@ -243,6 +243,7 @@ Auth: your own authority (wallet or sign-in session); the project's cached
 service key only on a machine with neither, or with --use-service-key. An org
 member with the viewer role (or a database:read grant) reads, read-only;
 developer and above (or database:write) can also write. No key to import.
+--batch goes the same way: a viewer's batch runs every statement read-only.
 
 Result: { rows, row_count, fields, statements, warnings }. warnings[] never
 changes the result: SCHEMA_CHANGE_OUTSIDE_MIGRATION means a schema change on

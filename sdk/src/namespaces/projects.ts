@@ -476,13 +476,22 @@ export class Projects {
   }
 
   /** Run several statements (1 to 100, one statement each) with an explicit
-   *  transaction (`POST /projects/v1/:project_id/sql/batch`). With
+   *  transaction (`POST /projects/v1/:project_id/sql/batch`). Goes as you, as
+   *  {@link sql} does: with `project.database.write` (developer or higher, or
+   *  `database:write`) the batch writes and commits; with only
+   *  `project.database.read` (viewer, `database:read`, or a device-grade
+   *  sign-in session) every statement runs read-only, enforced by PostgreSQL,
+   *  and a write answers `DATABASE_READ_ONLY`. The cached service key is used
+   *  only when this machine has no principal, or with
+   *  `projectAuth: "service_key"`; a refused credential is surfaced, never
+   *  retried as another. With
    *  `transaction: "all"` (default) the first failure rolls back the batch and
    *  throws `SQL_BATCH_STATEMENT_FAILED` naming the statement's index; with
    *  `"each"` every statement commits on its own and `results[i].status` says
    *  how each went. The whole batch gets the time one statement gets
-   *  (300 s): past it the gateway answers `SQL_BATCH_TIME_LIMIT`. Waits out a
-   *  retryable refusal for up to 20 s, as {@link sql} does. */
+   *  (300 s; 15 s when it runs read-only): past it the gateway answers
+   *  `SQL_BATCH_TIME_LIMIT`. Waits out a retryable refusal for up to 20 s, as
+   *  {@link sql} does. */
   async sqlBatch(id: string, statements: SqlBatchStatement[], opts: SqlBatchOptions = {}): Promise<SqlBatchResult> {
     const segment = projectIdPathSegment(id, {
       method: "projects.sqlBatch",
@@ -490,11 +499,11 @@ export class Projects {
       usage: 'r.projects.sqlBatch("prj_…", statements, opts?)',
       context: "running a SQL batch",
     });
-    const keys = await requireProjectCredentials(this.client, id, "running a SQL batch");
     return sendWaitingOutRetryable((connectionWaitMs) => this.client.request<SqlBatchResult>(`/projects/v1/${segment}/sql/batch`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${keys.service_key}`, ...sqlWaitHeaders(connectionWaitMs) },
+      headers: sqlWaitHeaders(connectionWaitMs),
       body: { statements, transaction: opts.transaction ?? "all" },
+      projectKeyFallback: id,
       context: "running a SQL batch",
     }), opts.onRetry);
   }
