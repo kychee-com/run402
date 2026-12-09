@@ -600,6 +600,18 @@ fs.mkdirSync(args[args.length - 1], { recursive: true });
     }
   });
 
+  it("the help gives the helper's credential order: grant key, then wallet, then the cached service key", async () => {
+    const { code, out } = await runCli(["app-repos", "--help"], { env: subEnv() });
+    assert.equal(code, 0);
+    const text = out.replace(/\s+/g, " ");
+    const grant = text.indexOf("RUN402_GRANT_KEY when it is set");
+    const wallet = text.indexOf("else a fresh signature of your wallet");
+    const key = text.indexOf("the project's service key from this machine's keystore");
+    assert.ok(grant !== -1 && wallet !== -1 && key !== -1, text);
+    assert.ok(grant < wallet && wallet < key, "the wallet is asked before the cached service key");
+    assert.match(text, /--use-service-key/);
+  });
+
   // Real git against an empty repo that, like the app repo host, does not say
   // which branch an empty repo is on. The stand-in git only swaps the URL for
   // the local bare repo; `oldGit` also drops the `-c` pair, as a git that

@@ -77,11 +77,12 @@ that repo and no other. It is the git password (any username), and it never goes
 in the remote URL. Only the project's service key mints or revokes one.
 
 clone runs git clone with a credential helper (run402 app-repos credential) that
-gives git RUN402_GRANT_KEY when it is set, else the project's service key from
-this machine's keystore, else a fresh signature of your wallet (username siwx),
-which works for any member of the project's organization with the role for it:
-run402 --wallet <name> app-repos clone keeps that wallet for git pull and git
-push. Nothing is written into the remote URL or .git/config, and the helper is
+gives git RUN402_GRANT_KEY when it is set, else a fresh signature of your wallet
+(username siwx), so pushes are attributed to that wallet; it works for any
+member of the project's organization with the role for it, and run402 --wallet
+<name> app-repos clone keeps that wallet for git pull and git push. With no
+wallet configured, or when the clone was made with --use-service-key, it gives
+git the project's service key from this machine's keystore instead. Nothing is written into the remote URL or .git/config, and the helper is
 kept in the clone so git pull and git push keep working. main is the only branch and only fast-forward pushes land: undo a
 commit with a revert. A clone of an empty repo is on main: the first push is
 git push origin main. A clone with --depth holds the latest commits only and
