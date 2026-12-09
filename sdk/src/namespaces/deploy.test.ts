@@ -2365,6 +2365,50 @@ describe("Deploy rehearsal runs as an operation the SDK polls", () => {
     assert.equal(countRequests(w, "/apply/v1/plans/plan_rh/commit"), 0);
   });
 
+  it("exposes the typed findings of the rehearsal's own error as details, with its code as cause_code", async () => {
+    const errors = [
+      { code: "EFFECTIVE_ACCESS_DENIED", path: "database.expose.tables.notes", message: "anon cannot read notes" },
+    ];
+    const failed = {
+      ...report("failed"),
+      error: {
+        code: "INVALID_SPEC",
+        phase: "validate",
+        message: "The manifest's access rules were refused.",
+        details: { errors, hint: "expose the table" },
+      },
+    };
+    const { w, run } = await applyAgainst([snapshot("failed", { rehearsal_report: failed, error: failed.error })]);
+
+    await assert.rejects(run, (err: unknown) => {
+      assert(err instanceof Run402DeployError);
+      assert.equal(err.code, "REHEARSAL_FAILED");
+      assert.deepEqual((err.details as { errors?: unknown }).errors, errors);
+      assert.deepEqual(err.details, failed.error.details);
+      const body = err.body as { cause_code?: string; details?: unknown; rehearsal?: { error?: { code?: string } } };
+      assert.equal(body.cause_code, "INVALID_SPEC");
+      assert.deepEqual(body.details, failed.error.details);
+      assert.equal(body.rehearsal?.error?.code, "INVALID_SPEC", "the report still carries the error");
+      assert.equal((err.toJSON().details as { errors?: unknown }).errors, errors);
+      return true;
+    });
+    assert.equal(countRequests(w, "/apply/v1/plans/plan_rh/commit"), 0);
+  });
+
+  it("adds no details or cause_code when the failed report has no error of its own", async () => {
+    const { run } = await applyAgainst([
+      snapshot("failed", { rehearsal_report: report("failed"), error: { code: "REHEARSAL_FAILED", message: "Rehearsal failed" } }),
+    ]);
+
+    await assert.rejects(run, (err: unknown) => {
+      assert(err instanceof Run402DeployError);
+      assert.equal(err.code, "REHEARSAL_FAILED");
+      assert.equal(err.details, undefined);
+      assert.deepEqual(Object.keys(err.body as object).sort(), ["next_actions", "rehearsal"]);
+      return true;
+    });
+  });
+
   it("uses an inline report as is (a gateway that answers synchronously)", async () => {
     const w = makeWiring();
     w.setHandler((req) => {

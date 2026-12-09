@@ -550,6 +550,51 @@ test("up on an existing project it cannot read falls back to the wallet's own or
   }
 });
 
+test("up reports a failed rehearsal's typed findings at details.errors, with the cause code", async () => {
+  const { Run402DeployError } = await import("../errors.js");
+  const errors = [{ code: "EFFECTIVE_ACCESS_DENIED", path: "database.expose.tables.notes", message: "anon cannot read notes" }];
+  const nextActions = [{ type: "discard_branch", message: "Discard the branch." }];
+  const failUp = async (body: Record<string, unknown>) => {
+    const dir = mkdtempSync(join(tmpdir(), "run402-up-rehearsal-failed-"));
+    writeFileSync(join(dir, "run402.deploy.json"), JSON.stringify({
+      site: { replace: { "index.html": { data: "<h1>hello</h1>" } } },
+    }));
+    const sdk = fakeSdk({ calls: [], walletConfigured: true, tierActive: true, activeProject: null });
+    const project = sdk.project.bind(sdk);
+    (sdk as Record<string, unknown>).project = (id: string) => {
+      const scoped = project(id);
+      const apply = Object.assign(async () => {
+        throw new Run402DeployError("Rehearsal failed on a contained branch; nothing was committed.", {
+          code: "REHEARSAL_FAILED", phase: "rehearsal", context: "rehearsing deploy plan", planId: "plan_rh", operationId: "op_rh", body,
+        });
+      }, scoped.apply);
+      return { ...scoped, apply };
+    };
+    try {
+      await new NodeActions(sdk, { targetKind: "cloud", cwd: dir }).up({ projectId: "prj_member" }, { approval: "yes" });
+      assert.fail("up should throw");
+    } catch (err) {
+      return err as { code?: string; details?: Record<string, unknown>; nextActions?: unknown };
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  };
+
+  const rehearsal = { status: "failed", error: { code: "INVALID_SPEC", details: { errors } } };
+  const typed = await failUp({ rehearsal, next_actions: nextActions, details: { errors }, cause_code: "INVALID_SPEC" });
+  assert.equal(typed.code, "REHEARSAL_FAILED");
+  assert.deepEqual(typed.details?.errors, errors);
+  assert.equal(typed.details?.cause_code, "INVALID_SPEC");
+  assert.deepEqual(typed.details?.rehearsal, rehearsal);
+  assert.deepEqual(typed.details?.next_actions, nextActions);
+  assert.equal(typed.details?.plan_id, "plan_rh");
+
+  const plain = await failUp({ rehearsal: { status: "failed" }, next_actions: nextActions });
+  assert.equal(plain.code, "REHEARSAL_FAILED");
+  assert.equal("errors" in (plain.details ?? {}), false);
+  assert.equal("cause_code" in (plain.details ?? {}), false);
+});
+
 test("up dry-run on an active lower tier describes the purchase as an upgrade with both tiers", async () => {
   const dir = mkdtempSync(join(tmpdir(), "run402-up-dry-run-upgrade-"));
   writeFileSync(join(dir, "run402.deploy.json"), JSON.stringify({

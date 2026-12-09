@@ -632,13 +632,24 @@ export class NodeActions implements Run402Actions {
       // (`commit_plan` / `discard_branch` / `keep_branch`) so the agent can
       // act on them without re-reading logs. Nothing was committed.
       if (err instanceof Run402DeployError && err.code === "REHEARSAL_FAILED") {
-        const body = (err.body ?? {}) as { rehearsal?: unknown; next_actions?: unknown };
+        const body = (err.body ?? {}) as {
+          rehearsal?: unknown;
+          next_actions?: unknown;
+          details?: { errors?: unknown } | null;
+          cause_code?: unknown;
+        };
+        // The typed findings of the rehearsal's own error ride at
+        // `details.errors`, where a refused commit carries them, with the
+        // code that produced them beside.
+        const findings = body.details?.errors;
         throw run.error(err.message, "REHEARSAL_FAILED", {
           project_id: resolved.projectId,
           plan_id: err.planId,
           operation_id: err.operationId,
           rehearsal: body.rehearsal ?? null,
           next_actions: body.next_actions ?? [],
+          ...(findings !== undefined ? { errors: findings } : {}),
+          ...(typeof body.cause_code === "string" ? { cause_code: body.cause_code } : {}),
         });
       }
       throw err;

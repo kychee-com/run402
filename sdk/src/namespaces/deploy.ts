@@ -879,7 +879,15 @@ async function rehearseBeforeCommit(
         context: "rehearsing deploy plan",
         planId,
         operationId: report.operation_id,
-        body: { rehearsal: report, next_actions: report.next_actions },
+        // The rehearsal's own error (the branch commit's envelope) stays in
+        // the report; its typed findings and its code are lifted beside it,
+        // so `err.details.errors` reads the same as on a refused commit.
+        body: {
+          rehearsal: report,
+          next_actions: report.next_actions,
+          ...(isRecord(report.error?.details) ? { details: report.error.details } : {}),
+          ...(typeof report.error?.code === "string" ? { cause_code: report.error.code } : {}),
+        },
       },
     );
   }
