@@ -491,6 +491,7 @@ export {
   hardenedGit,
   hardenedGitEnv,
   run402PassthroughEnv,
+  networkTrustPassthroughEnv,
   hasObject,
   inspectRepository,
   isAncestor,

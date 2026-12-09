@@ -33,7 +33,7 @@ import { mkdtempSync, existsSync, readFileSync, appendFileSync, mkdirSync } from
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { LocalError } from "../errors.js";
-import { hardenedGit, hardenedGitEnv, run402PassthroughEnv } from "./vault-snapshot.js";
+import { hardenedGit, vaultNetworkGitEnv } from "./vault-snapshot.js";
 
 function fail(code: string, message: string, context: string, details?: unknown): never {
   // local-check: local_state — restoring the checkpoint into the local checkout failed
@@ -57,14 +57,15 @@ function networkGit(argv: string[], cwd: string, failure: { code: string; contex
       "git",
       ["--no-replace-objects", "-c", `core.hooksPath=${cloneHooksDir()}`, ...argv],
       // The remote helper this command spawns authenticates as THIS session: pass
-      // the RUN402_* selection through (config dir, wallet, api base, trace).
+      // the RUN402_* selection through (config dir, wallet, api base, trace),
+      // and the TLS-trust and proxy variables it needs to reach the API.
       // In-process helper, never the resident daemon: the keystore it
       // must read was written moments ago by the same resume, and a daemon
       // that predates that write serves the vault from what it loaded then
       // (live: a post-rotation resume opened only the newest epoch and died
       // VAULT_EPOCH_NOT_OPENABLE at generation 1). A restore gains nothing
       // from a daemon; every later fetch/push in the restored checkout does.
-      { cwd, env: { ...hardenedGitEnv(run402PassthroughEnv()), RUN402_DAEMON: "0" }, encoding: "buffer", maxBuffer: 1024 * 1024 * 1024, windowsHide: true },
+      { cwd, env: vaultNetworkGitEnv(), encoding: "buffer", maxBuffer: 1024 * 1024 * 1024, windowsHide: true },
       (error, _stdout, stderr) => {
         if (error) {
           const stderrText = Buffer.from(stderr as Buffer).toString("utf8");

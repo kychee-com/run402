@@ -141,6 +141,45 @@ export function run402PassthroughEnv(source: NodeJS.ProcessEnv = process.env): R
   return out;
 }
 
+/** The variables that decide which certificate authorities a process trusts and which proxy it dials. */
+const NETWORK_TRUST_ENV_KEYS = [
+  "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+  "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
+  "NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy",
+] as const;
+
+/**
+ * The TLS-trust and proxy environment this process was configured with, for
+ * the same network-touching vault git invocations as
+ * {@link run402PassthroughEnv}. The `git-remote-run402` helper they spawn
+ * calls the API itself, so behind a TLS-intercepting proxy it needs the
+ * extra certificate authority and the proxy address this session uses;
+ * without them it cannot connect. Exactly these keys pass, and only when
+ * set. Nothing here relaxes verification, and git's own hardening is
+ * untouched.
+ */
+export function networkTrustPassthroughEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of NETWORK_TRUST_ENV_KEYS) {
+    const v = source[k];
+    if (typeof v === "string" && v !== "") out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * The whole environment of a vault git command that spawns the remote
+ * helper (the resume/join clone and the checkpoint fetch):
+ * {@link hardenedGitEnv} plus this session's `RUN402_*` selection and its
+ * network trust set. `RUN402_DAEMON=0` keeps the helper in-process: the
+ * keystore it must read was written moments ago by the same restore, and a
+ * resident helper that predates that write would serve the vault from what
+ * it loaded then.
+ */
+export function vaultNetworkGitEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  return { ...hardenedGitEnv({ ...networkTrustPassthroughEnv(source), ...run402PassthroughEnv(source) }), RUN402_DAEMON: "0" };
+}
+
 /** The argv prefix that neutralizes hooks, fsmonitor, replace refs, and filter autodetection for every invocation. */
 export const HARDENED_GIT_ARGV_PREFIX = (): string[] => [
   "--no-replace-objects",

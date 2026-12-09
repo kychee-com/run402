@@ -20,6 +20,8 @@ import {
   vaultCommitLine,
   hardenedGitEnv,
   run402PassthroughEnv,
+  networkTrustPassthroughEnv,
+  vaultNetworkGitEnv,
   inspectRepository,
   materializeSnapshot,
   parseGitConfigAsData,
@@ -87,6 +89,49 @@ describe("run402PassthroughEnv — the remote helper authenticates as this sessi
     } finally {
       if (prev === undefined) delete process.env.RUN402_PASSTHROUGH_PROBE; else process.env.RUN402_PASSTHROUGH_PROBE = prev;
     }
+  });
+});
+
+describe("networkTrustPassthroughEnv — the remote helper reaches the API the way this session does", () => {
+  it("passes exactly the set TLS-trust and proxy variables, in both spellings", () => {
+    const source = {
+      NODE_EXTRA_CA_CERTS: "/etc/proxy-ca.pem", SSL_CERT_FILE: "/etc/ca.pem", SSL_CERT_DIR: "/etc/certs",
+      HTTPS_PROXY: "http://proxy:3128", https_proxy: "http://proxy:3128", HTTP_PROXY: "http://proxy:3128", http_proxy: "http://proxy:3128",
+      NO_PROXY: "localhost", no_proxy: "localhost", ALL_PROXY: "socks5://proxy:1080", all_proxy: "socks5://proxy:1080",
+      RUN402_WALLET: "b", HOME: "/home/x", GIT_DIR: "/evil", SSH_AUTH_SOCK: "/s", NODE_OPTIONS: "--require /evil.js", GIT_SSL_NO_VERIFY: "1", NODE_TLS_REJECT_UNAUTHORIZED: "0",
+    };
+    const { RUN402_WALLET: _w, HOME: _h, GIT_DIR: _g, SSH_AUTH_SOCK: _s, NODE_OPTIONS: _n, GIT_SSL_NO_VERIFY: _v, NODE_TLS_REJECT_UNAUTHORIZED: _t, ...expected } = source;
+    assert.deepEqual(networkTrustPassthroughEnv(source), expected);
+  });
+  it("omits what is unset or empty, and defaults to process.env", () => {
+    assert.deepEqual(networkTrustPassthroughEnv({ HTTPS_PROXY: undefined, NO_PROXY: "", SSL_CERT_FILE: "/etc/ca.pem" }), { SSL_CERT_FILE: "/etc/ca.pem" });
+    const prev = process.env.NODE_EXTRA_CA_CERTS;
+    process.env.NODE_EXTRA_CA_CERTS = "/tmp/probe-ca.pem";
+    try {
+      assert.equal(networkTrustPassthroughEnv().NODE_EXTRA_CA_CERTS, "/tmp/probe-ca.pem");
+    } finally {
+      if (prev === undefined) delete process.env.NODE_EXTRA_CA_CERTS; else process.env.NODE_EXTRA_CA_CERTS = prev;
+    }
+  });
+});
+
+describe("vaultNetworkGitEnv — the environment of the clone and fetch that spawn the remote helper", () => {
+  it("carries the RUN402_* selection and the network trust set, in-process helper, git hardening untouched", () => {
+    const e = vaultNetworkGitEnv({
+      RUN402_CONFIG_DIR: "/tmp/agent-b", RUN402_WALLET: "b", RUN402_DAEMON: "1",
+      NODE_EXTRA_CA_CERTS: "/etc/proxy-ca.pem", HTTPS_PROXY: "http://proxy:3128", no_proxy: "localhost",
+      GIT_DIR: "/evil", GIT_CONFIG_GLOBAL: "/home/x/.gitconfig", GIT_SSL_NO_VERIFY: "1", SSH_AUTH_SOCK: "/s", NODE_OPTIONS: "--require /evil.js",
+    });
+    assert.equal(e.RUN402_CONFIG_DIR, "/tmp/agent-b");
+    assert.equal(e.RUN402_WALLET, "b");
+    assert.equal(e.NODE_EXTRA_CA_CERTS, "/etc/proxy-ca.pem");
+    assert.equal(e.HTTPS_PROXY, "http://proxy:3128");
+    assert.equal(e.no_proxy, "localhost");
+    assert.equal(e.RUN402_DAEMON, "0");
+    assert.equal(e.GIT_CONFIG_GLOBAL, "/dev/null");
+    assert.equal(e.GIT_CONFIG_NOSYSTEM, "1");
+    assert.equal(e.GIT_TERMINAL_PROMPT, "0");
+    for (const k of ["GIT_DIR", "GIT_SSL_NO_VERIFY", "SSH_AUTH_SOCK", "NODE_OPTIONS"]) assert.ok(!(k in e), k);
   });
 });
 
