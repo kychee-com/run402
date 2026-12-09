@@ -83,7 +83,8 @@ which works for any member of the project's organization with the role for it:
 run402 --wallet <name> app-repos clone keeps that wallet for git pull and git
 push. Nothing is written into the remote URL or .git/config, and the helper is
 kept in the clone so git pull and git push keep working. main is the only branch and only fast-forward pushes land: undo a
-commit with a revert. A clone with --depth holds the latest commits only and
+commit with a revert. A clone of an empty repo is on main: the first push is
+git push origin main. A clone with --depth holds the latest commits only and
 works like any other: commit and git push, git pull for what landed since, and
 git fetch --unshallow when you want the history after all. Each file is at most 4 MiB: put media in assets and
 commit a reference to it.
@@ -373,7 +374,11 @@ async function clone(args) {
   // hands it the path so it can name the project. `git clone --config`
   // applies these before the first fetch and keeps them in the clone.
   const scope = `credential.${url}`;
+  // An empty repo has no branch to check out, and git then names the clone's
+  // branch after this machine's init.defaultBranch (master when unset); only
+  // main lands on push. The setting touches the empty-repo case alone.
   const result = spawnSync("git", [
+    "-c", "init.defaultBranch=main",
     "clone",
     ...(depth === null ? [] : ["--depth", String(depth)]),
     "--config", `${scope}.helper=`,
@@ -389,6 +394,12 @@ async function clone(args) {
       hint: "git's own message is above on stderr.",
       details: { project_id: projectId, repo_name: repoName, clone_url: url, dir },
     });
+  }
+  // A git that ignores the setting on clone leaves an unborn HEAD on its own
+  // default branch: point it at main. A clone with commits is left alone.
+  const born = spawnSync("git", ["-C", dir, "rev-parse", "--verify", "-q", "HEAD"], { stdio: "ignore" });
+  if (!born.error && born.status !== 0) {
+    spawnSync("git", ["-C", dir, "symbolic-ref", "HEAD", "refs/heads/main"], { stdio: "ignore" });
   }
   const out = { project_id: projectId, repo_name: repoName, dir, clone_url: url, credential_helper: "run402 app-repos credential" };
   if (depth !== null) out.depth = depth;

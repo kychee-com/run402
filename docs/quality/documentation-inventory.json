@@ -530,7 +530,7 @@
       "purpose": "guide",
       "interface": "cli",
       "exception": "Setup/build commands, application code, output and explicit native-reference sections are allowed.",
-      "sha256": "23096c02bb5ebd54d2414065689648b61fa4d082c91ea5e2a51992ca82c0e8b2",
+      "sha256": "66ee8d38a2dca347de1bee96902f6eaf0eaeb8896e9f8fdd22b87b3d83601301",
       "outputs": [],
       "url": null,
       "checks": [

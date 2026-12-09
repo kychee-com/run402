@@ -532,6 +532,7 @@ describe("run402 app-repos credential (git's credential-helper protocol)", () =>
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] === "--version") { console.log("git version 2.45.0"); process.exit(0); }
+if (!args.includes("clone")) process.exit(0);
 fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify(args));
 fs.mkdirSync(args[args.length - 1], { recursive: true });
 `);
@@ -547,7 +548,9 @@ fs.mkdirSync(args[args.length - 1], { recursive: true });
       assert.equal(printed.clone_url, url);
       assert.equal(printed.dir, dest);
       const args = JSON.parse(readFileSync(record, "utf8"));
-      assert.equal(args[0], "clone");
+      // An empty repo has no branch to check out: the clone starts on main,
+      // the only branch a push lands on, whatever this machine defaults to.
+      assert.deepEqual(args.slice(0, 3), ["-c", "init.defaultBranch=main", "clone"]);
       assert.deepEqual(args.slice(-2), [url, dest]);
       assert.ok(args.includes(`credential.${url}.helper=`), JSON.stringify(args));
       assert.ok(args.some((a) => a.startsWith(`credential.${url}.helper=!`) && a.endsWith("app-repos credential")), JSON.stringify(args));
@@ -569,6 +572,7 @@ fs.mkdirSync(args[args.length - 1], { recursive: true });
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] === "--version") { console.log("git version 2.45.0"); process.exit(0); }
+if (!args.includes("clone")) process.exit(0);
 fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify(args));
 fs.mkdirSync(args[args.length - 1], { recursive: true });
 `);
@@ -589,11 +593,65 @@ fs.mkdirSync(args[args.length - 1], { recursive: true });
       const printed = JSON.parse(out);
       assert.equal(printed.depth, 1);
       const args = JSON.parse(readFileSync(record, "utf8"));
-      assert.deepEqual(args.slice(0, 3), ["clone", "--depth", "1"]);
+      assert.deepEqual(args.slice(0, 5), ["-c", "init.defaultBranch=main", "clone", "--depth", "1"]);
       assert.deepEqual(args.slice(-2), [`${apiBase}/projects/v1/prj_kiwi/app-repos/default.git`, dest]);
     } finally {
       rmSync(bin, { recursive: true, force: true });
     }
+  });
+
+  // Real git against an empty repo that, like the app repo host, does not say
+  // which branch an empty repo is on. The stand-in git only swaps the URL for
+  // the local bare repo; `oldGit` also drops the `-c` pair, as a git that
+  // ignores init.defaultBranch on clone would.
+  async function cloneEmptyWithRealGit({ oldGit }) {
+    const realGit = process.env.PATH.split(delimiter).map((d) => join(d, "git")).find((p) => existsSync(p));
+    const work = mkdtempSync(join(tmpdir(), "run402-real-git-"));
+    const bare = join(work, "empty.git");
+    const globalConfig = join(work, "gitconfig");
+    writeFileSync(globalConfig, "[init]\n\tdefaultBranch = trunk\n[user]\n\tname = Test\n\temail = test@example.com\n");
+    const gitEnv = { GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" };
+    const git = (...args) => spawnSync(realGit, args, { encoding: "utf8", env: { ...process.env, ...gitEnv } });
+    assert.equal(git("init", "-q", "--bare", bare).status, 0);
+    assert.equal(git("-C", bare, "config", "lsrefs.unborn", "ignore").status, 0);
+    const bin = join(work, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "git"), `#!${process.execPath}
+const { spawnSync } = require("node:child_process");
+let args = process.argv.slice(2);
+const at = args.indexOf("clone");
+if (at !== -1) {
+  args[args.length - 2] = ${JSON.stringify(bare)};
+  if (${JSON.stringify(oldGit)}) args = args.slice(at);
+}
+const r = spawnSync(${JSON.stringify(realGit)}, args, { stdio: "inherit" });
+process.exit(r.status ?? 1);
+`);
+    chmodSync(join(bin, "git"), 0o755);
+    const dest = join(work, "content");
+    try {
+      const { code, err } = await runCli(["app-repos", "clone", "default", dest, "--project", "prj_kiwi"], {
+        env: subEnv({ PATH: `${bin}${delimiter}${process.env.PATH}`, ...gitEnv }),
+      });
+      assert.equal(code, 0, err);
+      assert.equal(git("-C", dest, "symbolic-ref", "--short", "HEAD").stdout.trim(), "main");
+      writeFileSync(join(dest, "site.json"), "{}\n");
+      assert.equal(git("-C", dest, "add", "site.json").status, 0);
+      assert.equal(git("-C", dest, "commit", "-q", "-m", "first").status, 0);
+      const push = git("-C", dest, "push", "-q", "origin", "main");
+      assert.equal(push.status, 0, push.stderr);
+      assert.equal(git("-C", bare, "rev-parse", "--verify", "-q", "refs/heads/main").status, 0);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  it("a clone of an empty repo is on main, so the first git push origin main lands", { skip: !gitAvailable && "git is not installed" }, async () => {
+    await cloneEmptyWithRealGit({ oldGit: false });
+  });
+
+  it("a clone of an empty repo is put on main when git left it on another branch", { skip: !gitAvailable && "git is not installed" }, async () => {
+    await cloneEmptyWithRealGit({ oldGit: true });
   });
 
   it("clone needs no key when a wallet is configured, and refuses with neither", async () => {
@@ -602,6 +660,7 @@ fs.mkdirSync(args[args.length - 1], { recursive: true });
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] === "--version") { console.log("git version 2.45.0"); process.exit(0); }
+if (!args.includes("clone")) process.exit(0);
 fs.mkdirSync(args[args.length - 1], { recursive: true });
 `);
     chmodSync(join(bin, "git"), 0o755);
@@ -631,6 +690,7 @@ fs.mkdirSync(args[args.length - 1], { recursive: true });
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 if (args[0] === "--version") { console.log("git version 2.45.0"); process.exit(0); }
+if (!args.includes("clone")) process.exit(0);
 fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify(args));
 fs.mkdirSync(args[args.length - 1], { recursive: true });
 `);
