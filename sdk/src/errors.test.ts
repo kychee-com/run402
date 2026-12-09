@@ -500,6 +500,15 @@ describe("Run402Error.toJSON", () => {
     assert.equal(json["rolledBack"], true);
     assert.equal(json["retryable"], false);
   });
+
+  it("Run402DeployError leaves rolledBack out when nothing reported it, and keeps a reported false", () => {
+    const silent = new Run402DeployError("migration failed", { code: "MIGRATION_FAILED", context: "applying migration" });
+    assert.equal(silent.rolledBack, undefined);
+    assert.equal("rolledBack" in silent.toJSON(), false);
+    const reported = new Run402DeployError("activation failed", { code: "ACTIVATION_FAILED", rolledBack: false, context: "activating" });
+    assert.equal(reported.rolledBack, false);
+    assert.equal(reported.toJSON()["rolledBack"], false);
+  });
 });
 
 // ─── quotaScope (v1.46 organization-pool denial discriminator) ───────────────

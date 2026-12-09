@@ -1177,6 +1177,20 @@ describe("CLI SDK error reporting", () => {
     assert.equal(parsed.last_retry_code, "BASE_RELEASE_CONFLICT");
   });
 
+  it("prints no rolled_back for a deploy error that reported none", async () => {
+    const { Run402DeployError } = await import("./cli/sdk/dist/index.js");
+    const parsed = await reportAndParse(new Run402DeployError("Migration failed.", {
+      code: "MIGRATION_FAILED",
+      phase: "migrate",
+      retryable: false,
+      body: { message: "Migration failed.", code: "MIGRATION_FAILED", category: "deploy", mutation_state: "partial" },
+      context: "commit",
+    }));
+    assert.equal(parsed.code, "MIGRATION_FAILED");
+    assert.equal(parsed.mutation_state, "partial");
+    assert.equal("rolled_back" in parsed, false);
+  });
+
   it("keeps non-JSON body_preview behavior", async () => {
     const parsed = await reportAndParse({
       name: "ApiError",

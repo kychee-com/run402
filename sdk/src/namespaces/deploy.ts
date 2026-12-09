@@ -1257,7 +1257,7 @@ function withDeployRetryMetadata(
     planId: err.planId,
     fix: err.fix,
     logs: err.logs,
-    rolledBack: err.rolledBack,
+    ...(err.rolledBack !== undefined ? { rolledBack: err.rolledBack } : {}),
     attempts,
     maxRetries,
     lastRetryCode,
@@ -5031,6 +5031,13 @@ function translateGatewayError(
   const body = (gw as { source_body?: unknown }).source_body ?? gw;
   const fix = (gw.fix ?? details?.fix ?? null) as Run402DeployErrorFix | null;
   const logs = (gw.logs ?? arrayField(details, "logs") ?? null) as string[] | null;
+  // The platform sends `rolled_back` on some envelopes only. When it is
+  // absent, the canonical `mutation_state` can still say the deploy was
+  // rolled back; otherwise the value stays absent, never an invented `false`.
+  const rolledBack =
+    gw.rolled_back ??
+    booleanField(details, "rolled_back") ??
+    (gw.mutation_state === "rolled_back" ? true : undefined);
   return new Run402DeployError(gw.message ?? `Deploy failed: ${gw.code}`, {
     code: normalizedCode,
     phase: gw.phase ?? stringField(details, "phase") ?? phase,
@@ -5040,7 +5047,7 @@ function translateGatewayError(
     planId: pId,
     fix,
     logs,
-    rolledBack: gw.rolled_back ?? booleanField(details, "rolled_back") ?? false,
+    ...(rolledBack !== undefined ? { rolledBack } : {}),
     ...(status !== undefined && status !== null ? { status } : {}),
     body,
     context: phase,

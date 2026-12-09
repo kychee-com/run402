@@ -312,6 +312,29 @@ describe("handleDeploy deploy error formatting", () => {
     assert.deepEqual(e.next_actions.map((a) => a.type), ["edit_migration", "resume_deploy"]);
   });
 
+  it("states no rolled_back value the deploy error did not carry", async () => {
+    nextApplyImpl = async () => {
+      throw new Run402DeployError("Migration failed.", {
+        code: "MIGRATION_FAILED",
+        phase: "migrate",
+        retryable: false,
+        body: { message: "Migration failed.", code: "MIGRATION_FAILED", category: "deploy", mutation_state: "partial" },
+        context: "commit",
+      });
+    };
+
+    const result = await handleDeploy({
+      project_id: "prj_xxx",
+      database: { migrations: [{ id: "001_init", sql: "select 1" }] },
+    });
+    const text = result.content[0]!.text;
+
+    assert.equal(result.isError, true);
+    assert.ok(text.includes("Mutation state: partial"));
+    assert.doesNotMatch(text, /rolled[_ ]?back/i);
+    assert.doesNotMatch(JSON.stringify(result.structuredContent), /rolled_?back/i);
+  });
+
   it("passes the gateway's tier refusal through with its fix and next actions", async () => {
     const fix = { tier: "team", max_function_timeout_sec: 60, got_timeout_sec: 120 };
     const nextActions = [{

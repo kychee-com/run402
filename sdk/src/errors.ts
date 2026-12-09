@@ -709,7 +709,8 @@ export class Run402DeployError extends Run402Error {
   readonly planId: string | null;
   readonly fix: Run402DeployErrorFix | null;
   readonly logs: string[] | null;
-  readonly rolledBack: boolean;
+  /** Whether the platform rolled the failed deploy back. Present only when the platform reported it (or its `mutation_state` is `rolled_back`); absent means not reported, never `false`. */
+  readonly rolledBack?: boolean;
   readonly maxRetries?: number;
   readonly lastRetryCode?: Run402DeployErrorCode;
 
@@ -742,7 +743,7 @@ export class Run402DeployError extends Run402Error {
     this.planId = init.planId ?? null;
     this.fix = init.fix ?? null;
     this.logs = init.logs ?? null;
-    this.rolledBack = init.rolledBack ?? false;
+    if (init.rolledBack !== undefined) this.rolledBack = init.rolledBack;
     if (init.attempts !== undefined) this.attempts = init.attempts;
     if (init.maxRetries !== undefined) this.maxRetries = init.maxRetries;
     if (init.lastRetryCode !== undefined) this.lastRetryCode = init.lastRetryCode;
@@ -757,7 +758,7 @@ export class Run402DeployError extends Run402Error {
       planId: this.planId,
       fix: this.fix,
       logs: this.logs,
-      rolledBack: this.rolledBack,
+      ...(this.rolledBack !== undefined ? { rolledBack: this.rolledBack } : {}),
       retryable: this.retryable,
       attempts: this.attempts,
       maxRetries: this.maxRetries,

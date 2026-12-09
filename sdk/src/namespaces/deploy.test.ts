@@ -4850,6 +4850,40 @@ describe("Deploy.apply (gateway error translation)", () => {
     );
   });
 
+  it("reads rolledBack from the envelope, else from mutation_state, else leaves it out", async () => {
+    const thrown = async (error: Record<string, unknown>): Promise<Run402DeployError> => {
+      const w = makeWiring();
+      w.setHandler((req) => {
+        if (req.path === "/apply/v1/plans/plan_1/commit") return { operation_id: "op_1", status: "failed", error } as unknown as CommitResponse;
+        throw new Error(`unexpected ${req.path}`);
+      });
+      let caught: unknown;
+      await new Deploy(w.client).commit("plan_1").catch((err: unknown) => { caught = err; });
+      assert.ok(caught instanceof Run402DeployError);
+      return caught;
+    };
+    const base = { message: "Migration failed.", code: "MIGRATION_FAILED", category: "deploy", retryable: false };
+
+    // No rolled_back, canonical mutation_state says rolled back.
+    const derived = await thrown({ ...base, mutation_state: "rolled_back", details: { phase: "migrate" } });
+    assert.equal(derived.mutationState, "rolled_back");
+    assert.equal(derived.rolledBack, true);
+    assert.equal(derived.toJSON()["rolledBack"], true);
+
+    // Neither: the SDK does not invent a false.
+    const silent = await thrown({ ...base, details: { phase: "migrate" } });
+    assert.equal(silent.rolledBack, undefined);
+    assert.equal("rolledBack" in silent.toJSON(), false);
+
+    // A mutation_state that is not a rollback says nothing about rolledBack.
+    const partial = await thrown({ ...base, mutation_state: "partial" });
+    assert.equal(partial.rolledBack, undefined);
+
+    // What the platform reports wins, top level or in details.
+    assert.equal((await thrown({ ...base, rolled_back: false, mutation_state: "partial" })).rolledBack, false);
+    assert.equal((await thrown({ ...base, mutation_state: "none", details: { rolled_back: true } })).rolledBack, true);
+  });
+
   it("lets legacy top-level deploy fields win while canonical details fill gaps", async () => {
     const w = makeWiring();
     w.setHandler((req) => {
