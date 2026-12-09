@@ -346,7 +346,7 @@ CI error-code unions include binding errors (`invalid_route_scopes`, `nonce_repl
 
 ### `r.session`, `r.writeApproval`, `r.me`
 
-A person's **sign-in session** — distinct from the agent's per-wallet SIWX identity. There is one session class (wire token class `control_plane_session`), bound to the principal and graded by how it was minted: `browser` (the console), `loopback` (`run402 login`; full and step-up-able), or `device` (`run402 login --device`; read-only — every mutation answers `403 SESSION_READ_ONLY`). Every mint response carries `grade`, and `GET /agent/v1/whoami` reports `session: { grade, amr, amr_times } | null`.
+A person's **sign-in session** — distinct from the agent's per-wallet SIWX identity. There is one session class (wire token class `control_plane_session`), bound to the principal and graded by how it was minted: `browser` (the console), `loopback` (`run402 login`; full and step-up-able), or `device` (`run402 login --device`; read-only — every mutation answers `403 SESSION_READ_ONLY`, except that `sql` and `sqlBatch` run read-only and a write there answers `403 DATABASE_READ_ONLY`). Every mint response carries `grade`, and `GET /agent/v1/whoami` reports `session: { grade, amr, amr_times } | null`.
 
 The CLI mints it headlessly. The SDK exposes the isomorphic seams (the loopback server, PKCE, and polling loop live in the Node CLI):
 
