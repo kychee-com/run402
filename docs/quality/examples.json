@@ -1564,7 +1564,7 @@
     "line": 440,
     "language": "sql",
     "kind": "application-or-sdk",
-    "sha256": "e3e98edc2aa58dec10be245823283a6338114c7f50d7ee99e6aeb19c0f64840c",
+    "sha256": "e033094c6a9a9d7188ce3bcdd085693c8bd6abd97e9b2a4f30dd0600d005ca8c",
     "validation": "sdk-snippets"
   },
   {
@@ -1572,7 +1572,7 @@
     "line": 448,
     "language": "sql",
     "kind": "application-or-sdk",
-    "sha256": "7bc694f9177bfd6a720e2d14611c11b63951bae95f861ec042f01541e64013e7",
+    "sha256": "4ca9a335a4793d12ef5de1bb47cd19d2dedc2a65c52d550c65da7991f252560c",
     "validation": "sdk-snippets"
   },
   {

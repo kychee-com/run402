@@ -438,9 +438,9 @@ Built-in policies: `user_owns_rows` (rows where `owner_column = auth.uid()`), `g
 A `group_owns_rows` table compiles four permissive policies (SELECT, INSERT `WITH CHECK`, UPDATE, DELETE) over one predicate. With a `user_owns_rows` membership table the caller's groups are a subselect read as the caller (it sees only the caller's own membership rows, so no privileged helper is involved):
 
 ```sql
-"<group_column>" IN (SELECT m."<membership.group_column>" FROM "<membership.table>" m WHERE m."<membership.user_column>" = auth.uid())
-AND (current_setting('request.headers', true)::json->>'run402-group' IS NULL
-     OR "<group_column>"::text = current_setting('request.headers', true)::json->>'run402-group')
+"<group_column>" = ANY (ARRAY(SELECT m."<membership.group_column>" FROM "<membership.table>" m WHERE m."<membership.user_column>" = (SELECT auth.uid())))
+AND ((SELECT (NULLIF(current_setting('request.headers', true), '')::json->>'run402-group')) IS NULL
+     OR "<group_column>"::text = (SELECT (NULLIF(current_setting('request.headers', true), '')::json->>'run402-group')))
 ```
 
 A membership table may instead be declared `group_owns_rows` on its own `group_column` with `membership` naming itself, so members of a group see each other's memberships (the member list a group app shows on every page). A policy whose subselect read the table it protects would recurse, so the deploy creates a helper beside the table and the table's own policies, and every table naming it, read through it:
@@ -452,10 +452,10 @@ AS $body$ SELECT "<group_column>" FROM "<table>" WHERE "<user_column>" = $1 $bod
 REVOKE ALL ON FUNCTION "<table>_groups_of"(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "<table>_groups_of"(uuid) TO anon, authenticated;
 -- the predicate's membership half becomes:
-"<group_column>" IN (SELECT "<table>_groups_of"(auth.uid()))
+"<group_column>" = ANY (ARRAY(SELECT "<table>_groups_of"((SELECT auth.uid()))))
 ```
 
-The helper is owned by the project's own database role, is dropped when the table leaves the manifest or changes policy, and its grants are re-issued on every deploy. A member of a self-owned membership table reads every member of their groups and may insert, update or delete memberships of groups they already belong to (inviting a relative); the first membership of a new group is a service-key write, where a group is created anyway.
+Everything in the predicate that depends on the caller alone (the groups, `auth.uid()`, the header) sits in an uncorrelated subselect, so the database evaluates it once per statement, never once per row; `= ANY` over the array admits exactly the rows `IN` would and still uses the index on `group_column`. The helper is owned by the project's own database role, is dropped when the table leaves the manifest or changes policy, and its grants are re-issued on every deploy. A member of a self-owned membership table reads every member of their groups and may insert, update or delete memberships of groups they already belong to (inviting a relative); the first membership of a new group is a service-key write, where a group is created anyway.
 
 A `group_owns_rows` table may instead be read-only for members with `member_writes: false` (boolean, default `true`). The deploy then compiles only the SELECT policy, over the same predicate, with the same index and (on a self-owned membership table) the same helper; with row-level security forced and no permissive write policy, a member's `INSERT` is refused by the database (`42501`, `403 REST_PERMISSION_DENIED` naming `INSERT` and the table) and a member's `UPDATE` or `DELETE` touches no row, while the service key writes as always. This is the shape for a group's constitution: its membership table and the group's own row, which every member reads and only the app, acting for an admin behind `auth.requireRole` on the service key, changes:
 
