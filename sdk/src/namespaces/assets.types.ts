@@ -295,8 +295,10 @@ export interface AssetRef {
   };
 
   /** A video uploaded through a function-delegated upload that declared
-   *  `video`, once run402 prepared it: the web copy, poster and transcript,
-   *  each signed with `variant: "video_web" | "video_poster" | "video_transcript"`. */
+   *  `video`, once run402 prepared it: the web copy, poster, transcript and
+   *  stills manifest, each signed with
+   *  `variant: "video_web" | "video_poster" | "video_transcript" | "video_stills"`,
+   *  and one still with `variant: "video_still", index`. */
   video?: AssetVideo;
 
   // ---- v1.49+ SDK convenience fields --------------------------------------
@@ -727,13 +729,16 @@ export interface BlobLsResult {
 }
 
 /** What `assets.sign` can sign instead of the original: an encoded image
- *  variant, or one of a prepared video's outputs. */
-export const BLOB_SIGN_VARIANTS = ["thumb", "medium", "large", "display_jpeg", "video_web", "video_poster", "video_transcript"] as const;
+ *  variant, or one of a prepared video's outputs (`video_still` is one still,
+ *  named with `index`). */
+export const BLOB_SIGN_VARIANTS = [
+  "thumb", "medium", "large", "display_jpeg", "video_web", "video_poster", "video_transcript", "video_stills", "video_still",
+] as const;
 export type BlobSignVariant = (typeof BLOB_SIGN_VARIANTS)[number];
 
 /** One output of a prepared video (asset-video-processing). */
 export interface AssetVideoOutput {
-  kind: "video_web" | "video_poster" | "video_transcript";
+  kind: "video_web" | "video_poster" | "video_transcript" | "video_stills";
   content_type: string;
   size_bytes: number;
   sha256: string;
@@ -751,6 +756,13 @@ export interface AssetVideo {
   poster: AssetVideoOutput;
   /** `run402.transcript.v1` JSON in the spoken language; null when not declared. */
   transcript: AssetVideoOutput | null;
+  /** A sharp still of each moment the camera rested; null when not declared.
+   *  The manifest (`video_stills`) is `run402.stills.v1` JSON: `{ width,
+   *  height, scale, stills: [{ index, start_seconds, end_seconds,
+   *  sharpest_seconds, frames_stacked, width, height }] }`. Sign still `i`
+   *  (0 to `count - 1`) as `{ variant: "video_still", index: i }`, an
+   *  `image/jpeg`. */
+  stills: { count: number; manifest: AssetVideoOutput } | null;
 }
 
 export interface BlobSignOptions {
@@ -762,6 +774,9 @@ export interface BlobSignOptions {
    *  transcript. The URL answers with that object's own content type. A key
    *  without it answers 404 `RESOURCE_NOT_FOUND`. */
   variant?: BlobSignVariant;
+  /** With `variant: "video_still"` only: which still, 0 to
+   *  `video.stills.count - 1`. Anywhere else it is refused 400 naming `index`. */
+  index?: number;
 }
 
 export interface BlobSignResult {
@@ -774,6 +789,8 @@ export interface BlobSignResult {
   expires_in: number;
   /** The variant signed; absent when the original was. */
   variant?: BlobSignVariant;
+  /** The still signed, with `variant: "video_still"`. */
+  index?: number;
 }
 
 /** One URL to mint with `assets.signMany`: the original of `key`, or one of
@@ -781,6 +798,8 @@ export interface BlobSignResult {
 export interface BlobSignManyRequestItem {
   key: string;
   variant?: BlobSignVariant;
+  /** With `variant: "video_still"` only: which still. */
+  index?: number;
 }
 
 export interface BlobSignManyOptions {
@@ -793,14 +812,15 @@ export interface BlobSignItemError {
   /** `RESOURCE_NOT_FOUND` when the project has no such key or variant. */
   code: string;
   message: string;
-  /** `{ field: "key" }`, or `{ field: "variant", variant, available }`. */
+  /** `{ field: "key" }`, `{ field: "variant", variant, available }`, or for a
+   *  missing still `{ field: "index", variant: "video_still", index, still_count, available }`. */
   details?: Record<string, unknown>;
 }
 
 /** One answer of `assets.signMany`, in request order: `signed_url` or `error`. */
 export type BlobSignManyItem =
-  | { key: string; variant?: BlobSignVariant; signed_url: string; error?: undefined }
-  | { key: string; variant?: BlobSignVariant; signed_url?: undefined; error: BlobSignItemError };
+  | { key: string; variant?: BlobSignVariant; index?: number; signed_url: string; error?: undefined }
+  | { key: string; variant?: BlobSignVariant; index?: number; signed_url?: undefined; error: BlobSignItemError };
 
 export interface BlobSignManyResult {
   items: BlobSignManyItem[];

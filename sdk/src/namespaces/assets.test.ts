@@ -525,6 +525,16 @@ describe("blobs.sign", () => {
     assert.equal(result.variant, "medium");
   });
 
+  it("sends a still's index with video_still and returns the index signed", async () => {
+    const { fetch, calls } = mockFetch(() =>
+      json({ signed_url: "https://cdn.test/s", expires_at: "2026-04-24T00:00:00Z", expires_in: 3600, variant: "video_still", index: 3 }),
+    );
+    const sdk = makeSdk(fetch);
+    const result = await sdk.assets.sign("prj_known", "albums/page1.mp4", { variant: "video_still", index: 3 });
+    assert.deepEqual(JSON.parse(calls[0]!.body as string), { variant: "video_still", index: 3 });
+    assert.equal(result.index, 3);
+  });
+
   it("sends an unknown variant and surfaces the gateway's refusal", async () => {
     const { fetch, calls } = mockFetch(() => gateway400("VALIDATION_FAILED", "variant must be one of: thumb, medium, large"));
     const sdk = makeSdk(fetch);
@@ -573,6 +583,13 @@ describe("assets.signMany", () => {
       ttl_seconds: 600,
     });
     assert.deepEqual(result, answer);
+  });
+
+  it("passes a still's index on its item", async () => {
+    const { fetch, calls } = mockFetch(() => json({ items: [], expires_at: "2026-04-24T00:00:00Z", expires_in: 3600 }));
+    const sdk = makeSdk(fetch);
+    await sdk.assets.signMany("prj_known", [{ key: "albums/page1.mp4", variant: "video_still", index: 0 }]);
+    assert.deepEqual(JSON.parse(calls[0]!.body as string).items, [{ key: "albums/page1.mp4", variant: "video_still", index: 0 }]);
   });
 
   it("rejects a non-array or a keyless item locally", async () => {

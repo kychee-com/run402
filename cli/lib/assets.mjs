@@ -6,7 +6,7 @@
  *   run402 assets get <key> --output <file> [--project <project_id>]
  *   run402 assets ls [--project <project_id>] [--prefix <p>] [--limit <n>] [--cursor <c>]
  *   run402 assets rm <key> [--project <project_id>]
- *   run402 assets sign <key> [keys...] [--project <project_id>] [--ttl <seconds>] [--variant <kind>[,<kind>...]]
+ *   run402 assets sign <key> [keys...] [--project <project_id>] [--ttl <seconds>] [--variant <kind>[,<kind>...]] [--index <n>[,<n>...]]
  *
  * `put` delegates to `sdk.assets.put` (unified apply); the gateway never
  * carries upload bytes — PUTs go straight to S3 from the client.
@@ -59,7 +59,10 @@ Options:
   --ttl <seconds>     Signed-URL TTL (sign only; default 3600, min 60, max 604800)
   --variant <kinds>   Sign image variants or a prepared video's outputs instead
                       of the original (sign only; comma-separated thumb | medium |
-                      large | display_jpeg | video_web | video_poster | video_transcript)
+                      large | display_jpeg | video_web | video_poster |
+                      video_transcript | video_stills | video_still)
+  --index <n>         With --variant video_still: which stills (sign only;
+                      comma-separated, 0 to video.stills.count - 1)
 
 Examples:
   run402 assets put ./artifact.tgz --project prj_abc123
@@ -179,16 +182,21 @@ Options:
   --variant <kinds>   Sign an image's encoded variants instead of the
                       original: thumb | medium | large (WebP) or display_jpeg
                       (HEIC sources); or a prepared video's video_web |
-                      video_poster | video_transcript. Comma-separated for
-                      several. How a private image's variants are served.
+                      video_poster | video_transcript | video_stills (the
+                      stills manifest) | video_still (one still, with
+                      --index). Comma-separated for several. How a private
+                      image's variants are served.
+  --index <n>         With --variant video_still: which stills, 0 to the
+                      video's stills.count - 1. Comma-separated for several.
 
 Output:
   One key and at most one variant prints { signed_url, expires_at,
-  expires_in, variant? }. Several keys or variants are signed in one
+  expires_in, variant?, index? }. Several keys or variants are signed in one
   request (POST /storage/v1/blobs/sign, up to 1000 URLs, every key times
-  every variant) and print { items, expires_at, expires_in }: items in
-  order, each { key, variant?, signed_url } or { key, variant?, error }
-  for a key or variant the project lacks.
+  every variant, each still of --index) and print { items, expires_at,
+  expires_in }: items in order, each { key, variant?, index?, signed_url }
+  or { key, variant?, index?, error } for a key, variant or still the
+  project lacks.
 
   Each signed_url is a CloudFront link signed for that one object: any
   web page can read it, it answers Range requests, and deleting or
@@ -198,6 +206,7 @@ Examples:
   run402 assets sign reports/2025-q4.pdf --project prj_abc123 --ttl 600
   run402 assets sign family/photo.jpg --variant medium --ttl 3600
   run402 assets sign family/a.jpg family/b.jpg --variant thumb,medium,large
+  run402 assets sign albums/page1.mp4 --variant video_still --index 0,1,2
 `,
   diagnose: `run402 assets diagnose — Inspect the live CDN state for a public blob URL
 
@@ -235,7 +244,7 @@ function parseArgs(rawArgs) {
   const args = normalizeArgv(rawArgs);
   const valueFlags = [
     "--project", "--key", "--content-type", "--prefix",
-    "--limit", "--output", "-o", "--ttl", "--variant",
+    "--limit", "--output", "-o", "--ttl", "--variant", "--index",
     "--meta", "--exif-policy", "--sort", "--filter", "--cursor",
   ];
   assertKnownFlags(args, [
@@ -251,6 +260,7 @@ function parseArgs(rawArgs) {
     "-o",
     "--ttl",
     "--variant",
+    "--index",
     "--meta",
     "--exif-policy",
     "--sort",
@@ -276,6 +286,7 @@ function parseArgs(rawArgs) {
     else if (a === "--output" || a === "-o") out.output = args[++i];
     else if (a === "--ttl") out.ttl = parseIntegerArg("--ttl", args[++i]);
     else if (a === "--variant") out.variants = parseVariantFlag(args[++i]);
+    else if (a === "--index") out.indexes = parseIndexFlag(args[++i]);
     // Repeatable --meta key=value (number-coerce on pure digits,
     // comma-split into string[] when value contains ',', "true"/"false"
     // → boolean, else string). Multiple --meta flags accumulate into a
@@ -600,19 +611,26 @@ async function sign(argv) {
   if (opts.positional.length === 0) die("Key required");
   const keys = opts.positional;
   const variants = opts.variants ?? [undefined];
+  // --index multiplies the video_still items; with no video_still it rides every
+  // item, so the gateway refuses it by name rather than the CLI dropping it.
+  const indexes = opts.indexes ?? [undefined];
+  const takesIndex = (variant) => variant === "video_still" || !variants.includes("video_still");
+  const items = keys.flatMap((key) => variants.flatMap((variant) =>
+    (takesIndex(variant) ? indexes : [undefined]).map((index) => ({
+      key,
+      ...(variant !== undefined ? { variant } : {}),
+      ...(index !== undefined ? { index } : {}),
+    }))));
 
   try {
     // One URL keeps the single-key route and its shape; more go in one batch.
-    const data = keys.length === 1 && variants.length === 1
-      ? await getSdk().assets.sign(resolvedId, keys[0], {
+    const data = items.length === 1
+      ? await getSdk().assets.sign(resolvedId, items[0].key, {
         ttl_seconds: opts.ttl ?? undefined,
-        variant: variants[0],
+        variant: items[0].variant,
+        index: items[0].index,
       })
-      : await getSdk().assets.signMany(
-        resolvedId,
-        keys.flatMap((key) => variants.map((variant) => (variant ? { key, variant } : { key }))),
-        { ttl_seconds: opts.ttl ?? undefined },
-      );
+      : await getSdk().assets.signMany(resolvedId, items, { ttl_seconds: opts.ttl ?? undefined });
     console.log(JSON.stringify(data, null, 2));
   } catch (err) {
     reportSdkError(err);
@@ -633,6 +651,18 @@ function parseVariantFlag(value) {
     });
   }
   return [...new Set(kinds)];
+}
+
+function parseIndexFlag(value) {
+  const parts = typeof value === "string" ? value.split(",").map((v) => v.trim()).filter(Boolean) : [];
+  if (parts.length === 0 || parts.some((p) => !/^\d+$/.test(p))) {
+    fail({
+      code: "BAD_FLAG",
+      message: "--index requires a still number, or a comma-separated list of them",
+      details: { flag: "--index" },
+    });
+  }
+  return [...new Set(parts.map(Number))];
 }
 
 function guessContentType(key) {

@@ -857,7 +857,9 @@ export class Assets {
   }
 
   /** Generate a time-boxed signed GET URL for a blob, or for one of an
-   *  image's encoded variants with `variant`. Default TTL 1 hour, max 7 days.
+   *  image's encoded variants or a prepared video's outputs with `variant`
+   *  (one still: `variant: "video_still"` with its `index`). Default TTL 1
+   *  hour, max 7 days.
    *  The URL is a CloudFront link signed for that one object: any origin can
    *  read it (WebGL, canvas, `fetch`), it answers `Range` with 206, viewers
    *  of the same blob share the edge cache, and deleting or overwriting the
@@ -866,6 +868,7 @@ export class Assets {
     const body: Record<string, unknown> = {};
     if (opts.ttl_seconds !== undefined) body.ttl_seconds = opts.ttl_seconds;
     if (opts.variant !== undefined) body.variant = opts.variant;
+    if (opts.index !== undefined) body.index = opts.index;
 
     return this.client.request<BlobSignResult>(
       `${storagePath(projectId, "signing blob URL")}/blob/${encodeKey(key)}/sign`,
@@ -880,7 +883,7 @@ export class Assets {
 
   /** Generate signed GET URLs (the CDN links `sign` returns) for many keys
    *  and variants in one request
-   *  (`POST /projects/v1/:project_id/storage/blobs/sign`): 1 to 1000 `{ key, variant? }` items,
+   *  (`POST /projects/v1/:project_id/storage/blobs/sign`): 1 to 1000 `{ key, variant?, index? }` items,
    *  answered in order, each with `signed_url` or with `error`
    *  (`RESOURCE_NOT_FOUND`) for a key or variant the project lacks. One
    *  `ttl_seconds` covers every URL. */
@@ -899,8 +902,12 @@ export class Assets {
         // local-check: argument — item key wrong type
         throw new LocalError(`items[${i}].key must be a non-empty string`, context);
       }
-      if (item.variant === undefined) return { key: item.key };
-      return { key: item.key, variant: item.variant };
+      if (item.variant === undefined && item.index === undefined) return { key: item.key };
+      return {
+        key: item.key,
+        ...(item.variant !== undefined ? { variant: item.variant } : {}),
+        ...(item.index !== undefined ? { index: item.index } : {}),
+      };
     });
 
     const body: Record<string, unknown> = { items: wireItems };

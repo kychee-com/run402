@@ -3714,6 +3714,22 @@ describe("CLI e2e happy path", () => {
     assert.equal(out.items[0].signed_url, "https://s3.test/family/a.jpg/thumb");
   });
 
+  it("blob sign --index signs each still of a video in one request", async () => {
+    const { run } = await import("./cli/lib/assets.mjs");
+    captureStart();
+    try {
+      await run("sign", ["albums/page1.mp4", "--variant", "video_still,video_stills", "--index", "0,2", "--project", "prj_test123"]);
+    } finally {
+      captureStop();
+    }
+    const out = JSON.parse(capturedStdout());
+    assert.deepEqual(out.items.map((i) => [i.variant, i.index]), [
+      ["video_still", 0],
+      ["video_still", 2],
+      ["video_stills", undefined],
+    ]);
+  });
+
   it("blob ls errors cleanly when no project and no active project (GH-40)", async () => {
     const { run } = await import("./cli/lib/assets.mjs");
     const { setActiveProjectId, clearActiveProjectId } = await import("./cli/core-dist/keystore.js");
