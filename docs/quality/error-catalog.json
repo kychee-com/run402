@@ -635,6 +635,10 @@
         },
         {
           "owner": "public",
+          "source": "cli/lib/ai.mjs"
+        },
+        {
+          "owner": "public",
           "source": "cli/lib/approve.mjs"
         },
         {

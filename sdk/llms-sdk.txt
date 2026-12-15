@@ -3095,9 +3095,23 @@ Private keys never leave AWS KMS. **$0.04/day rental + $0.000005/call.** Signer 
 ```
 translate(projectId, opts: { text, to, from?, context? }): Promise<TranslateResult>
 moderate(projectId, text): Promise<ModerateResult>
+transcribe(projectId, opts: { key, languages? }): Promise<TranscribeResult> // $0.0002 per started second from the allowance
 usage(projectId): Promise<AiUsageResult>
 generateImage(opts: { prompt, aspect?, orgId? }): Promise<GenerateImageResult> // $0.03 via x402 / MPP, no projectId
 ```
+
+`transcribe` reads an audio asset already in the project (upload it with
+`r.assets.put`; up to 25 MB and 10 minutes) and returns `{ key, sha256, text,
+transcript, reused, charged_usd_micros }`, where `transcript` is
+`{ language, language_detected, duration_seconds, segments: [{ start_seconds,
+end_seconds, text }] }`. `languages` (at most 5 two-letter codes, most likely
+first) names what the speaker may use; omitted, the language is detected. The
+transcript is kept for the recording's bytes: asking again answers
+`reused: true` and charges nothing. `409 TRANSCRIPTION_IN_PROGRESS` means
+another call is transcribing the same bytes; retry after `Retry-After`. It
+authenticates as the caller's principal (developer, or a `deploy` grant or
+grant key), else the project's cached service key (`projectAuth: "service_key"`
+asks for the key).
 
 On the `lightning` rail, `generateImage` pays the x402 `exact` scheme on
 Bitcoin Lightning when the gateway offers it (an `lnbtc:` entry in the 402,

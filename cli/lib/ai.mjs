@@ -3,7 +3,7 @@ import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
 import { assertKnownFlags, flagValue, normalizeArgv, resolvePositionalProject, failUnknownSubcommand } from "./argparse.mjs";
 
-const HELP = `run402 ai — AI translation and moderation tools
+const HELP = `run402 ai — AI translation, moderation and transcription tools
 
 Usage:
   run402 ai <subcommand> [args...]
@@ -11,6 +11,7 @@ Usage:
 Subcommands:
   translate [project_id] <text> --to <lang> [--from <lang>] [--context <hint>]
   moderate  [project_id] <text>
+  transcribe [project_id] <key> [--language <code>]...
   usage     [project_id]
 
 Examples:
@@ -19,6 +20,8 @@ Examples:
   run402 ai translate prj_abc123 "Hello" --to ja --from en --context "formal business email"
   run402 ai moderate "content to check"                      # uses active project
   run402 ai moderate prj_abc123 "content to check"
+  run402 ai transcribe voice/note-1.ogg                      # uses active project
+  run402 ai transcribe prj_abc123 voice/note-1.ogg --language he --language en
   run402 ai usage                                            # uses active project
   run402 ai usage prj_abc123
 
@@ -28,6 +31,8 @@ Notes:
     positional that doesn't is treated as the next argument instead.
   - translate requires the AI Translation add-on on the project
   - moderate is free for all projects
+  - transcribe reads an audio asset already uploaded to the project and
+    charges $0.0002 per started second from the organization's allowance
   - usage shows translation word quota for the current billing period
 `;
 
@@ -80,6 +85,37 @@ Notes:
 Examples:
   run402 ai moderate "content to check"          # uses active project
   run402 ai moderate prj_abc123 "content to check"
+`,
+  transcribe: `run402 ai transcribe — Turn a stored recording into text
+
+Usage:
+  run402 ai transcribe [project_id] <key> [--language <code>]...
+
+Arguments:
+  [project_id]        Project ID (defaults to the active project if omitted).
+                      Project IDs start with 'prj_'; any first positional that
+                      doesn't is treated as the <key> argument instead.
+  <key>               Key of an audio asset already in the project
+                      (upload it first with 'run402 assets put')
+
+Options:
+  --language <code>   A two-letter language the speaker may use (repeatable,
+                      at most 5, most likely first). Omit to detect.
+  --project <project_id>      Project ID (alternative to the positional argument)
+
+Notes:
+  - Accepts audio up to 25 MB and 10 minutes (Ogg/Opus, WebM, MP4/M4A, MP3,
+    WAV, FLAC). Prints { key, sha256, text, transcript, reused, charged_usd_micros }.
+  - Charges $0.0002 per started second from the organization's allowance;
+    asking again for the same recording reuses the transcript and charges
+    nothing.
+  - Runs as your own identity (a developer of the project's organization, or
+    a deploy grant); the global --use-service-key sends the project's cached
+    service key instead.
+
+Examples:
+  run402 ai transcribe voice/note-1.ogg                      # uses active project
+  run402 ai transcribe prj_abc123 voice/note-1.ogg --language he --language en
 `,
   usage: `run402 ai usage — Show AI translation word usage for the current billing cycle
 
@@ -200,6 +236,61 @@ async function moderate(args) {
   }
 }
 
+const TRANSCRIBE_VALUE_FLAGS = ["--language", "--project"];
+
+async function transcribe(args) {
+  args = normalizeArgv(args);
+  assertKnownFlags(args, TRANSCRIBE_VALUE_FLAGS, TRANSCRIBE_VALUE_FLAGS);
+
+  const projectOpt = flagValue(args, "--project");
+  let projectId;
+  let rest;
+  if (projectOpt) {
+    projectId = resolveProjectId(projectOpt);
+    rest = args;
+  } else {
+    ({ projectId, rest } = resolvePositionalProject(args, {
+      valueFlags: TRANSCRIBE_VALUE_FLAGS,
+    }));
+  }
+
+  let key = null;
+  const languages = [];
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg === "--language") {
+      const value = rest[i + 1];
+      if (value === undefined || (typeof value === "string" && value.startsWith("--"))) {
+        fail({ code: "BAD_FLAG", message: "--language requires a value", details: { flag: "--language" } });
+      }
+      languages.push(value);
+      i++;
+      continue;
+    }
+    if (TRANSCRIBE_VALUE_FLAGS.includes(arg)) { i++; continue; }
+    if (typeof arg === "string" && arg.startsWith("--")) continue;
+    if (key === null) key = arg;
+  }
+
+  if (!key) {
+    fail({
+      code: "BAD_USAGE",
+      message: "Asset key required.",
+      hint: "run402 ai transcribe [project_id] <key> [--language <code>]",
+    });
+  }
+
+  try {
+    const data = await getSdk().ai.transcribe(projectId, {
+      key,
+      languages: languages.length > 0 ? languages : undefined,
+    });
+    console.log(JSON.stringify(data));
+  } catch (err) {
+    reportSdkError(err);
+  }
+}
+
 async function usage(args) {
   args = normalizeArgv(args);
   assertKnownFlags(args, MODERATE_VALUE_FLAGS, MODERATE_VALUE_FLAGS);
@@ -228,6 +319,7 @@ export async function run(sub, args) {
   switch (sub) {
     case "translate": await translate(args); break;
     case "moderate":  await moderate(args); break;
+    case "transcribe": await transcribe(args); break;
     case "usage":     await usage(args); break;
     default:
       failUnknownSubcommand("ai", sub);

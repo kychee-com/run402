@@ -65,6 +65,8 @@ import type {
   GenerateImageOptions,
   GenerateImageResult,
   ModerateResult,
+  TranscribeOptions,
+  TranscribeResult,
   TranslateOptions,
   TranslateResult,
 } from "./namespaces/ai.js";
@@ -496,6 +498,9 @@ class ScopedAi {
   }
   moderate(text: string): Promise<ModerateResult> {
     return this.parent.ai.moderate(this.projectId, text);
+  }
+  transcribe(opts: TranscribeOptions): Promise<TranscribeResult> {
+    return this.parent.ai.transcribe(this.projectId, opts);
   }
   usage(): Promise<AiUsageResult> {
     return this.parent.ai.usage(this.projectId);

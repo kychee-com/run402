@@ -618,6 +618,7 @@ const SURFACE: Capability[] = [
   // ── AI ──────────────────────────────────────────────────────────────────
   { id: "ai_translate",    endpoint: "POST /ai/v1/translate",      cli: "ai:translate",  openclaw: "ai:translate" },
   { id: "ai_moderate",     endpoint: "POST /ai/v1/moderate",       cli: "ai:moderate",   openclaw: "ai:moderate" },
+  { id: "ai_transcribe",   endpoint: "POST /projects/v1/:project_id/ai/transcribe",     cli: "ai:transcribe", openclaw: "ai:transcribe" },
   { id: "ai_usage",        endpoint: "GET /ai/v1/usage",           cli: "ai:usage",      openclaw: "ai:usage" },
 
   // ── Messaging & agent contact ──────────────────────────────────────────
@@ -1290,6 +1291,7 @@ const SDK_BY_CAPABILITY: Record<string, string | null> = {
   generate_image: "ai.generateImage",
   ai_translate: "ai.translate",
   ai_moderate: "ai.moderate",
+  ai_transcribe: "ai.transcribe",
   ai_usage: "ai.usage",
 
   // Email

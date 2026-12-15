@@ -245,3 +245,51 @@ describe("ai.generateImage — ORGANIZATION_SELECTION_REQUIRED", () => {
     assert.equal(calls.length, 1);
   });
 });
+
+describe("ai.transcribe", () => {
+  it("posts the key and languages to the project's route as the caller's own principal", async () => {
+    const calls: Array<{ input: unknown; init?: RequestInit }> = [];
+    const answer = { key: "voice/a.webm", sha256: "ab", text: "shalom", transcript: { schema: "run402.transcript.v1" }, reused: false, charged_usd_micros: 3000 };
+    const sdk = makeSdkWithContext(async (input, init) => {
+      calls.push({ input, init });
+      return new Response(JSON.stringify(answer), { headers: { "content-type": "application/json" } });
+    }, { projects: { prj_voice: { anon_key: "anon", service_key: "svc_voice" } } });
+
+    const out = await sdk.ai.transcribe("prj_voice", { key: "voice/a.webm", languages: ["he"] });
+
+    assert.equal(String(calls[0]!.input), "https://api.example.test/projects/v1/prj_voice/ai/transcribe");
+    assert.equal(calls[0]!.init!.method, "POST");
+    assert.equal(new Headers(calls[0]!.init!.headers).get("sign-in-with-x"), "test-siwx");
+    assert.deepEqual(JSON.parse(calls[0]!.init!.body as string), { key: "voice/a.webm", languages: ["he"] });
+    assert.deepEqual(out, answer);
+  });
+
+  it("sends the cached service key when asked to", async () => {
+    const calls: Array<{ init?: RequestInit }> = [];
+    const credentials: CredentialsProvider = {
+      async getAuth() { return { "SIGN-IN-WITH-X": "test-siwx" }; },
+      async getProjectCredentials(id: string) { return id === "prj_voice" ? { anon_key: "anon", service_key: "svc_voice" } : null; },
+    };
+    const sdk = new Run402({
+      apiBase: "https://api.example.test",
+      credentials,
+      projectAuth: "service_key",
+      fetch: async (_input, init) => {
+        calls.push({ init });
+        return new Response("{}", { headers: { "content-type": "application/json" } });
+      },
+    });
+    await sdk.ai.transcribe("prj_voice", { key: "voice/a.ogg" });
+    assert.equal(new Headers(calls[0]!.init!.headers).get("authorization"), "Bearer svc_voice");
+  });
+
+  it("sends no languages when none are given", async () => {
+    const calls: Array<{ init?: RequestInit }> = [];
+    const sdk = makeSdkWithContext(async (_input, init) => {
+      calls.push({ init });
+      return new Response("{}", { headers: { "content-type": "application/json" } });
+    }, { projects: { prj_voice: { anon_key: "anon", service_key: "svc_voice" } } });
+    await sdk.ai.transcribe("prj_voice", { key: "voice/a.ogg" });
+    assert.deepEqual(bodiesOf(calls), [{ key: "voice/a.ogg" }]);
+  });
+});

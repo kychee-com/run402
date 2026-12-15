@@ -7,6 +7,7 @@ import type { Client, PaymentSettlement } from "../kernel.js";
 import { ApiError, LocalError, isRun402Error } from "../errors.js";
 import type { NextAction, Run402Error } from "../errors.js";
 import { requireProjectCredentials } from "../project-credentials.js";
+import { projectIdPathSegment } from "../project-id.js";
 
 export interface TranslateOptions {
   text: string;
@@ -35,6 +36,42 @@ export interface AiUsageResult {
     remaining_words: number;
     billing_cycle_start: string;
   };
+}
+
+export interface TranscribeOptions {
+  /** The key of an asset of the project holding a sound recording (`audio/*`, at most 25 MB and 600 s). */
+  key: string;
+  /** ISO 639-1 codes the recording may be in, the likeliest first (at most five). Omit to detect. */
+  languages?: string[];
+}
+
+export interface TranscriptSegment {
+  start_seconds: number;
+  end_seconds: number;
+  text: string;
+}
+
+/** `run402.transcript.v1`, the form a prepared video's transcript has too. */
+export interface Transcript {
+  schema: "run402.transcript.v1";
+  language: string | null;
+  language_detected: boolean;
+  model: string;
+  duration_seconds: number;
+  segments: TranscriptSegment[];
+}
+
+export interface TranscribeResult {
+  key: string;
+  /** Hex SHA-256 of the recording's bytes: the transcript belongs to them. */
+  sha256: string;
+  /** The segments' words joined; empty when the recording holds no speech. */
+  text: string;
+  transcript: Transcript;
+  /** True when a transcript kept for these bytes answered: no provider was called and nothing charged. */
+  reused: boolean;
+  /** What this call debited from the organization's allowance. */
+  charged_usd_micros: number;
 }
 
 export type ImageAspect = "square" | "landscape" | "portrait";
@@ -117,6 +154,32 @@ export class Ai {
       headers: { Authorization: `Bearer ${project.service_key}` },
       body: { text },
       context: "moderating content",
+    });
+  }
+
+  /**
+   * The words in a recording the project stores (`POST /projects/v1/:project_id/ai/transcribe`).
+   * $0.0002 a second from the organization's allowance; nothing when the bytes
+   * already have a transcript (`reused: true`). Authorized as the caller's
+   * own principal (developer, or a `deploy` grant or grant key), else the
+   * project's cached service key.
+   */
+  async transcribe(projectId: string, opts: TranscribeOptions): Promise<TranscribeResult> {
+    const segment = projectIdPathSegment(projectId, {
+      method: "ai.transcribe",
+      argument: "projectId",
+      usage: 'r.ai.transcribe("prj_…", { key }) (or r.project("prj_…").ai.transcribe({ key }))',
+      context: "transcribing a recording",
+    });
+
+    const body: Record<string, unknown> = { key: opts.key };
+    if (opts.languages !== undefined) body.languages = opts.languages;
+
+    return this.client.request<TranscribeResult>(`/projects/v1/${segment}/ai/transcribe`, {
+      method: "POST",
+      body,
+      projectKeyFallback: projectId,
+      context: "transcribing a recording",
     });
   }
 

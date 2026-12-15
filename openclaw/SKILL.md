@@ -1363,10 +1363,11 @@ $0.03 per image. Aspects: `square`, `landscape`, `portrait`. Without `--output`,
 ```bash
 run402 ai translate <project_id> "Hello world" --to es --context "marketing tagline"
 run402 ai moderate  <project_id> "<text>"
+run402 ai transcribe <project_id> <key> --language he --language en
 run402 ai usage     <project_id>
 ```
 
-Translation requires the AI Translation add-on on the project. Moderation is free.
+Translation requires the AI Translation add-on on the project. Moderation is free. Transcription reads an audio asset already in the project (up to 25 MB and 10 minutes), returns the text with timed segments and the language heard, and costs $0.0002 per started second from the allowance; the same recording again reuses its transcript and costs nothing.
 
 ## Apps marketplace
 
