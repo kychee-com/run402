@@ -25,8 +25,12 @@
  * fences each write. `list --status` filters by it.
  */
 
-import { resolveProjectId } from "./config.mjs";
+import { existsSync } from "node:fs";
+import { API, getProject, resolveProjectId, walletFile } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
+import { githubActionsCredentials, grantKeyFromEnv } from "#sdk/node";
+import { loadLiveControlPlaneSession } from "../core-dist/control-plane-session.js";
+import { hasGithubActionsOidcEnv } from "./ci-env.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
 import {
   assertKnownFlags,
@@ -144,6 +148,10 @@ Auth:
   The addressed project's own service_key when it is cached locally; otherwise
   your wallet / session / grant key, which the gateway authorizes with
   project.read for the reads and project.deploy for resolve / ignore / reopen.
+  In a GitHub Actions job with "permissions: id-token: write" and none of
+  those, list / get / --watch read with a CI session traded for the job's
+  OIDC token, as "run402 deploy" does: the watch after a deploy needs no
+  stored credential. A CI session cannot resolve / ignore / reopen.
   An org member or teammate agent needs no project key. A key for project A
   addressing project B's errors gets 403 (never a 404 that leaks existence).
   The reads are never lifecycle-gated; the status actions are.
@@ -183,6 +191,25 @@ export async function run(sub, args = []) {
     default:
       failUnknownSubcommand("errors", sub);
   }
+}
+
+/**
+ * The client for a read (list, get, watch). A GitHub Actions job that may ask
+ * for an OIDC token and holds no other credential (no grant key, wallet,
+ * sign-in session or cached key for the project) reads with a CI session
+ * traded for that token, the way `run402 deploy` authenticates there: the
+ * gateway lets a CI session read its own project's errors, so the
+ * `watch_errors` command a deploy hands a CI job runs keyless. Any credential
+ * already on the machine keeps its place.
+ */
+function readSdk(projectId) {
+  const keyless = hasGithubActionsOidcEnv()
+    && !grantKeyFromEnv()
+    && !existsSync(walletFile())
+    && !loadLiveControlPlaneSession()
+    && !getProject(projectId)?.service_key;
+  if (!keyless) return getSdk();
+  return getSdk({ credentials: githubActionsCredentials({ projectId, apiBase: API }), disablePaidFetch: true });
 }
 
 /** `errors resolve|ignore|reopen <fingerprint_id>`: one SDK call, the API response printed as received. */
@@ -277,7 +304,7 @@ async function runErrors(mode, args) {
     const projectId = resolveProjectId(project);
     let detail;
     try {
-      detail = await getSdk().errors.get(projectId, fingerprintId);
+      detail = await readSdk(projectId).errors.get(projectId, fingerprintId);
     } catch (err) {
       reportSdkError(err);
       return;
@@ -372,7 +399,7 @@ async function runErrors(mode, args) {
   // ---- Single-shot list ----------------------------------------------------
   let page;
   try {
-    page = await getSdk().errors.list(projectId, opts);
+    page = await readSdk(projectId).errors.list(projectId, opts);
   } catch (err) {
     // Under the gate, an error means the verdict is UNKNOWN (exit 2), never a
     // clean/dirty verdict.
@@ -416,7 +443,7 @@ async function runWatch({ projectId, newIn, durationMs, intervalMs, failOnNew, h
 
   let result;
   try {
-    result = await getSdk().errors.watch(projectId, {
+    result = await readSdk(projectId).errors.watch(projectId, {
       newIn,
       durationMs,
       intervalMs,

@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { Run402 } from "../index.js";
+import { Run402, createCiSessionCredentials } from "../index.js";
 import { ApiError, LocalError, ProjectCredentialNotFound } from "../errors.js";
 import { FunctionRunTerminalError, classifyFunctionLogLine } from "./functions.js";
 import type { CredentialsProvider } from "../credentials.js";
@@ -483,6 +483,19 @@ describe("functions.invoke", () => {
 });
 
 describe("functions.logs", () => {
+  it("under CI session credentials, reads on the session's bearer, never an empty service key", async () => {
+    // A CI session names its project with no keys: the read must not go out as "Bearer " and nothing else.
+    const { fetch, calls } = mockFetch(() => json({ logs: [] }));
+    const sdk = new Run402({
+      apiBase: "https://api.example.test",
+      credentials: createCiSessionCredentials({ projectId: "prj_ci", accessToken: "ci.session.test" }),
+      fetch,
+    });
+    await sdk.functions.logs("prj_ci", "api");
+    const headers = Object.fromEntries(Object.entries(calls[0]!.headers).map(([k, v]) => [k.toLowerCase(), v]));
+    assert.equal(headers["authorization"], "Bearer ci.session.test");
+  });
+
   it("without a cached project key, reads on the principal credential (no service-key bearer)", async () => {
     // The agent a Buzz page addresses: an org member holding no project key.
     const { fetch, calls } = mockFetch(() => json({ logs: [] }));

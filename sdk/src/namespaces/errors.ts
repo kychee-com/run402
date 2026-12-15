@@ -121,11 +121,13 @@ function sleepRacingSignal(ms: number, signal?: AbortSignal): Promise<void> {
  * authorizes through `project.read`. That second path is how the agent a Buzz
  * page addresses runs `run402 errors list --project …` on a project it never
  * deployed: an org member or teammate holds no project key and does not need
- * one.
+ * one. A provider that names the project without a service key (a CI session
+ * does) is the second path too: the read carries its bearer, never an empty
+ * `apikey` with no credential beside it.
  */
 async function credentialFor(client: Client, projectId: string): Promise<{ headers?: Record<string, string>; withAuth: boolean }> {
   const keys = await client.getProjectCredentials(projectId);
-  return keys ? { headers: { apikey: keys.service_key }, withAuth: false } : { withAuth: true };
+  return keys?.service_key ? { headers: { apikey: keys.service_key }, withAuth: false } : { withAuth: true };
 }
 
 export class Errors {

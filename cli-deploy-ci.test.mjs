@@ -33,6 +33,7 @@ let calls = [];
 let stdout = [];
 let stderr = [];
 let runDeployV2;
+let runErrors;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -103,6 +104,19 @@ function mockFetch(input, init) {
       urls: { site: "https://ci.example.test" },
     }));
   }
+  if (url.startsWith(`${API}/projects/v1/prj_ci_env/errors`) && method === "GET") {
+    return Promise.resolve(json({
+      verdict: {
+        window: { since: "2026-12-14T00:00:00.000Z", until: "2026-12-15T00:00:00.000Z" },
+        compared_release_id: "rel_ci_test", baseline_release_id: "rel_before",
+        new_fingerprints: 0, recurring_fingerprints: 0, reopened_fingerprints: 0,
+        by_status: { open: 0, resolved: 0, ignored: 0 }, invocations_in_window: 40,
+        coverage: { full_fidelity_functions: 1, coarse_functions: 0 }, row_cap: { limit: 5000, at_cap: false },
+      },
+      errors: [],
+      has_more: false,
+    }));
+  }
   return Promise.resolve(new Response("Not Found", { status: 404 }));
 }
 
@@ -142,6 +156,7 @@ before(async () => {
   globalThis.fetch = mockFetch;
   process.exit = (code) => { throw new Error(`process.exit(${code})`); };
   ({ runDeployV2 } = await import("./cli/lib/deploy-v2.mjs"));
+  ({ run: runErrors } = await import("./cli/lib/errors.mjs"));
 });
 
 after(() => {
@@ -433,5 +448,48 @@ describe("deploy GitHub Actions OIDC", () => {
     assert.match(parsedStderr.hint, /route declarations/);
     assertTypedNextActions(parsedStderr.next_actions);
     assert.match(nextActionText(parsedStderr.next_actions), /--route-scope/);
+  });
+});
+
+describe("errors GitHub Actions OIDC", () => {
+  async function runGate() {
+    captureStart();
+    let threw = null;
+    try {
+      await runErrors("list", ["--project", "prj_ci_env", "--new-in", "rel_ci_test", "--fail-on-new"]);
+    } catch (err) {
+      threw = err;
+    } finally {
+      captureStop();
+    }
+    return threw;
+  }
+
+  it("a keyless job reads the release's errors with a CI session: no wallet, no project key", async () => {
+    process.env.GITHUB_ACTIONS = "true";
+    process.env.ACTIONS_ID_TOKEN_REQUEST_URL = OIDC_URL;
+    process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN = "github-request-token";
+
+    const threw = await runGate();
+    assert.equal(threw?.message, "process.exit(0)", stderr.join("\n"));
+
+    const exchange = calls.find((c) => c.url === `${API}/ci/v1/token-exchange`);
+    assert.ok(exchange, "the job's OIDC token is traded for a CI session");
+    assert.equal(exchange.body.project_id, "prj_ci_env");
+    const read = calls.find((c) => c.url.startsWith(`${API}/projects/v1/prj_ci_env/errors`));
+    assert.ok(read, "the errors read was made");
+    assert.match(read.url, /new_in=rel_ci_test/);
+    assert.equal(read.headers.authorization, "Bearer run402-ci-session");
+    assert.equal(read.headers.apikey, undefined, "no empty project key beside the bearer");
+    assert.equal(read.headers["sign-in-with-x"], undefined);
+    assert.equal(JSON.parse(stdout.join("\n")).verdict.new_fingerprints, 0);
+  });
+
+  it("outside GitHub Actions nothing is traded: the read goes out as the machine's own", async () => {
+    await runGate();
+    assert.equal(calls.some((c) => c.url === `${API}/ci/v1/token-exchange`), false);
+    assert.equal(calls.some((c) => c.url.startsWith(OIDC_URL)), false);
+    const read = calls.find((c) => c.url.startsWith(`${API}/projects/v1/prj_ci_env/errors`));
+    assert.notEqual(read?.headers.authorization, "Bearer run402-ci-session");
   });
 });

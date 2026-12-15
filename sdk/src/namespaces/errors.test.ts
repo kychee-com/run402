@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { Run402, isLocalError, isApiError, isUnauthorized } from "../index.js";
+import { Run402, createCiSessionCredentials, isLocalError, isApiError, isUnauthorized } from "../index.js";
 import type { CredentialsProvider, ProjectKeys } from "../credentials.js";
 
 interface FetchCall {
@@ -144,6 +144,27 @@ describe("errors.list", () => {
     for (const call of calls) {
       assert.equal(call.headers["apikey"], undefined, "no project key to send");
       assert.equal(call.headers["sign-in-with-x"], "test-siwx", "the principal signs the read");
+    }
+  });
+
+  it("under CI session credentials, reads on the session's bearer, never an empty project key", async () => {
+    // A CI session names its project with no keys ({ anon_key: "", service_key: "" }): the read must not
+    // go out with an empty apikey and no credential, the gateway reads errors by the CI bearer.
+    const { fetch, calls } = mockFetch((call) =>
+      jsonResponse(call.url.endsWith("/errors/fp_1") ? { fingerprint_id: "fp_1" } : CLEAN_PAGE));
+    const sdk = new Run402({
+      apiBase: "https://api.example.test",
+      credentials: createCiSessionCredentials({ projectId: "prj_1", accessToken: "ci.session.test" }),
+      fetch,
+    });
+    await sdk.errors.list("prj_1", { newIn: "rel_new" });
+    await sdk.errors.get("prj_1", "fp_1");
+    const watched = await sdk.errors.watch("prj_1", { newIn: "rel_new", durationMs: 0 });
+    assert.equal(watched.clean, true);
+    assert.ok(calls.length >= 3);
+    for (const call of calls) {
+      assert.equal(call.headers["apikey"], undefined, "no empty project key is sent");
+      assert.equal(call.headers["authorization"], "Bearer ci.session.test", "the CI session signs the read");
     }
   });
 

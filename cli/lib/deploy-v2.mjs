@@ -52,6 +52,7 @@ import { withAutoApprove } from "./sign-in.mjs";
 import { editRequestAction, nextAction, retryAction } from "./next-actions.mjs";
 import { createUpdateCheckScheduler, emitUpdateNotice } from "./update-check.mjs";
 import { sdkStats, printVerboseStats } from "./stats.mjs";
+import { hasGithubActionsOidcEnv } from "./ci-env.mjs";
 
 const DEPLOY_HELP = `run402 deploy — Deploy a release from a manifest (the unified deploy primitive)
 
@@ -1439,12 +1440,6 @@ async function deployCmd(args) {
 
 function isNonApplyingMode(mode) {
   return mode === "check" || mode === "printSpec" || mode === "printManifest" || mode === "plan";
-}
-
-function hasGithubActionsOidcEnv(env = process.env) {
-  return env.GITHUB_ACTIONS === "true" &&
-    Boolean(env.ACTIONS_ID_TOKEN_REQUEST_URL) &&
-    Boolean(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
 }
 
 function resolveCiProjectId(env = process.env) {
