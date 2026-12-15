@@ -146,6 +146,13 @@ export function clearActiveProjectId(projectId: string, path?: string, scope: Ac
       } else {
         delete state.active_projects[key];
       }
+    } else if (scoped?.previous_project_id === projectId && state.active_projects) {
+      // The removed project was the fallback, not the active one: forget it,
+      // or removing the active project later would fall back to it.
+      state.active_projects[key] = { ...scoped, previous_project_id: undefined };
+    }
+    if (state.previous_active_project_id === projectId) {
+      delete state.previous_active_project_id;
     }
     if (state.active_project_id === projectId) {
       if (state.previous_active_project_id && state.previous_active_project_id !== projectId) {

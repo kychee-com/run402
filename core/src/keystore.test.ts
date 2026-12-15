@@ -240,6 +240,25 @@ describe("core keystore", () => {
       clearActiveProjectId("prj_clear_me");
       assert.equal(getActiveProjectId(), undefined, "the correctly-scoped clear removes it");
     });
+
+    it("a removed project is never the fallback: clearing the previous project, then the active one, leaves no active project", () => {
+      // provision X, provision Y, `projects use X`: X is active and Y is the
+      // remembered previous project. Deleting Y and then X fell back to Y.
+      setActiveProjectId("prj_x");
+      setActiveProjectId("prj_y");
+      setActiveProjectId("prj_x");
+      clearActiveProjectId("prj_y");
+      assert.equal(getActiveProjectId(), "prj_x", "removing the previous project leaves the active one");
+      clearActiveProjectId("prj_x");
+      assert.equal(getActiveProjectId(), undefined, "no fallback to the removed prj_y");
+    });
+
+    it("removing the active project still falls back to a previous project that is alive", () => {
+      setActiveProjectId("prj_x");
+      setActiveProjectId("prj_y");
+      clearActiveProjectId("prj_y");
+      assert.equal(getActiveProjectId(), "prj_x");
+    });
   });
 
   it("handles corrupt JSON gracefully", () => {
@@ -324,7 +343,14 @@ describe("core keystore", () => {
     saveProject("prj_two", { anon_key: "a2", service_key: "s2" });
     setActiveProjectId("prj_two");
 
-    removeProject("prj_one");
+    // prj_one's keys leave the cache without a removal (another machine holds
+    // them, or the file was edited): the fallback reads no keys, so it still
+    // names prj_one. A project removed through `removeProject` is a different
+    // case: it is forgotten as the fallback (see "a removed project is never
+    // the fallback").
+    const store = loadKeyStore();
+    delete store.projects["prj_one"];
+    saveKeyStore(store);
     removeProject("prj_two");
 
     assert.equal(getActiveProjectId(), "prj_one");
