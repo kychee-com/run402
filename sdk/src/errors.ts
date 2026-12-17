@@ -844,6 +844,10 @@ export type NextActionType =
   // entry's `body` ({ product: "tier", tier }) returns a checkout_url for a
   // person to pay (TIER_FEATURE_REQUIRED on a custom-domain connect).
   | "create_checkout"
+  // A person creates the project's Google web client in Google Cloud Console
+  // (Google offers no API for it); the entry carries the console pages, the
+  // redirect URIs and the `run402 auth google-client set` command.
+  | "create_google_client"
   | "check_usage"
   | "resume_deploy"
   | "edit_request"

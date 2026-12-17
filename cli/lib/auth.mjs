@@ -40,6 +40,15 @@ Subcommands:
   apple-key rm [--project <project_id>]
     Remove the project's Sign in with Apple key.
 
+  google-client set (--json <file> | --client-id <id> --client-secret-file <file>) [--callback-host <host>] [--project <project_id>]
+    Give Run402 the project's own Google web client, so Google's sign-in screen shows your app's name and policy links.
+
+  google-client status [--project <project_id>]
+    Show web Google sign-in: the client's public fields, the redirect URIs to register, and the next step.
+
+  google-client rm [--project <project_id>]
+    Remove the project's Google client; web sign-in returns to Run402's shared client.
+
   passkey-register-options --token <bearer> --app-origin <origin> [--project <project_id>]
     Create WebAuthn registration options for the authenticated user.
 
@@ -76,6 +85,8 @@ Examples:
   run402 auth settings --preferred passkey --require-admin-passkey true
   run402 auth settings --apple-client-ids com.example.app
   run402 auth apple-key set --team-id ABCDE12345 --key-id KEY1234567 --p8 ./AuthKey_KEY1234567.p8
+  run402 auth google-client status
+  run402 auth google-client set --json ./client_secret.json --callback-host example.com
   run402 auth providers
   run402 auth scaffold-roles --roles operator,editor | jq -r .migration
 `;
@@ -141,6 +152,39 @@ so Run402 hears when a person stops using their Apple ID with the app.
 Examples:
   run402 auth apple-key set --team-id ABCDE12345 --key-id KEY1234567 --p8 ./AuthKey_KEY1234567.p8
   run402 auth apple-key status
+`,
+  "google-client": `run402 auth google-client — The project's own Google web client
+
+Usage:
+  run402 auth google-client set --json <file> [--callback-host <host>] [--project <project_id>]
+  run402 auth google-client set --client-id <id> --client-secret-file <file> [--callback-host <host>] [--project <project_id>]
+  run402 auth google-client status [--project <project_id>]
+  run402 auth google-client rm [--project <project_id>]
+
+Google's sign-in screen shows the name, logo and policy links of the Google
+OAuth client a sign-in runs through. Without a client of its own, a project's
+web Google sign-in runs through Run402's shared client, so people see Run402's
+name. With one set, web sign-in on the project's hosts runs through it and
+Google returns to https://<host>/auth/sign-in/oauth/google/callback on your
+own host. Members keep their accounts.
+
+Google offers no API that creates the client, so a person makes it once in
+Google Cloud Console. "status" prints the exact checklist (the console pages,
+the redirect URIs to enter, the domains to authorize); then "set --json" takes
+the JSON file Google downloads (web.client_id and web.client_secret). Run402
+checks the pair with Google before storing it, keeps the secret encrypted, and
+never returns it.
+
+--callback-host names one host of your organization that Google returns every
+sign-in to, so only its one redirect URI is registered however many hosts the
+project serves. Without it, each sign-in returns to its own host, and every
+host's URI must be registered. Local development (localhost) keeps using
+Run402's shared client.
+
+Examples:
+  run402 auth google-client status
+  run402 auth google-client set --json ./client_secret_123-abc.apps.googleusercontent.com.json --callback-host example.com
+  run402 auth google-client rm
 `,
   users: `run402 auth users — Read project auth users
 
@@ -588,6 +632,104 @@ async function appleKeyRemove(args) {
   }
 }
 
+async function googleClient(args) {
+  const [googleClientAction, ...rest] = Array.isArray(args) ? args : [];
+  if (googleClientAction === "set") return await googleClientSet(rest);
+  if (googleClientAction === "status") return await googleClientStatus(rest);
+  if (googleClientAction === "rm") return await googleClientRemove(rest);
+  failUnknownSubcommand("auth google-client", googleClientAction);
+}
+
+function readTextFile(path, hint) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (err) {
+    fail({ code: "FILE_NOT_FOUND", message: `Cannot read ${path}: ${err.message}`, hint });
+  }
+}
+
+/** web.client_id and web.client_secret from the JSON file Google Cloud Console downloads for a web client. */
+function googleClientFromJson(path) {
+  const text = readTextFile(path, "Pass the JSON file Google Cloud Console downloads for the web client: --json <file>.");
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    fail({ code: "BAD_USAGE", message: `${path} is not JSON`, hint: "Pass the client_secret_….json file Google Cloud Console downloads for the web client." });
+  }
+  const web = parsed && typeof parsed === "object" ? parsed.web : undefined;
+  if (!web || typeof web.client_id !== "string" || typeof web.client_secret !== "string") {
+    const kind = parsed && typeof parsed === "object" ? Object.keys(parsed)[0] : undefined;
+    fail({
+      code: "BAD_USAGE",
+      message: `${path} has no web.client_id and web.client_secret${kind ? ` (it describes a "${kind}" client)` : ""}`,
+      hint: "Create the client with application type \"Web application\" in Google Cloud Console, then download its JSON.",
+    });
+  }
+  return { clientId: web.client_id, clientSecret: web.client_secret };
+}
+
+async function googleClientSet(args) {
+  assertKnownFlags(
+    args,
+    ["--json", "--client-id", "--client-secret-file", "--callback-host", "--project", "--help", "-h"],
+    ["--json", "--client-id", "--client-secret-file", "--callback-host", "--project"],
+  );
+  const jsonPath = parseFlag(args, "--json");
+  const clientIdFlag = parseFlag(args, "--client-id");
+  const secretPath = parseFlag(args, "--client-secret-file");
+  const callbackHost = parseFlag(args, "--callback-host");
+  if (jsonPath && (clientIdFlag || secretPath)) {
+    fail({ code: "BAD_USAGE", message: "Pass either --json or --client-id with --client-secret-file, not both" });
+  }
+  let client;
+  if (jsonPath) {
+    client = googleClientFromJson(jsonPath);
+  } else {
+    if (!clientIdFlag || !secretPath) {
+      fail({
+        code: "BAD_USAGE",
+        message: "Missing the client: --json <file>, or --client-id <id> with --client-secret-file <file>",
+        hint: "run402 auth google-client status prints how to create the client in Google Cloud Console and download its JSON.",
+      });
+    }
+    const secret = readTextFile(secretPath, "Pass a file holding only the client secret: --client-secret-file <file>.").trim();
+    client = { clientId: clientIdFlag, clientSecret: secret };
+  }
+  const projectId = resolveProjectId(parseFlag(args, "--project"));
+  try {
+    const data = await getSdk().auth.setGoogleClient(projectId, {
+      ...client,
+      ...(callbackHost ? { callbackHost } : {}),
+    });
+    console.log(JSON.stringify({ project_id: projectId, ...data }));
+  } catch (err) {
+    reportSdkError(err);
+  }
+}
+
+async function googleClientStatus(args) {
+  assertKnownFlags(args, ["--project", "--help", "-h"], ["--project"]);
+  const projectId = resolveProjectId(parseFlag(args, "--project"));
+  try {
+    const data = await getSdk().auth.googleClientStatus(projectId);
+    console.log(JSON.stringify({ project_id: projectId, ...data }));
+  } catch (err) {
+    reportSdkError(err);
+  }
+}
+
+async function googleClientRemove(args) {
+  assertKnownFlags(args, ["--project", "--help", "-h"], ["--project"]);
+  const projectId = resolveProjectId(parseFlag(args, "--project"));
+  try {
+    const data = await getSdk().auth.removeGoogleClient(projectId);
+    console.log(JSON.stringify({ project_id: projectId, ...data }));
+  } catch (err) {
+    reportSdkError(err);
+  }
+}
+
 async function users(args) {
   const [usersAction, ...rest] = Array.isArray(args) ? args : [];
   if (usersAction === "get") return await getUser(rest);
@@ -980,6 +1122,7 @@ export async function run(sub, args) {
   }
   if (sub === "users") { await users(args); return; }
   if (sub === "apple-key") { await appleKey(args); return; }
+  if (sub === "google-client") { await googleClient(args); return; }
   const flagSpec = AUTH_FLAGS[sub];
   if (flagSpec) {
     assertKnownFlags(args, flagSpec.known, flagSpec.values);

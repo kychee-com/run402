@@ -41,6 +41,7 @@ const SAMPLE_ARGS: Record<SecretReturningMethod, unknown[]> = {
   "appRepos.createToken": [PROJECT, "notes", { access: "read" }],
   "appRepos.gitCredential": [PROJECT, "notes"],
   "auth.setAppleKey": [PROJECT, { teamId: "ABCDE12345", keyId: "KEY1234567", p8: "pem_secret" }],
+  "auth.setGoogleClient": [PROJECT, { clientId: "123-abc.apps.googleusercontent.com", clientSecret: "gocspx_secret" }],
   "grants.create": [PROJECT, { wallet: WALLET, capability: "deploy", key: {} }],
   "grants.createKey": [PROJECT, "grant_1", {}],
   "grants.rotateKey": [PROJECT, "key_1"],

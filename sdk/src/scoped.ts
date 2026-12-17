@@ -72,6 +72,9 @@ import type {
   AppleSignInKey,
   AppleSignInKeyInput,
   AppleSignInStatus,
+  GoogleClient,
+  GoogleClientInput,
+  GoogleClientStatus,
   AuthSettings,
   AuthSettingsResult,
   ActorTokenResult,
@@ -776,6 +779,18 @@ class ScopedAuth {
   /** Remove the project's Sign in with Apple key. */
   removeAppleKey(): Promise<{ removed: boolean }> {
     return this.parent.auth.removeAppleKey(this.projectId);
+  }
+
+  setGoogleClient(client: GoogleClientInput): Promise<GoogleClient> {
+    return this.parent.auth.setGoogleClient(this.projectId, client);
+  }
+
+  googleClientStatus(): Promise<GoogleClientStatus> {
+    return this.parent.auth.googleClientStatus(this.projectId);
+  }
+
+  removeGoogleClient(): Promise<{ removed: boolean }> {
+    return this.parent.auth.removeGoogleClient(this.projectId);
   }
   createPasskeyRegistrationOptions(opts: PasskeyRegistrationOptions): Promise<PasskeyOptionsResult> {
     return this.parent.auth.createPasskeyRegistrationOptions(this.projectId, opts);

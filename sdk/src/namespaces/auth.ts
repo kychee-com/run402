@@ -395,6 +395,46 @@ export interface AppleSignInStatus {
   next_actions?: unknown[];
 }
 
+/** The project's own Google web client: the ID and secret from Google Cloud Console's downloaded JSON (`web.client_id`, `web.client_secret`). */
+export interface GoogleClientInput {
+  clientId: string;
+  clientSecret: string;
+  /** A host serving a project of the same organization that Google returns every sign-in to; omit to use each sign-in's own host. */
+  callbackHost?: string;
+}
+
+/** The client's public fields after a set; the secret is never returned. */
+export interface GoogleClient {
+  client_id: string;
+  callback_host: string | null;
+  /** `false` when `callback_host` no longer serves a project of the organization (sign-in then uses Run402's shared client); `null` when none is set. */
+  callback_host_ok: boolean | null;
+  /** The exact URIs to register as Authorized redirect URIs on the client in Google Cloud Console. */
+  redirect_uris: string[];
+  set_at: string;
+  last_error: string | null;
+  last_error_at: string | null;
+  next_actions?: unknown[];
+}
+
+/** Web Google sign-in on a project: the client's public fields (each null when none is set) and the redirect URIs to register. */
+export interface GoogleClientStatus {
+  configured: boolean;
+  client_id: string | null;
+  callback_host: string | null;
+  callback_host_ok: boolean | null;
+  redirect_uris: string[];
+  set_at: string | null;
+  last_error: string | null;
+  last_error_at: string | null;
+  /** With no client set, a `create_google_client` action: the Google Cloud Console checklist and the CLI command. */
+  next_actions?: unknown[];
+}
+
+function googleClientPath(projectId: string): string {
+  return `/projects/v1/${encodeURIComponent(projectId)}/auth/providers/google`;
+}
+
 function appleKeyPath(projectId: string): string {
   return `/projects/v1/${encodeURIComponent(projectId)}/auth/providers/apple`;
 }
@@ -991,6 +1031,57 @@ export class Auth {
       method: "DELETE",
       projectKeyFallback: projectId,
       context: "removing the Sign in with Apple key",
+    });
+  }
+
+  /**
+   * Give Run402 the project's own Google web client, replacing any
+   * (`POST /projects/v1/:project_id/auth/providers/google`). Web Google
+   * sign-in then runs through it, so Google's screen shows the app's own name,
+   * logo and policy links. Run402 checks the pair with Google before storing
+   * it, holds the secret encrypted, and never returns it. It consumes a
+   * secret, so the MCP sandbox refuses it with `SECRET_REQUIRES_CLI` naming
+   * `run402 auth google-client set`.
+   */
+  async setGoogleClient(projectId: string, client: GoogleClientInput): Promise<GoogleClient> {
+    gateSecret(this.client, "auth.setGoogleClient", projectId);
+    // local-check: argument — setGoogleClient needs the projectId for its URL
+    if (!projectId) throw new LocalError("auth.setGoogleClient requires a projectId", "setting the Google client");
+    if (!client || typeof client.clientId !== "string" || typeof client.clientSecret !== "string") {
+      // local-check: argument — setGoogleClient needs { clientId, clientSecret } strings
+      throw new LocalError(
+        "auth.setGoogleClient requires { clientId, clientSecret } (web.client_id and web.client_secret of the downloaded JSON)",
+        "setting the Google client",
+      );
+    }
+    const body: Record<string, string> = { client_id: client.clientId, client_secret: client.clientSecret };
+    if (client.callbackHost !== undefined) body.callback_host = client.callbackHost;
+    return this.client.request<GoogleClient>(googleClientPath(projectId), {
+      method: "POST",
+      body,
+      projectKeyFallback: projectId,
+      context: "setting the Google client",
+    });
+  }
+
+  /** Web Google sign-in on a project: the client's public fields, the redirect URIs to register, and the next step. */
+  async googleClientStatus(projectId: string): Promise<GoogleClientStatus> {
+    // local-check: argument — googleClientStatus needs the projectId for its URL
+    if (!projectId) throw new LocalError("auth.googleClientStatus requires a projectId", "reading the Google client");
+    return this.client.request<GoogleClientStatus>(googleClientPath(projectId), {
+      projectKeyFallback: projectId,
+      context: "reading the Google client",
+    });
+  }
+
+  /** Remove the project's Google client; web sign-in returns to Run402's shared client. `{ removed: false }` when none was set. */
+  async removeGoogleClient(projectId: string): Promise<{ removed: boolean }> {
+    // local-check: argument — removeGoogleClient needs the projectId for its URL
+    if (!projectId) throw new LocalError("auth.removeGoogleClient requires a projectId", "removing the Google client");
+    return this.client.request<{ removed: boolean }>(googleClientPath(projectId), {
+      method: "DELETE",
+      projectKeyFallback: projectId,
+      context: "removing the Google client",
     });
   }
 

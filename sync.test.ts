@@ -117,6 +117,7 @@ function parseCliCommands(): string[] {
   for (const action of parseContractsTransferActions()) cmds.push(`contracts:transfers:${action}`);
   for (const action of parseAuthUsersActions()) cmds.push(`auth:users:${action}`);
   for (const action of parseAuthAppleKeyActions()) cmds.push(`auth:apple-key:${action}`);
+  for (const action of parseAuthGoogleClientActions()) cmds.push(`auth:google-client:${action}`);
   for (const [group, varName] of STRIPE_GROUPS) {
     for (const action of parseStripeGroupActions(varName)) cmds.push(`stripe:${group}:${action}`);
   }
@@ -166,6 +167,7 @@ function parseOpenClawCommands(): string[] {
   for (const action of parseContractsTransferActions()) cmds.push(`contracts:transfers:${action}`);
   for (const action of parseAuthUsersActions()) cmds.push(`auth:users:${action}`);
   for (const action of parseAuthAppleKeyActions()) cmds.push(`auth:apple-key:${action}`);
+  for (const action of parseAuthGoogleClientActions()) cmds.push(`auth:google-client:${action}`);
   for (const [group, varName] of STRIPE_GROUPS) {
     for (const action of parseStripeGroupActions(varName)) cmds.push(`stripe:${group}:${action}`);
   }
@@ -281,6 +283,18 @@ function parseAuthAppleKeyActions(): string[] {
   const src = readFileSync(filePath, "utf-8");
   const actions: string[] = [];
   const re = /appleKeyAction\s*===\s*"([\w-]+)"/g;
+  let m;
+  while ((m = re.exec(src))) actions.push(m[1]);
+  return [...new Set(actions)].sort();
+}
+
+// `auth google-client set|status|rm` dispatch on `googleClientAction` (project-google-client).
+function parseAuthGoogleClientActions(): string[] {
+  const filePath = join(__dirname, "cli/lib/auth.mjs");
+  if (!existsSync(filePath)) return [];
+  const src = readFileSync(filePath, "utf-8");
+  const actions: string[] = [];
+  const re = /googleClientAction\s*===\s*"([\w-]+)"/g;
   let m;
   while ((m = re.exec(src))) actions.push(m[1]);
   return [...new Set(actions)].sort();
@@ -845,6 +859,9 @@ const SURFACE: Capability[] = [
   { id: "auth_apple_key_set",    endpoint: "POST /projects/v1/:project_id/auth/providers/apple",   cli: "auth:apple-key:set",    openclaw: "auth:apple-key:set" },
   { id: "auth_apple_key_status", endpoint: "GET /projects/v1/:project_id/auth/providers/apple",    cli: "auth:apple-key:status", openclaw: "auth:apple-key:status" },
   { id: "auth_apple_key_remove", endpoint: "DELETE /projects/v1/:project_id/auth/providers/apple", cli: "auth:apple-key:rm",     openclaw: "auth:apple-key:rm" },
+  { id: "auth_google_client_set",    endpoint: "POST /projects/v1/:project_id/auth/providers/google",   cli: "auth:google-client:set",    openclaw: "auth:google-client:set" },
+  { id: "auth_google_client_status", endpoint: "GET /projects/v1/:project_id/auth/providers/google",    cli: "auth:google-client:status", openclaw: "auth:google-client:status" },
+  { id: "auth_google_client_remove", endpoint: "DELETE /projects/v1/:project_id/auth/providers/google", cli: "auth:google-client:rm",     openclaw: "auth:google-client:rm" },
   { id: "passkey_register_options", endpoint: "POST /auth/v1/passkeys/register/options", cli: "auth:passkey-register-options", openclaw: "auth:passkey-register-options" },
   { id: "passkey_register_verify",  endpoint: "POST /auth/v1/passkeys/register/verify",  cli: "auth:passkey-register-verify",  openclaw: "auth:passkey-register-verify" },
   { id: "passkey_login_options",    endpoint: "POST /auth/v1/passkeys/login/options",    cli: "auth:passkey-login-options",    openclaw: "auth:passkey-login-options" },
@@ -1444,6 +1461,9 @@ const SDK_BY_CAPABILITY: Record<string, string | null> = {
   auth_apple_key_set: "auth.setAppleKey",
   auth_apple_key_status: "auth.appleKeyStatus",
   auth_apple_key_remove: "auth.removeAppleKey",
+  auth_google_client_set: "auth.setGoogleClient",
+  auth_google_client_status: "auth.googleClientStatus",
+  auth_google_client_remove: "auth.removeGoogleClient",
   passkey_register_options: "auth.createPasskeyRegistrationOptions",
   passkey_register_verify: "auth.verifyPasskeyRegistration",
   passkey_login_options: "auth.createPasskeyLoginOptions",
