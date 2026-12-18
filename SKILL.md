@@ -1100,7 +1100,7 @@ The server auto-detects the action: no tier or expired → start; same tier acti
 | Lease | none (free tier) | 30 days | 30 days |
 | Storage | 250 MB | 1 GB | 10 GB |
 | API calls | 500K | 5M | 50M |
-| Functions | 5 | 25 | 100 |
+| Functions | 15 | 50 | 1500 |
 | Function timeout | 10s | 30s | 60s |
 | Function memory | 128 MB | 256 MB | 512 MB |
 | Secrets | 10 | 50 | 200 |
