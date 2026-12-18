@@ -42,7 +42,7 @@ import {
   type PaymentAttemptRecord,
   type PaymentAttemptStore,
 } from "./payment-attempts.js";
-import { mppChallenges, paymentOffers, type PaymentOffer } from "./payment-offers.js";
+import { mppChallenges, paymentOffers, type PaymentOffer } from "../payment-offers.js";
 import { PATH_USD, tempoChainById } from "./tempo.js";
 
 type FetchFn = typeof globalThis.fetch;

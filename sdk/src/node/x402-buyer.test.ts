@@ -509,7 +509,7 @@ describe("createX402BuyerFetch", () => {
         challenge_networks: ["solana:mainnet"],
         configured_rail: "x402",
         funds_moved: false,
-        offers: [{ protocol: "x402", method: "exact", network: "solana:mainnet" }],
+        offers: [{ protocol: "x402", method: "exact", network: "solana:mainnet", amount: "10000", asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", pay_to: "0xfeed000000000000000000000000000000000000" }],
         wallet_networks: ["eip155:8453"],
       });
       return true;
@@ -534,7 +534,7 @@ describe("createX402BuyerFetch", () => {
       assert.equal(error.code, "PAYMENT_NETWORK_UNSUPPORTED");
       assert.equal(error.fundsMoved, false);
       const details = error.details as Record<string, unknown>;
-      assert.deepEqual(details.offers, [{ protocol: "mpp", method: "tempo", intent: "charge", network: "eip155:4217" }]);
+      assert.deepEqual(details.offers, [{ protocol: "mpp", method: "tempo", intent: "charge", network: "eip155:4217", amount: "20000", asset: "0x20c0000000000000000000000000000000000000", pay_to: "0xfeed000000000000000000000000000000000000" }]);
       assert.equal(details.configured_rail, "x402");
       const body = error.body as { next_actions: Array<{ command?: string }> };
       assert.equal(body.next_actions[0]!.command, "run402 init mpp --switch-rail");

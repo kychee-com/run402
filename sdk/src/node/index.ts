@@ -1047,6 +1047,9 @@ export {
   validateCiRouteScope,
   validateCiSubjectMatch,
   withRetry,
+  paymentOffers,
+  siwxHeaders,
+  prepareSIWx,
 } from "../index.js";
 
 // mpp-lightning-over-nwc: the agent's Lightning wallet client and the rail's buyer.

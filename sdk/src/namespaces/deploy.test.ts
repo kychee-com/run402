@@ -1763,6 +1763,33 @@ describe("Deploy.apply (deploy commit lost to a transient failure)", () => {
       "the retry does not read the operation first");
   });
 
+  it("commit(planId, { wait: false }) answers the gateway's commit and reads no operation", async () => {
+    const w = makeWiring();
+    const calls = wire(w, () => ({ operation_id: "op_lost", status: "activating" }) satisfies CommitResponse, ["ready"]);
+    const answer = await new Deploy(w.client).commit("plan_lost", { project: "prj_test", wait: false });
+    assert.deepEqual(answer, { operation_id: "op_lost", status: "activating" });
+    assert.equal(calls.commits(), 1);
+    assert.equal(w.requests.filter((req) => req.path.startsWith("/apply/v1/operations/")).length, 0, "no operation is read");
+  });
+
+  it("commit(planId, { wait: false }) still re-sends a 502 and throws a refusal as a waiting commit does", async () => {
+    const w = makeWiring();
+    const calls = wire(w, (attempt) => {
+      if (attempt === 1) throw alb502();
+      return { operation_id: "op_lost", status: "activating" } satisfies CommitResponse;
+    }, ["ready"]);
+    assert.equal((await new Deploy(w.client).commit("plan_lost", { project: "prj_test", wait: false })).operation_id, "op_lost");
+    assert.equal(calls.commits(), 2);
+    const refused = makeWiring();
+    wire(refused, () => { throw alb502(); }, ["ready"]);
+    await assert.rejects(new Deploy(refused.client).commit("plan_lost", { project: "prj_test", wait: false }), (err: unknown) => {
+      assert.ok(err instanceof Run402DeployError);
+      assert.equal(err.phase, "commit");
+      assert.equal(err.status, 502);
+      return true;
+    });
+  });
+
   it("re-sends a Core commit answered 502, then commit_in_progress, until the stored result (kychee-com/run402#615)", async () => {
     const w = makeWiring();
     (w.client as { apiBase: string }).apiBase = "http://core.example:4020";

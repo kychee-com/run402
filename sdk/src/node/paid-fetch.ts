@@ -64,7 +64,7 @@ import {
 } from "./payment-attempts.js";
 
 import { sdkFetch } from "./http-dispatcher.js";
-import { paymentOffers, switchRailFor, type PaymentOffer, type PaymentRail } from "./payment-offers.js";
+import { paymentOffers, switchRailFor, type PaymentOffer, type PaymentRail } from "../payment-offers.js";
 import { resolveWalletAccount } from "./signers/index.js";
 import { PATH_USD, TEMPO_CHAINS, TEMPO_FEE_HEADROOM_USD_MICROS, tempoChainById, type TempoChain } from "./tempo.js";
 import { createMppPayExecutor } from "./mpp-pay-executor.js";

@@ -578,6 +578,16 @@ export type {
   PaymentAttemptMutationState,
 } from "./errors.js";
 export { withRetry } from "./retry.js";
+// A 402's offers, x402 and MPP, each with the amount, asset and payee its seller named
+export { paymentOffers, type PaymentOffer } from "./payment-offers.js";
+// SIGN-IN-WITH-X for a key the caller holds: the message and header the CLI makes, signed by the caller's signer
+export {
+  siwxHeaders,
+  prepareSIWx,
+  type PersonalMessageSigner,
+  type PreparedSIWx,
+  type SIWxAuthHeaders,
+} from "../core-dist/siwx.js";
 export { SECRET_RETURNING_METHODS } from "./secret-gate.js";
 export type { SecretGateEntry, SecretReturningMethod } from "./secret-gate.js";
 export type * from "./retry.js";

@@ -60,4 +60,35 @@ describe("isomorphic SDK entry", () => {
         .join("\n")}`,
     );
   });
+
+  it("imports from core only modules with no Node import and no Buffer", () => {
+    const CORE_SRC = join(SDK_SRC, "..", "..", "core", "src");
+    const files = walk(SDK_SRC).filter(
+      (f) => !f.startsWith(NODE_SUBPATH + "/") && !f.endsWith(".test.ts"),
+    );
+    const coreModules = new Set<string>();
+    for (const file of files) {
+      for (const m of readFileSync(file, "utf-8").matchAll(/from\s+["']\.\.\/core-dist\/([\w-]+)\.js["']/g)) {
+        coreModules.add(m[1]!);
+      }
+    }
+    assert.ok(coreModules.has("siwx"), "the root reaches core's SIWX builder");
+    const offenders: string[] = [];
+    for (const name of coreModules) {
+      const src = readFileSync(join(CORE_SRC, `${name}.ts`), "utf-8");
+      for (const [i, line] of src.split("\n").entries()) {
+        if (FORBIDDEN_MODULE_RE.test(line) || FORBIDDEN_BARE_RE.test(line) || /\bBuffer\./.test(line) || /from\s+["']\.\/(?!siwx)/.test(line)) {
+          offenders.push(`core/src/${name}.ts:${i + 1}: ${line.trim()}`);
+        }
+      }
+    }
+    assert.deepEqual(offenders, [], `The root's core imports must run outside Node:\n${offenders.join("\n")}`);
+  });
+
+  it("exports the offers parser and the SIWX builder from the root", async () => {
+    const root = await import("./index.js");
+    for (const name of ["paymentOffers", "siwxHeaders", "prepareSIWx"] as const) {
+      assert.equal(typeof root[name], "function", name);
+    }
+  });
 });

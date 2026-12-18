@@ -477,6 +477,31 @@ const r = new Run402({
 
 The `CredentialsProvider` interface has two required methods (`getAuth`, `getProjectCredentials`) plus optional ones for hosts that want full sticky-default behavior (`saveProject`, `updateProject`, `removeProject`, `setActiveProject`, `getActiveProject`, `getActiveOrg`, `readWallet`, `saveWallet`, `createWallet`, `getWalletPath`). `getActiveOrg` is read only to disambiguate a Lightning `ORGANIZATION_SELECTION_REQUIRED` answer (see `r.ai.generateImage`); the Node provider answers it from the profile's `run402 orgs use` selection.
 
+### A 402's prices and a sign-in, without the Node entry
+
+Two helpers on the root entry serve code that holds its own key or reads a price, such as a deployed function, with no keystore and no paid stack:
+
+```ts
+import { paymentOffers, siwxHeaders } from "@run402/sdk";
+
+const res = await fetch(url);
+if (res.status === 402) {
+  for (const o of paymentOffers(res)) {
+    // { protocol: "x402" | "mpp", method, network, amount, asset, pay_to, intent? }
+    // amount is in the asset's base units, as the seller states it; never divided
+  }
+}
+
+const headers = await siwxHeaders({
+  address,                                // the wallet that signs in
+  sign: async (message) => signer(message), // EIP-191 personal_sign, 0x hex
+  path: "/apply/v1/plans",                // the request it signs in for
+});
+await fetch(`https://api.run402.com/apply/v1/plans`, { method: "POST", headers: { ...headers } });
+```
+
+`paymentOffers` reads every x402 entry (`PAYMENT-REQUIRED`) and every MPP charge (`WWW-Authenticate: Payment`); a field the seller does not name is `null`, and an undecodable header gives no offers. `siwxHeaders` builds the message and `SIGN-IN-WITH-X` header the CLI builds (five minutes, fresh nonce); `prepareSIWx` gives the message and a `finish(signature)` when the signature comes later. To use the typed client instead of `fetch`, sign each request for its own path: `new Run402({ credentials: { getAuth: (path) => siwxHeaders({ address, sign, path }), getProjectCredentials: async () => null } })`.
+
 ## Mental model
 
 The SDK is the canonical kernel. A single typed `Run402` class with one namespace per resource group (`r.projects`, `r.assets`, …). The hero apply primitive is `r.project(id).apply(spec)`; there is no public `r.deploy` surface. Every method:
@@ -1665,6 +1690,8 @@ r.project(id).apply.diff(opts: { from, to, limit? }): Promise<ReleaseToReleaseDi
 // Low-level upload/commit (CLI debugging — most agents call apply()):
 r.project(id).apply.upload(plan, opts: { byteReaders, onEvent? }): Promise<void>
 r.project(id).apply.commit(planId, opts?: { idempotencyKey?, onEvent? }): Promise<DeployResult>
+r.project(id).apply.commit(planId, { wait: false, idempotencyKey? }): Promise<CommitResponse>
+  // answers once the gateway accepts the commit (operation_id, status); read progress with apply.status(operationId)
 r.project(id).apply.rehearse(planId, opts?: { teardown?: "keep" | "on_pass" | "always" }): Promise<RehearsePlanResult>
 ```
 

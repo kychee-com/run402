@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { X402BalanceError, guardTempoChallenges, offerNetworks, orderTempoCandidates, paymentNetworkUnsupportedError, withAllowanceRemedies } from "./paid-fetch.js";
 import { PaymentBuyerError } from "../namespaces/pay.js";
-import type { PaymentOffer } from "./payment-offers.js";
+import type { PaymentOffer } from "../payment-offers.js";
 import { TEMPO_MAINNET, TEMPO_MODERATO, type TempoChain } from "./tempo.js";
 
 const ADDRESS = "0x1234567890abcdef1234567890abcdef12345678";

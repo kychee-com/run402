@@ -2738,6 +2738,22 @@ export type CommitStatus =
   | "ready"
   | "failed";
 
+/** Options of `deploy.commit(plan_id, opts)`. */
+export interface DeployCommitOptions {
+  onEvent?: (event: DeployEvent) => void;
+  idempotencyKey?: string;
+  project?: string;
+  requiredPlan?: { planId: string; planFingerprint?: string };
+  /**
+   * vault §6.5: present the activation token minted for this operation,
+   * or the audited unvaulted override. A `required` project refuses a
+   * commit that carries neither.
+   */
+  vault?: VaultCommitDeclaration;
+  /** Commit without the automatic pre-migration snapshot (`snapshot: "skip"`); the migrations then have no restore point. */
+  noSnapshot?: boolean;
+}
+
 export interface CommitResponse {
   warnings?: WarningEntry[];
   static_continuity?: StaticContinuity;

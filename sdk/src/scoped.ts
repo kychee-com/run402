@@ -295,6 +295,7 @@ import type {
   DeployOperation,
   DeployResolveResponse,
   DeployResult,
+  CommitResponse,
   EdgeCoherenceReport,
   EdgeCoherenceWaitOptions,
   EdgeCoherenceWaitResult,
@@ -312,7 +313,7 @@ import type {
   ScopedDeployResolveOptions,
   StartOptions,
 } from "./namespaces/deploy.types.js";
-import type { ByteReader } from "./namespaces/deploy.js";
+import type { ByteReader, Deploy } from "./namespaces/deploy.js";
 
 class ScopedProjectStripeAccount {
   constructor(private readonly parent: Run402, private readonly projectId: string) {}
@@ -948,10 +949,21 @@ export interface ScopedApplyHero {
   ): Promise<void>;
   commit(
     planId: string,
+    opts: {
+      onEvent?: (event: DeployEvent) => void;
+      idempotencyKey?: string;
+      project?: string;
+      /** False: answer the gateway's commit and read no operation (`deploy.commit`). */
+      wait: false;
+    },
+  ): Promise<CommitResponse>;
+  commit(
+    planId: string,
     opts?: {
       onEvent?: (event: DeployEvent) => void;
       idempotencyKey?: string;
       project?: string;
+      wait?: true;
     },
   ): Promise<DeployResult>;
   rehearse(
@@ -1010,11 +1022,11 @@ function createScopedApplyHero(parent: Run402, projectId: string): ScopedApplyHe
       ...opts,
       project: opts.project ?? projectId,
     });
-  hero.commit = (planId, opts = {}) =>
+  hero.commit = ((planId: string, opts: { project?: string; wait?: boolean } = {}) =>
     parent._applyEngine.commit(planId, {
       ...opts,
       project: opts.project ?? projectId,
-    });
+    } as Parameters<Deploy["commit"]>[1] & { wait?: true })) as ScopedApplyHero["commit"];
   hero.rehearse = (planId, opts = {}) =>
     parent._applyEngine.rehearse(planId, {
       ...opts,

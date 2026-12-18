@@ -3,30 +3,32 @@
  * Uses @noble/curves (lighter than viem) for signing.
  */
 
-import { randomBytes } from "node:crypto";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { isSignerWallet, readWallet } from "./wallet.js";
 import { getApiBase } from "./config.js";
+import {
+  prepareSIWx,
+  run402SIWxOptions,
+  type PersonalMessageSigner,
+  type SIWEMessageOpts,
+  type SIWxAuthHeaders,
+} from "./siwx.js";
+
+export {
+  formatSIWEMessage,
+  prepareSIWx,
+  run402SIWxOptions,
+  siwxHeaders,
+  toChecksumAddress,
+  RUN402_SIWX_CHAIN_ID,
+  type PersonalMessageSigner,
+  type PreparedSIWx,
+  type SIWEMessageOpts,
+  type SIWxAuthHeaders,
+} from "./siwx.js";
 import type { WalletData } from "./wallet.js";
-
-export interface SIWxAuthHeaders {
-  "SIGN-IN-WITH-X": string;
-}
-
-/**
- * EIP-55 mixed-case checksum encoding.
- */
-export function toChecksumAddress(address: string): string {
-  const lower = address.toLowerCase().replace("0x", "");
-  const hash = bytesToHex(keccak_256(new TextEncoder().encode(lower)));
-  let checksummed = "0x";
-  for (let i = 0; i < lower.length; i++) {
-    checksummed += parseInt(hash[i]!, 16) >= 8 ? lower[i]!.toUpperCase() : lower[i];
-  }
-  return checksummed;
-}
 
 /**
  * EIP-191 personal_sign: sign a message with the wallet's private key.
@@ -70,90 +72,9 @@ function personalSign(privateKeyHex: string, address: string, message: string): 
   return "0x" + r + s + vHex;
 }
 
-interface SIWEMessageOpts {
-  domain: string;
-  uri: string;
-  statement: string;
-  version?: string;
-  chainId: number | string;
-  nonce: string;
-  issuedAt: string;
-  expirationTime?: string;
-  resources?: string[];
-}
-
 export interface SIWxAuthOptions extends SIWEMessageOpts {
   wallet: Pick<WalletData, "address" | "privateKey">;
   type?: "eip191";
-}
-
-/** Signs an EIP-191 personal message for `address`; resolves to a 65-byte 0x hex signature. */
-export type PersonalMessageSigner = (message: string) => Promise<string>;
-
-/**
- * A SIWX header waiting for its signature: `message` is the exact EIP-4361
- * text to sign (EIP-191), `finish` turns the signature into the header. This
- * is how a signer-backed wallet, whose signature is asynchronous, signs in.
- */
-export interface PreparedSIWx {
-  message: string;
-  finish(signature: string): SIWxAuthHeaders;
-}
-
-export function prepareSIWx(opts: SIWEMessageOpts & { address: string; type?: "eip191" }): PreparedSIWx {
-  const message = formatSIWEMessage(opts, opts.address);
-  return {
-    message,
-    finish(signature: string): SIWxAuthHeaders {
-      const payload: Record<string, unknown> = {
-        domain: opts.domain,
-        address: toChecksumAddress(opts.address),
-        statement: opts.statement,
-        uri: opts.uri,
-        version: opts.version ?? "1",
-        chainId: payloadChainId(opts.chainId),
-        type: opts.type ?? "eip191",
-        nonce: opts.nonce,
-        issuedAt: opts.issuedAt,
-        expirationTime: opts.expirationTime,
-        signature,
-      };
-      if (opts.resources !== undefined) {
-        payload.resources = opts.resources;
-      }
-      return {
-        "SIGN-IN-WITH-X": Buffer.from(JSON.stringify(payload)).toString("base64"),
-      };
-    },
-  };
-}
-
-/**
- * Format an EIP-4361 (SIWE) message. Must be byte-for-byte compatible
- * with the `siwe` library's message format used server-side for verification.
- */
-export function formatSIWEMessage(opts: SIWEMessageOpts, address: string): string {
-  const checksummed = toChecksumAddress(address);
-  const lines = [
-    `${opts.domain} wants you to sign in with your Ethereum account:`,
-    checksummed,
-    "",
-    opts.statement,
-    "",
-    `URI: ${opts.uri}`,
-    `Version: ${opts.version ?? "1"}`,
-    `Chain ID: ${messageChainId(opts.chainId)}`,
-    `Nonce: ${opts.nonce}`,
-    `Issued At: ${opts.issuedAt}`,
-  ];
-  if (opts.expirationTime) {
-    lines.push(`Expiration Time: ${opts.expirationTime}`);
-  }
-  if (opts.resources && opts.resources.length > 0) {
-    lines.push("Resources:");
-    for (const resource of opts.resources) lines.push(`- ${resource}`);
-  }
-  return lines.join("\n");
 }
 
 /** SIWX headers signed with a local private key (synchronous). */
@@ -179,18 +100,7 @@ export class SignerWalletError extends Error {
 }
 
 function walletSIWxOptions(path: string): SIWEMessageOpts {
-  const apiBase = getApiBase();
-  const url = new URL(apiBase);
-  const now = new Date();
-  return {
-    domain: url.hostname,
-    uri: `${apiBase}${path}`,
-    statement: "Sign in to Run402",
-    chainId: "eip155:84532",
-    nonce: randomBytes(16).toString("hex"),
-    issuedAt: now.toISOString(),
-    expirationTime: new Date(now.getTime() + 5 * 60 * 1000).toISOString(),
-  };
+  return run402SIWxOptions(getApiBase(), path);
 }
 
 /**
@@ -227,14 +137,4 @@ export function getWalletAuthHeaders(path: string, walletPath?: string): SIWxAut
   if (isSignerWallet(localWallet)) throw new SignerWalletError();
   if (!localWallet.privateKey) return null;
   return buildSIWxAuthHeaders({ wallet: localWallet, ...walletSIWxOptions(path) });
-}
-
-function messageChainId(chainId: number | string): string {
-  if (typeof chainId === "number") return String(chainId);
-  const match = /^eip155:(\d+)$/.exec(chainId);
-  return match ? match[1]! : chainId;
-}
-
-function payloadChainId(chainId: number | string): string {
-  return typeof chainId === "number" ? `eip155:${chainId}` : chainId;
 }

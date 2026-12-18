@@ -175,6 +175,8 @@ r.project(id).apply.diff(opts: { from, to, limit? }): Promise<ReleaseToReleaseDi
 // Low-level upload/commit (CLI debugging — most agents call apply()):
 r.project(id).apply.upload(plan, opts: { byteReaders, onEvent? }): Promise<void>
 r.project(id).apply.commit(planId, opts?: { idempotencyKey?, onEvent? }): Promise<DeployResult>
+r.project(id).apply.commit(planId, { wait: false, idempotencyKey? }): Promise<CommitResponse>
+  // answers once the gateway accepts the commit (operation_id, status); read progress with apply.status(operationId)
 r.project(id).apply.rehearse(planId, opts?: { teardown?: "keep" | "on_pass" | "always" }): Promise<RehearsePlanResult>
 ```
 

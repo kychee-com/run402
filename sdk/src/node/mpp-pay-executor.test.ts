@@ -6,7 +6,7 @@ import { PaymentBuyerError, payFetchResultToJson } from "../namespaces/pay.js";
 import { createMppPayExecutor, simpleMppFingerprint, type PreparedMppPayment } from "./mpp-pay-executor.js";
 import { paymentNetworkUnsupportedError } from "./paid-fetch.js";
 import type { PaymentAttemptRecord, PaymentAttemptStore } from "./payment-attempts.js";
-import { mppOffers, paymentOffers, x402Offers } from "./payment-offers.js";
+import { mppOffers, paymentOffers, x402Offers } from "../payment-offers.js";
 
 const URL_PAID = "https://seller.run402.app/api/report";
 const PATH_USD = "0x20c0000000000000000000000000000000000000";
@@ -119,10 +119,10 @@ describe("payment offers", () => {
       "PAYMENT-REQUIRED": x402Header(),
       "WWW-Authenticate": `${tempoChallenge(4217)}, ${tempoChallenge(42431)}`,
     });
-    assert.deepEqual(x402Offers(response), [{ protocol: "x402", method: "exact", network: "eip155:84532" }]);
+    assert.deepEqual(x402Offers(response), [{ protocol: "x402", method: "exact", network: "eip155:84532", amount: "20000", asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", pay_to: "0x9999999999999999999999999999999999999999" }]);
     assert.deepEqual(mppOffers(response), [
-      { protocol: "mpp", method: "tempo", intent: "charge", network: "eip155:4217" },
-      { protocol: "mpp", method: "tempo", intent: "charge", network: "eip155:42431" },
+      { protocol: "mpp", method: "tempo", intent: "charge", network: "eip155:4217", amount: "20000", asset: "0x20c0000000000000000000000000000000000000", pay_to: "0x9999999999999999999999999999999999999999" },
+      { protocol: "mpp", method: "tempo", intent: "charge", network: "eip155:42431", amount: "20000", asset: "0x20c0000000000000000000000000000000000000", pay_to: "0x9999999999999999999999999999999999999999" },
     ]);
     assert.equal(paymentOffers(response).length, 3);
   });
@@ -194,7 +194,7 @@ describe("createMppPayExecutor", () => {
       assert.ok(error instanceof PaymentBuyerError);
       assert.equal(error.code, "PAYMENT_NETWORK_UNSUPPORTED");
       const details = error.details as Record<string, unknown>;
-      assert.deepEqual(details.offers, [{ protocol: "x402", method: "exact", network: "eip155:84532" }]);
+      assert.deepEqual(details.offers, [{ protocol: "x402", method: "exact", network: "eip155:84532", amount: "20000", asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", pay_to: "0x9999999999999999999999999999999999999999" }]);
       assert.deepEqual(details.challenge_networks, ["eip155:84532"]);
       const body = error.body as { next_actions: Array<{ command?: string }> };
       assert.equal(body.next_actions[0]!.command, "run402 init x402 --switch-rail");
@@ -309,7 +309,7 @@ describe("x402 rail facing a Tempo-only 402", () => {
     const offers = paymentOffers(response);
     const error = paymentNetworkUnsupportedError(["eip155:4217"], ["eip155:8453"], {}, offers, "x402");
     const details = error.details as Record<string, unknown>;
-    assert.deepEqual(details.offers, [{ protocol: "mpp", method: "tempo", intent: "charge", network: "eip155:4217" }]);
+    assert.deepEqual(details.offers, [{ protocol: "mpp", method: "tempo", intent: "charge", network: "eip155:4217", amount: "20000", asset: "0x20c0000000000000000000000000000000000000", pay_to: "0x9999999999999999999999999999999999999999" }]);
     const body = error.body as { next_actions: Array<{ command?: string }> };
     assert.equal(body.next_actions[0]!.command, "run402 init mpp --switch-rail");
   });

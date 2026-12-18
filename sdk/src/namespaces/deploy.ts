@@ -99,6 +99,7 @@ import type {
   DeployRehearsalBlock,
   StartOptions,
   WarningEntry,
+  DeployCommitOptions,
 } from "./deploy.types.js";
 import {
   assertAssetMetadata,
@@ -308,29 +309,21 @@ export class Deploy {
    * `/operations/:id` until terminal. Pass the project id whose anon_key
    * should authenticate the polling — the operations endpoint requires
    * apikey auth even though the plan/commit endpoints accept SIWX.
+   *
+   * `wait: false` answers the gateway's commit (`operation_id`, `status`)
+   * as soon as the gateway accepts it, and reads no operation: for a caller
+   * that cannot wait out an activation, such as a function. Read the
+   * operation afterwards with `status(operation_id, { project })`.
    */
-  async commit(
-    planId: string,
-    opts: {
-      onEvent?: (event: DeployEvent) => void;
-      idempotencyKey?: string;
-      project?: string;
-      requiredPlan?: { planId: string; planFingerprint?: string };
-      /**
-       * vault §6.5: present the activation token minted for this operation,
-       * or the audited unvaulted override. A `required` project refuses a
-       * commit that carries neither.
-       */
-      vault?: VaultCommitDeclaration;
-      /** Commit without the automatic pre-migration snapshot (`snapshot: "skip"`); the migrations then have no restore point. */
-      noSnapshot?: boolean;
-    } = {},
-  ): Promise<DeployResult> {
+  async commit(planId: string, opts: DeployCommitOptions & { wait: false }): Promise<CommitResponse>;
+  async commit(planId: string, opts?: DeployCommitOptions & { wait?: true }): Promise<DeployResult>;
+  async commit(planId: string, opts: DeployCommitOptions & { wait?: boolean } = {}): Promise<DeployResult | CommitResponse> {
     const emit = makeEmitter(opts.onEvent);
     const commit = requireCloudCommitResponse(
       await commitInternal(this.client, planId, opts.idempotencyKey, opts.project, opts.requiredPlan, opts.vault, undefined, opts.noSnapshot),
       "committing deploy",
     );
+    if (opts.wait === false) return commit;
     return await pollUntilReady(this.client, commit, {}, [], emit, opts.project);
   }
 
