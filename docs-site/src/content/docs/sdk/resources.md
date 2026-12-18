@@ -496,6 +496,15 @@ inside the activation transaction that flips `live_release_id`. The
 throw `LocalError` directing callers to `r.assets.put` (single key) or
 `r.assets.uploadDir(path)` (Node-only, batches a directory under one apply).
 
+**A large file from disk.** In Node, pass `file(path)` from `@run402/sdk/node`
+as the source: `r.assets.put(projectId, "maps/world.pmtiles",
+file("./world.pmtiles"), { visibility: "private" })`. The SDK hashes it by
+streaming and uploads it part by part (an object above 64 MiB goes up in
+16 MiB parts, each read from disk alone, a failed part resent alone, up to
+three attempts), so a file up to 10 GiB (the content plan's limit) needs one
+part of memory. `{ bytes }`
+holds the whole file and is capped by what the process can allocate.
+
 #### Bulk directory helpers (Node-only)
 
 `uploadDir` is **additive**: walks the directory, hashes every file with

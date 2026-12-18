@@ -8,6 +8,7 @@
  */
 
 import type { Client } from "../kernel.js";
+import type { FsFileSource } from "./deploy.types.js";
 import { LocalError, ProjectCredentialNotFound } from "../errors.js";
 import { projectIdPathSegment } from "../project-id.js";
 import { assertPositiveSafeInteger, isKnownBinaryContent } from "../validation.js";
@@ -532,6 +533,12 @@ function storagePath(projectId: string, context: string): string {
   return `/projects/v1/${segment}/storage`;
 }
 
+function isFileSource(source: unknown): source is FsFileSource {
+  return typeof source === "object" && source !== null &&
+    (source as { __source?: unknown }).__source === "fs-file" &&
+    typeof (source as { path?: unknown }).path === "string";
+}
+
 export class Assets {
   constructor(private readonly client: Client) {}
 
@@ -556,8 +563,14 @@ export class Assets {
     // Uint8Arrays are accepted as a shorthand for `{ content }` / `{ bytes }`
     // so callers don't need to know about the wrapper object — every other
     // ContentSource-shaped surface in the SDK accepts the bare form.
+    // A file on disk (`file(path)` from `@run402/sdk/node`) goes to the apply
+    // engine as it is: hashed by streaming, uploaded part by part, never read
+    // whole here.
+    const fileSource = isFileSource(source) ? source : undefined;
     let normalized: { content?: string; bytes?: Uint8Array };
-    if (typeof source === "string") {
+    if (fileSource) {
+      normalized = {};
+    } else if (typeof source === "string") {
       normalized = { content: source };
     } else if (source instanceof Uint8Array) {
       normalized = { bytes: source };
@@ -565,8 +578,9 @@ export class Assets {
       normalized = source as { content?: string; bytes?: Uint8Array };
     }
 
-    if ((normalized.content !== undefined && normalized.bytes !== undefined) ||
-        (normalized.content === undefined && normalized.bytes === undefined)) {
+    if (!fileSource &&
+        ((normalized.content !== undefined && normalized.bytes !== undefined) ||
+        (normalized.content === undefined && normalized.bytes === undefined))) {
       // local-check: argument — SDK-only content/bytes source shape
       throw new LocalError(
         "Provide exactly one of `content` or `bytes` in BlobPutSource.",
@@ -574,7 +588,7 @@ export class Assets {
       );
     }
 
-    const contentType = opts.contentType ?? guessContentType(key);
+    const contentType = opts.contentType ?? fileSource?.contentType ?? guessContentType(key);
     if (normalized.content !== undefined && isKnownBinaryContent(key, contentType)) {
       // local-check: sdk_normalization — a JS string would corrupt binary bytes before local hashing
       throw new LocalError(
@@ -588,12 +602,10 @@ export class Assets {
       );
     }
 
-    const bytes: Uint8Array = normalized.bytes
-      ? normalized.bytes
-      : new TextEncoder().encode(normalized.content!);
-    const sizeBytes = bytes.byteLength;
+    const bytes: Uint8Array | FsFileSource = fileSource
+      ?? (normalized.bytes ? normalized.bytes : new TextEncoder().encode(normalized.content!));
 
-    if (normalized.content !== undefined && sizeBytes > 1_048_576) {
+    if (normalized.content !== undefined && (bytes as Uint8Array).byteLength > 1_048_576) {
       // local-check: argument — SDK-only string `content` shorthand cap; wire sees bytes
       throw new LocalError(
         "`content` is limited to 1 MB. Use `bytes` for larger uploads.",

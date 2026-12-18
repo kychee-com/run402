@@ -524,7 +524,7 @@ describe("CLI dual-case output gate (canonical snake_case stdout)", () => {
   // S3 PUT → content commit → apply commit. Mirrors the SDK's
   // installApplyHandler fixture (sdk/src/namespaces/assets.test.ts); the
   // plan response asset_ref is the canonical snake_case gateway shape.
-  function installAssetPutFetchMock() {
+  function installAssetPutFetchMock({ splitAt, puts } = {}) {
     globalThis.fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input.url;
       const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
@@ -581,6 +581,26 @@ describe("CLI dual-case output gate (canonical snake_case stdout)", () => {
       }
       if (url.endsWith("/content/v1/plans") && method === "POST") {
         const body = JSON.parse(String(rawBody));
+        if (splitAt) {
+          return jsonResponse({
+            plan_id: "cplan_gate",
+            expires_at: "2030-01-01T00:00:00Z",
+            missing: body.content.map((c) => ({
+              sha256: c.sha256,
+              mode: "multipart",
+              part_size_bytes: splitAt,
+              part_count: 2,
+              parts: [
+                { part_number: 1, url: `https://s3.test/${c.sha256}/p1`, byte_start: 0, byte_end: splitAt - 1 },
+                { part_number: 2, url: `https://s3.test/${c.sha256}/p2`, byte_start: splitAt, byte_end: c.size - 1 },
+              ],
+              upload_id: `u_${c.sha256.slice(0, 8)}`,
+              staging_key: `_staging/u/${c.sha256}`,
+              expires_at: "2030-01-01T00:00:00Z",
+            })),
+            entries: body.content.map((c) => ({ sha256: c.sha256, missing: true })),
+          });
+        }
         return jsonResponse({
           plan_id: "cplan_gate",
           expires_at: "2030-01-01T00:00:00Z",
@@ -598,6 +618,7 @@ describe("CLI dual-case output gate (canonical snake_case stdout)", () => {
         });
       }
       if (url.startsWith("https://s3.test/") && method === "PUT") {
+        if (puts) puts.push({ url, body: new Uint8Array(await input.clone().arrayBuffer().catch(() => new ArrayBuffer(0))) });
         return new Response("", { status: 200, headers: { etag: '"e"' } });
       }
       if (/\/content\/v1\/plans\/[^/]+\/commit$/.test(url) && method === "POST") {
@@ -681,6 +702,38 @@ describe("CLI dual-case output gate (canonical snake_case stdout)", () => {
       assert.equal(banned in ref, false, `assets put stdout must not carry SDK key "${banned}"`);
     }
     assertNoDualCaseKeys(results);
+  });
+
+  it("assets put hands the SDK the file and never reads it whole (#1294)", async () => {
+    const file = join(gateDir, "world.pmtiles");
+    const fileBytes = Buffer.from("0123456789abcdefghijklmnopqrstuvwxyz");
+    writeFileSync(file, fileBytes);
+    const puts = [];
+    installAssetPutFetchMock({ splitAt: 16, puts });
+    // A whole-file read of the upload is what refuses a file over 2 GiB; any
+    // other file (the keystore, the wallet) reads as usual.
+    const fs = await import("node:fs");
+    const { syncBuiltinESMExports } = await import("node:module");
+    const realReadFileSync = fs.default.readFileSync;
+    fs.default.readFileSync = (path, ...rest) => {
+      if (String(path) === file) throw new Error("assets put read the whole file");
+      return realReadFileSync(path, ...rest);
+    };
+    syncBuiltinESMExports();
+    try {
+      await runCaptured(async () => {
+        const { run } = await import("./cli/lib/assets.mjs");
+        await run("put", [file, "--project", "prj_test123", "--private", "--immutable"]);
+      });
+    } finally {
+      fs.default.readFileSync = realReadFileSync;
+      syncBuiltinESMExports();
+      globalThis.fetch = originalFetch;
+    }
+    assert.equal(stdoutJson()[0].size_bytes, fileBytes.length);
+    assert.equal(puts.length, 2);
+    assert.deepEqual(Buffer.from(puts[0].body), fileBytes.subarray(0, 16));
+    assert.deepEqual(Buffer.from(puts[1].body), fileBytes.subarray(16));
   });
 
   it("assets ls stdout has no dual-cased keys", async () => {

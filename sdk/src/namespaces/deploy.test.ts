@@ -491,6 +491,84 @@ describe("Deploy.apply (happy path)", () => {
     assert(planCommitReq, "plan-level /content/v1/plans/:id/commit promotes the multipart session");
   });
 
+  it("uploads a file source part by part from disk and resends only a failed part", async () => {
+    const root = mkdtempSync(join(tmpdir(), "run402-parts-"));
+    try {
+      const fileBytes = new Uint8Array(40);
+      for (let i = 0; i < fileBytes.length; i++) fileBytes[i] = (i * 7 + 3) & 0xff;
+      writeFileSync(join(root, "big.bin"), fileBytes);
+      const sha = createHash("sha256").update(fileBytes).digest("hex");
+      const ranges: Array<[number, number]> = [[0, 15], [16, 31], [32, 39]];
+
+      const w = makeWiring();
+      const plan: PlanResponse = {
+        plan_id: "plan_disk",
+        operation_id: "op_disk",
+        base_release_id: null,
+        manifest_digest: "disk",
+        missing_content: [{ sha256: sha, size: fileBytes.length, present: false }],
+        diff: { resources: { site: { added: 1 } } },
+        warnings: [],
+      };
+      const contentPlan = {
+        plan_id: "cplan_disk",
+        expires_at: new Date(Date.now() + 3600_000).toISOString(),
+        missing: [{
+          sha256: sha,
+          mode: "multipart",
+          parts: ranges.map(([start, end], i) => ({
+            part_number: i + 1,
+            url: `https://s3.example/disk?part=${i + 1}`,
+            byte_start: start,
+            byte_end: end,
+          })),
+          part_size_bytes: 16,
+          part_count: 3,
+          upload_id: "u_disk",
+          staging_key: "_staging/u_disk/" + sha,
+          expires_at: new Date(Date.now() + 3600_000).toISOString(),
+        }],
+        entries: [{ sha256: sha, missing: true }],
+      };
+      w.setHandler((req) => {
+        if (req.path === "/apply/v1/plans") return plan;
+        if (req.path === "/content/v1/plans") return contentPlan;
+        if (req.path === "/content/v1/plans/cplan_disk/commit") return {};
+        if (req.path === "/apply/v1/plans/plan_disk/commit") {
+          return { operation_id: "op_disk", status: "ready", release_id: "rel_disk", urls: { site: "https://prj.run402.test" } };
+        }
+        throw new Error(`unexpected path ${req.path}`);
+      });
+      let part2Failures = 0;
+      w.setS3Handler((url) => {
+        if (url.endsWith("part=2") && part2Failures === 0) {
+          part2Failures += 1;
+          return new Response("SlowDown", { status: 503 });
+        }
+        return new Response("", { status: 200, headers: { etag: `"etag-${url.slice(-1)}"` } });
+      });
+
+      await new Deploy(w.client).apply({ project_id: "prj_test", site: { replace: await fileSetFromDir(root) } });
+
+      const contentReq = w.requests.find((r) => r.path === "/content/v1/plans");
+      const content = (contentReq?.body as { content: Array<{ sha256: string; size: number }> }).content;
+      assert.deepEqual(content.map((c) => [c.sha256, c.size]), [[sha, 40]], "the streamed hash and size are the file's");
+
+      const byPart = (n: number) => w.puts.filter((put) => put.url.endsWith(`part=${n}`));
+      assert.equal(byPart(1).length, 1, "part 1 sent once");
+      assert.equal(byPart(2).length, 2, "only the failed part is resent");
+      assert.equal(byPart(3).length, 1, "part 3 sent once");
+      for (const [i, [start, end]] of ranges.entries()) {
+        for (const put of byPart(i + 1)) {
+          assert.deepEqual([...put.body], [...fileBytes.subarray(start, end + 1)], `part ${i + 1} carries its range`);
+          assert.equal(put.body.buffer.byteLength, put.body.byteLength, `part ${i + 1} was read alone, not cut from the whole file`);
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("uses CI Bearer auth, includes project_id for content planning, and avoids storage-complete route", async () => {
     const w = makeWiring(createCiSessionCredentials({
       projectId: "prj_test",

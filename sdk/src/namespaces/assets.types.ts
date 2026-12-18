@@ -6,6 +6,8 @@
  * `DELETE /storage/v1/blob/:key`, `POST /storage/v1/blob/:key/sign`.
  */
 
+import type { FsFileSource } from "./deploy.types.js";
+
 export type BlobVisibility = "public" | "private";
 
 /**
@@ -48,6 +50,8 @@ export type AssetImageFormat =
  *   - a bare `Uint8Array` — shorthand for `{ bytes: <u8> }`
  *   - `{ content: <string> }` — explicit UTF-8 form (≤ 1 MB)
  *   - `{ bytes: <u8> }` — explicit binary form (no size cap on this end)
+ *   - `file(path)` from `@run402/sdk/node` — a file on disk, hashed by
+ *     streaming and uploaded part by part, never read whole (Node only)
  *
  * Strings are text-only. A string paired with a known binary key/MIME is
  * rejected locally with `BINARY_CONTENT_REQUIRES_BYTES`; read binary files
@@ -61,7 +65,8 @@ export type BlobPutSource =
   | string
   | Uint8Array
   | { content: string; bytes?: never }
-  | { bytes: Uint8Array; content?: never };
+  | { bytes: Uint8Array; content?: never }
+  | FsFileSource;
 
 export interface BlobPutOptions {
   /** MIME type. Auto-detected from `key`'s extension when omitted. */

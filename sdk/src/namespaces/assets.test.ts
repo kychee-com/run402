@@ -11,6 +11,11 @@ import { Run402 } from "../index.js";
 import { ProjectCredentialNotFound, ApiError, LocalError } from "../errors.js";
 import type { CredentialsProvider } from "../credentials.js";
 import { guessContentType } from "./deploy.js";
+import { createHash } from "node:crypto";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { file } from "../config.js";
 
 interface FetchCall {
   url: string;
@@ -340,6 +345,38 @@ describe("assets.put (v2.1.0 — routes through apply hero)", () => {
     const planBody = JSON.parse(planCall!.body as string);
     assert.equal(planBody.spec.assets.put[0].size_bytes, 5);
     assert.equal(result.key, "raw.bin");
+  });
+
+  it("takes file(path) from @run402/sdk/node and uploads the file's bytes from disk (#1294)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "run402-put-file-"));
+    try {
+      const fileBytes = new Uint8Array([0, 1, 2, 250, 251, 252, 9, 8]);
+      const path = join(root, "world.pmtiles");
+      writeFileSync(path, fileBytes);
+      let outerCalls: FetchCall[] = [];
+      const shas = new Map<string, string>();
+      const entries: ApplyAssetEntry[] = [
+        { key: "maps/world.pmtiles", size_bytes: 8, content_type: "application/vnd.pmtiles", visibility: "private", immutable: true, missing: true },
+      ];
+      const { fetch, calls } = mockFetch((call) => installApplyHandler({ calls: outerCalls }, entries, shas)(call));
+      outerCalls = calls;
+      const sdk = makeSdk(fetch);
+
+      const source = file(path, { contentType: "application/vnd.pmtiles" });
+      assert.deepEqual(source, { __source: "fs-file", path, contentType: "application/vnd.pmtiles" });
+      const result = await sdk.assets.put("prj_known", "maps/world.pmtiles", source, { visibility: "private" });
+
+      const planBody = JSON.parse(calls.find((c) => c.url.endsWith("/apply/v1/plans"))!.body as string);
+      const entry = planBody.spec.assets.put[0];
+      assert.equal(entry.sha256, createHash("sha256").update(fileBytes).digest("hex"));
+      assert.equal(entry.size_bytes, 8);
+      assert.equal(entry.content_type, "application/vnd.pmtiles");
+      const put = calls.find((c) => c.url.startsWith("https://s3.test/") && c.method === "PUT")!;
+      assert.deepEqual([...(put.body as Uint8Array)], [...fileBytes]);
+      assert.equal(result.key, "maps/world.pmtiles");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("infers image/heic, image/heif, and image/avif so the gateway encodes them", async () => {

@@ -1826,8 +1826,7 @@ async function uploadMissing(
         },
       );
     }
-    const bytes = await reader();
-    await uploadOneWithRetry(client.fetch, session, bytes);
+    await uploadSession(client.fetch, session, reader);
 
     // v1.48 unified-apply: per-session completion via /storage/v1/uploads/:id/
     // complete was removed (the route is now 404). All sessions are CAS-style
@@ -1885,17 +1884,6 @@ async function uploadCoreContent(
       ...(reader.slice ? { slice_kind: reader.slice } : {}),
     });
   }
-}
-
-// Wrap `uploadOne` with exponential backoff for retryable failures.
-// `putToS3` raises Run402DeployError(retryable: true) for transient network
-// drops and 5xx/403 responses; one network blip should not fail the entire
-// deploy. Cap at 3 attempts (1 initial + 2 retries) with delays 1s, 2s.
-// Non-retryable errors (4xx other than 403, internal SDK invariants) bubble
-// up on the first attempt.
-interface UploadedPart {
-  part_number: number;
-  etag: string;
 }
 
 /** A content plan's commit state, as the commit (200/202) and `GET /content/v1/plans/:plan_id` answer it. */
@@ -1995,53 +1983,45 @@ function isTransientGatewayFailure(err: unknown): boolean {
   return err.status === 502 || err.status === 503 || err.status === 504;
 }
 
-async function uploadOneWithRetry(
-  fetchFn: typeof globalThis.fetch,
-  session: MissingContent,
-  bytes: Uint8Array,
-): Promise<UploadedPart[]> {
-  const MAX_ATTEMPTS = 3;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await uploadOne(fetchFn, session, bytes);
-    } catch (err) {
-      const retryable = err instanceof Run402DeployError && err.retryable;
-      if (!retryable || attempt >= MAX_ATTEMPTS) throw err;
-      await sleep(1000 * Math.pow(2, attempt - 1)); // 1s, 2s
-    }
-  }
-}
+// Each part's PUT is retried on its own: `putToS3` raises
+// Run402DeployError(retryable: true) for transient network drops and 5xx/403
+// responses, so one blip resends one part, not the file. 3 attempts per part
+// (1 initial + 2 retries) with delays 1s, 2s; a non-retryable error (4xx other
+// than 403, an SDK invariant) bubbles up on the first attempt. A reader with
+// `readRange` (a file on disk) supplies each part's bytes alone, so an object
+// never sits in memory whole; any other reader is read once and cut.
+const PART_PUT_MAX_ATTEMPTS = 3;
 
-async function uploadOne(
+async function uploadSession(
   fetchFn: typeof globalThis.fetch,
   entry: MissingContent,
-  bytes: Uint8Array,
-): Promise<UploadedPart[]> {
-  if (entry.mode === "single") {
-    if (entry.parts.length !== 1) {
-      // local-check: sdk_normalization — unexpected upload session shape from the gateway
-      throw new Run402DeployError(
-        `internal: single-mode upload for ${entry.sha256.slice(0, 12)}… returned ${entry.parts.length} parts`,
-        {
-          code: "CONTENT_UPLOAD_FAILED",
-          phase: "upload",
-          retryable: false,
-          context: "uploading deploy bytes",
-        },
-      );
-    }
-    const part = entry.parts[0];
-    const slice = bytes.subarray(part.byte_start, part.byte_end + 1);
-    const checksum = base64FromHex(entry.sha256);
-    await putToS3(fetchFn, part.url, slice, checksum, part.part_number);
-    return [];
+  reader: ByteReader,
+): Promise<void> {
+  if (entry.mode === "single" && entry.parts.length !== 1) {
+    // local-check: sdk_normalization — unexpected upload session shape from the gateway
+    throw new Run402DeployError(
+      `internal: single-mode upload for ${entry.sha256.slice(0, 12)}… returned ${entry.parts.length} parts`,
+      {
+        code: "CONTENT_UPLOAD_FAILED",
+        phase: "upload",
+        retryable: false,
+        context: "uploading deploy bytes",
+      },
+    );
   }
-  const uploadedParts: UploadedPart[] = [];
+  let whole: Uint8Array | undefined;
+  const partBytes = async (start: number, endInclusive: number): Promise<Uint8Array> => {
+    if (reader.readRange) return reader.readRange(start, endInclusive);
+    whole ??= await reader();
+    return whole.subarray(start, endInclusive + 1);
+  };
   for (const part of entry.parts) {
-    const slice = bytes.subarray(part.byte_start, part.byte_end + 1);
-    const checksum = await sha256Base64(slice);
-    const etag = await putToS3(fetchFn, part.url, slice, checksum, part.part_number);
-    if (!etag) {
+    const slice = await partBytes(part.byte_start, part.byte_end);
+    // A single PUT carries the whole-object SHA-256 the URL signs; a multipart
+    // part carries its own, and the gateway hashes the whole object at commit.
+    const checksum = entry.mode === "single" ? base64FromHex(entry.sha256) : await sha256Base64(slice);
+    const etag = await putPartWithRetry(fetchFn, part.url, slice, checksum, part.part_number);
+    if (entry.mode === "multipart" && !etag) {
       // local-check: sdk_normalization — S3 answered without an ETag
       throw new Run402DeployError(
         `S3 PUT succeeded for multipart part ${part.part_number} but did not return an ETag`,
@@ -2053,19 +2033,25 @@ async function uploadOne(
         },
       );
     }
-    uploadedParts.push({ part_number: part.part_number, etag });
   }
-  return uploadedParts;
 }
 
-function uploadCompleteBody(
-  session: MissingContent,
-  uploadedParts: UploadedPart[],
-): Record<string, unknown> {
-  if (session.mode === "multipart") {
-    return { parts: uploadedParts };
+async function putPartWithRetry(
+  fetchFn: typeof globalThis.fetch,
+  url: string,
+  body: Uint8Array,
+  checksumBase64: string,
+  partNumber: number,
+): Promise<string | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await putToS3(fetchFn, url, body, checksumBase64, partNumber);
+    } catch (err) {
+      const retryable = err instanceof Run402DeployError && err.retryable;
+      if (!retryable || attempt >= PART_PUT_MAX_ATTEMPTS) throw err;
+      await sleep(1000 * 2 ** (attempt - 1)); // 1s, 2s
+    }
   }
-  return {};
 }
 
 async function putToS3(
@@ -2677,6 +2663,9 @@ async function startInternal(
  */
 export interface ByteReader {
   (): Promise<Uint8Array>;
+  /** Bytes `start` through `endInclusive` alone, for a source that can read
+   *  part of itself (a file on disk), so an upload holds one part at a time. */
+  readRange?: (start: number, endInclusive: number) => Promise<Uint8Array>;
   label?: string;
   contentType?: string;
   /** Which spec slice category registered this byte reader. Set by the
@@ -4446,10 +4435,16 @@ async function resolveFsFile(
 ): Promise<ResolvedContent> {
   // Lazy import — keeps the root SDK V8-isolate-safe. fileSetFromDir lives
   // in `@run402/sdk/node`, so any `FsFileSource` we see here must be in a
-  // Node runtime where `node:fs/promises` resolves.
+  // Node runtime where `node:fs`, `node:fs/promises` and `node:crypto` resolve.
   let fsMod: typeof import("node:fs/promises");
+  let fsStream: typeof import("node:fs");
+  let cryptoMod: typeof import("node:crypto");
   try {
-    fsMod = (await import("node:fs/promises")) as typeof import("node:fs/promises");
+    [fsMod, fsStream, cryptoMod] = await Promise.all([
+      import("node:fs/promises") as Promise<typeof import("node:fs/promises")>,
+      import("node:fs") as Promise<typeof import("node:fs")>,
+      import("node:crypto") as Promise<typeof import("node:crypto")>,
+    ]);
   } catch {
     // local-check: local_state — a filesystem source needs a Node runtime
     throw new Run402DeployError(
@@ -4462,19 +4457,59 @@ async function resolveFsFile(
       },
     );
   }
-  const buf = await fsMod.readFile(source.path);
-  const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-  const sha256 = await sha256Hex(bytes);
-  const ref: ContentRef = { sha256, size: bytes.byteLength };
+  // Hash by streaming, so a file of any size costs one read buffer; the size
+  // is the bytes hashed, never a separate stat that could disagree.
+  const { sha256, size } = await new Promise<{ sha256: string; size: number }>((resolve, reject) => {
+    const hash = cryptoMod.createHash("sha256");
+    let total = 0;
+    fsStream.createReadStream(source.path)
+      .on("data", (chunk) => {
+        const piece = chunk as Uint8Array;
+        total += piece.byteLength;
+        hash.update(piece);
+      })
+      .on("error", reject)
+      .on("end", () => resolve({ sha256: hash.digest("hex"), size: total }));
+  });
+  const ref: ContentRef = { sha256, size };
   if (source.contentType) ref.contentType = source.contentType;
+  const readRange = async (start: number, endInclusive: number): Promise<Uint8Array> => {
+    const length = endInclusive - start + 1;
+    const out = new Uint8Array(length);
+    const handle = await fsMod.open(source.path, "r");
+    try {
+      let offset = 0;
+      while (offset < length) {
+        const { bytesRead } = await handle.read(out, offset, length - offset, start + offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      if (offset !== length) {
+        // local-check: local_state — the file shrank after it was hashed
+        throw new Run402DeployError(
+          `${label} changed while uploading: bytes ${start}-${endInclusive} are no longer there`,
+          {
+            code: "CONTENT_UPLOAD_FAILED",
+            phase: "upload",
+            resource: label,
+            retryable: false,
+            context: "uploading deploy bytes",
+          },
+        );
+      }
+      return out;
+    } finally {
+      await handle.close();
+    }
+  };
   return {
     ref,
     reader: Object.assign(
       async () => {
-        const buf2 = await fsMod.readFile(source.path);
-        return new Uint8Array(buf2.buffer, buf2.byteOffset, buf2.byteLength);
+        const buf = await fsMod.readFile(source.path);
+        return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
       },
-      { label },
+      { label, readRange },
     ),
   };
 }
@@ -4527,7 +4562,7 @@ async function uploadInlineCas(
   }));
   if (planRes.missing.length > 0) {
     const session = planRes.missing[0];
-    await uploadOne(client.fetch, session, bytes);
+    await uploadSession(client.fetch, session, makeBytesReader(bytes, "manifest"));
     // v1.48 unified-apply: per-session /storage/v1/uploads/:id/complete is
     // gone (404). The plan-level commit below promotes the session to CAS.
     await commitContentPlan(client, planRes.plan_id, headers);

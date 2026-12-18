@@ -36,7 +36,7 @@ run402 assets put ./artifact.tgz --project prj_abc123
 run402 assets put ./hero.jpg --project prj_abc123 --meta uploaded_by=agent_abc --meta version=3 --meta tags=hero,banner --exif-policy strip
 run402 assets put ./dist/**/*.png --project prj_abc123 --key assets/
 run402 assets put ./asset --project prj_abc123 --key assets/logo --content-type image/svg+xml
-run402 assets put huge.bin --project prj_abc123 --immutable
+run402 assets put huge.bin --project prj_abc123 --immutable   # up to 10 GiB: hashed by streaming, uploaded from disk in 16 MiB parts above 64 MiB
 run402 assets get images/logo.png --output /tmp/logo.png --project prj_abc123
 run402 assets ls --project prj_abc123 --prefix images/
 run402 assets ls --project prj_abc123 --prefix images/ --limit 1000 --cursor <next_cursor>

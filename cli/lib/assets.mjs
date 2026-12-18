@@ -14,7 +14,6 @@
 
 import {
   statSync,
-  readFileSync,
   mkdirSync,
   existsSync,
   createWriteStream,
@@ -24,6 +23,7 @@ import { pipeline } from "node:stream/promises";
 
 import { resolveProjectIdAllowingLegacyEnv } from "./config.mjs";
 import { getSdk } from "./sdk.mjs";
+import { file } from "#sdk/node";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
 import { assertKnownFlags, hasHelp, normalizeArgv, parseIntegerArg, failUnknownSubcommand } from "./argparse.mjs";
 import { toWireAssetRef } from "./asset-wire.mjs";
@@ -432,11 +432,12 @@ async function putOne(projectId, filePath, opts) {
 
   // The CLI delegates to `sdk.assets.put`, which routes through the
   // unified-apply hero (apply/v1/plans -> content/v1/plans -> S3 PUT ->
-  // commit). Resume semantics live at the apply-plan level (24h plan TTL),
-  // and the SDK upload paths handle parallelism internally.
+  // commit). It hands over the file, not its bytes: the SDK hashes it by
+  // streaming and uploads it part by part from disk (16 MiB parts above
+  // 64 MiB, a failed part resent alone), so a file up to 10 GiB needs one part
+  // of memory.
   log(opts, { event: "start", key: destKey, size_bytes: stat.size });
-  const bytes = new Uint8Array(readFileSync(filePath));
-  const result = await getSdk().assets.put(projectId, destKey, { bytes }, {
+  const result = await getSdk().assets.put(projectId, destKey, file(filePath), {
     contentType: opts.contentType ?? guessContentType(destKey),
     visibility: opts.private ? "private" : "public",
     immutable: opts.immutable,
