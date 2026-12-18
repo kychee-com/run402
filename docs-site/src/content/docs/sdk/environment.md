@@ -33,6 +33,10 @@ Two helpers on the root entry serve code that holds its own key or reads a price
 ```ts
 import { paymentOffers, siwxHeaders } from "@run402/sdk";
 
+declare const url: string;                                   // a priced URL
+declare const address: string;                               // the wallet that signs in
+declare function signer(message: string): Promise<string>;   // EIP-191 personal_sign, 0x hex
+
 const res = await fetch(url);
 if (res.status === 402) {
   for (const o of paymentOffers(res)) {
