@@ -155,6 +155,14 @@ export function scanFileContent(source: string, opts: ScanOptions = {}) {
       `(?<![.\\w])${escapeRegex(entry.name)}\\s*\\(`,
       "g",
     );
+    // A file that declares its own function under one of these names (a
+    // browser helper `async function getCurrentUser()`) calls that function,
+    // not the export: its call sites are its own, unless it imports the
+    // name from @run402/functions too.
+    const name = escapeRegex(entry.name);
+    const declaredLocally = new RegExp(`(?:\\bfunction\\s*\\*?\\s*|\\b(?:const|let|var)\\s+)${name}\\b`).test(content);
+    const importedFromFunctions = new RegExp(importRegex.source).test(content);
+    const scanCalls = !declaredLocally || importedFromFunctions;
     let match;
     while ((match = importRegex.exec(content)) !== null) {
       findings.push({
@@ -169,7 +177,7 @@ export function scanFileContent(source: string, opts: ScanOptions = {}) {
         message: `Import '${entry.name}' from @run402/functions is not a working export (origin: ${entry.origin}). Use ${entry.canonical}.`,
       });
     }
-    while ((match = callRegex.exec(content)) !== null) {
+    while (scanCalls && (match = callRegex.exec(content)) !== null) {
       findings.push({
         code: "R402_AUTH_UNKNOWN_EXPORT",
         severity: SCAN_SEVERITY.ERROR,

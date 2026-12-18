@@ -45,6 +45,24 @@ describe("scanFileContent — hallucinated bare names", () => {
     assert.ok(findings.some((f) => f.attempted_name === "getSession"));
   });
 
+  it("does NOT fire on a function the file declares itself under one of those names", () => {
+    const findings = scanFileContent(`
+      async function init() { state.user = await getCurrentUser(); }
+      async function getCurrentUser() { return apiRequest("/auth/v1/user"); }
+      const getSession = () => readSession();
+      getSession();
+      export function* currentUser() {}
+      let getRole = function () {};
+    `, { filePath: "site/app.js" });
+    assert.deepEqual(findings.filter((f) => f.code === "R402_AUTH_UNKNOWN_EXPORT"), []);
+  });
+
+  it("still fires on the import when a file imports the name from @run402/functions and calls it", () => {
+    const findings = scanFileContent(`import { getUser } from "@run402/functions";\nconst u = await getUser();\n`);
+    assert.ok(findings.some((f) => f.attempted_name === "getUser" && f.line === 1));
+    assert.ok(findings.some((f) => f.attempted_name === "getUser" && f.line === 2));
+  });
+
   it("does not double-fire on `auth.getSession()` — that's the property scanner's job", () => {
     const findings = scanFileContent(`
       const session = await auth.getSession();
