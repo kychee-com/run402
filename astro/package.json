@@ -101,7 +101,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "astro": "^7.4.7",
+    "astro": "^7.4.8",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tsx": "^4.20.0",
