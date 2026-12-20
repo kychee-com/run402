@@ -1501,6 +1501,10 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="NO_ACTIVE_RELEASE"></a>
 [`NO_ACTIVE_RELEASE`](/errors/gateway/#NO_ACTIVE_RELEASE)
 
+<a id="no_active_telegram_binding"></a>
+<a id="NO_ACTIVE_TELEGRAM_BINDING"></a>
+[`NO_ACTIVE_TELEGRAM_BINDING`](/errors/client/#NO_ACTIVE_TELEGRAM_BINDING)
+
 <a id="no_orgs"></a>
 <a id="NO_ORGS"></a>
 [`NO_ORGS`](/errors/client/#NO_ORGS)
@@ -2784,6 +2788,10 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="table_not_live"></a>
 <a id="TABLE_NOT_LIVE"></a>
 [`TABLE_NOT_LIVE`](/errors/gateway/#TABLE_NOT_LIVE)
+
+<a id="telegram_binding_ambiguous"></a>
+<a id="TELEGRAM_BINDING_AMBIGUOUS"></a>
+[`TELEGRAM_BINDING_AMBIGUOUS`](/errors/client/#TELEGRAM_BINDING_AMBIGUOUS)
 
 <a id="tenant_mpp_payment_invalid"></a>
 <a id="TENANT_MPP_PAYMENT_INVALID"></a>

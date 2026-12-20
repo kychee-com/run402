@@ -704,6 +704,15 @@ Owner: `public:sdk/src/namespaces/deploy.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
 
+<h2 id="NO_ACTIVE_TELEGRAM_BINDING">NO_ACTIVE_TELEGRAM_BINDING</h2>
+
+Owner: `public:cli/lib/subscriptions.mjs`.
+
+`run402 subscriptions add` was given no `--binding` and you have no active Telegram binding to send the rule to. No rule was made.
+
+**Suggested fix:** bind a chat with `run402 contacts connect telegram`, then add the rule again.
+
+
 <h2 id="NO_ORGS">NO_ORGS</h2>
 
 Owner: `public:sdk/src/node/org-context.ts`.
@@ -1147,6 +1156,15 @@ The client could not complete this operation. Inspect its typed error kind, mess
 Owner: `public:sdk/src/node/actions-node.ts`.
 
 The client could not complete this operation. Inspect its typed error kind, message, input fields and next actions. Local preflight, authentication, transport and ambiguous mutation outcomes need different repairs; do not infer that no remote operation occurred merely because the error was rendered by a client.
+
+<h2 id="TELEGRAM_BINDING_AMBIGUOUS">TELEGRAM_BINDING_AMBIGUOUS</h2>
+
+Owner: `public:cli/lib/subscriptions.mjs`.
+
+`run402 subscriptions add` was given no `--binding` and you have more than one active Telegram binding, so it cannot choose. No rule was made. `details.bindings[]` lists each one's `id`, `label` and `chat_title`.
+
+**Suggested fix:** add the rule again with `--binding <binding_id>`, naming one of `details.bindings[].id`.
+
 
 <h2 id="TRANSFER_HAS_NO_VAULT">TRANSFER_HAS_NO_VAULT</h2>
 

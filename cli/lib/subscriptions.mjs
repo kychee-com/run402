@@ -34,7 +34,7 @@ import {
 const HELP = `run402 subscriptions — which events go where
 
 Usage:
-  run402 subscriptions add --binding <binding_id> [--project <project_id>] [--source app|platform] [--type a,b] [--class a,b]
+  run402 subscriptions add [--binding <binding_id>] [--project <project_id>] [--source app|platform] [--type a,b] [--class a,b]
                            [--min-severity info|notice|warn|critical] [--group-by key[,key]] [--window <seconds>]
   run402 subscriptions add --escalate-to-level <n> --project <project_id> [--min-severity critical] [...filters]
   run402 subscriptions list
@@ -42,6 +42,9 @@ Usage:
 
 Notes:
   - <binding_id> is the id of an ACTIVE telegram row in \`run402 contacts list\`.
+    Leave --binding out and the rule goes to your one active Telegram binding,
+    read from \`run402 contacts list\` and named on stderr; none, or more than
+    one, is refused before any rule is made, with the ids to choose from.
   - Absent dimensions are wildcards; an explicit empty list matches NOTHING.
   - Severity is the emitter's to declare (info < notice < warn < critical);
     the rule only filters on it. Without --min-severity a rule carries notice
@@ -79,7 +82,7 @@ export const SUBSCRIPTIONS_ADD_VALUE_FLAGS = [
   "--min-severity", "--group-by", "--window", "--escalate-to-level",
 ];
 export const SUBSCRIPTIONS_ADD_USAGE =
-  "run402 subscriptions add (--binding <binding_id> | --escalate-to-level <n> --project <project_id>) [--project <project_id>] [--source app|platform] [--type a,b] [--class a,b] [--min-severity <level>] [--group-by a,b] [--window <seconds>]";
+  "run402 subscriptions add ([--binding <binding_id>] | --escalate-to-level <n> --project <project_id>) [--project <project_id>] [--source app|platform] [--type a,b] [--class a,b] [--min-severity <level>] [--group-by a,b] [--window <seconds>]";
 
 const SEVERITY_LEVELS = ["info", "notice", "warn", "critical"];
 
@@ -93,6 +96,40 @@ function integerFlag(raw, flag) {
 }
 export { HELP as SUBSCRIPTIONS_HELP };
 
+/** The caller's one ACTIVE Telegram binding, read when `add` names no
+ *  destination, so a person never copies an id out of `contacts list`. None,
+ *  or more than one, is refused before any rule is made: a rule reaching a
+ *  chat the caller did not name would be a guess. */
+async function onlyTelegramBinding() {
+  walletAuthHeaders("/agent/v1/notifications/channels");
+  let channels;
+  try {
+    channels = await getSdk().admin.channels.list();
+  } catch (err) {
+    reportSdkError(err);
+    return null;
+  }
+  const active = (channels?.telegram ?? []).filter((b) => b.status === "active");
+  if (active.length === 1) {
+    const [b] = active;
+    console.error(`  sending to your Telegram binding ${b.id}${b.label ? ` (${b.label})` : b.chat_title ? ` (${b.chat_title})` : ""}`);
+    return b.id;
+  }
+  if (active.length === 0) {
+    fail({
+      code: "NO_ACTIVE_TELEGRAM_BINDING",
+      message: "You have no active Telegram binding for this rule to reach.",
+      next_actions: [{ type: "run_command", command: "run402 contacts connect telegram", why: "bind a Telegram chat, then add the rule again" }],
+    });
+  }
+  fail({
+    code: "TELEGRAM_BINDING_AMBIGUOUS",
+    message: `You have ${active.length} active Telegram bindings: name one with --binding <binding_id>.`,
+    details: { bindings: active.map((b) => ({ id: b.id, label: b.label ?? null, chat_title: b.chat_title ?? null })) },
+    next_actions: [{ type: "edit_request", why: "add --binding with one of details.bindings[].id" }],
+  });
+}
+
 async function rulesAdd(args) {
   const a = normalizeArgv(args);
   const valueFlags = SUBSCRIPTIONS_ADD_VALUE_FLAGS;
@@ -104,7 +141,7 @@ async function rulesAdd(args) {
 
   const bindingId = flagValue(a, "--binding");
   const levelRaw = flagValue(a, "--escalate-to-level");
-  if (!bindingId === (levelRaw === null)) {
+  if (bindingId && levelRaw !== null) {
     // Exactly one destination: a chat binding, or the escalation ladder.
     fail({ code: "BAD_USAGE", message: `Usage: ${SUBSCRIPTIONS_ADD_USAGE}` });
   }
@@ -118,7 +155,7 @@ async function rulesAdd(args) {
   const windowRaw = flagValue(a, "--window");
 
   const input = levelRaw === null
-    ? { telegramBindingId: bindingId }
+    ? {}
     : { channel: "escalation", escalationLevel: integerFlag(levelRaw, "--escalate-to-level") };
   if (minSeverity !== null) input.minSeverity = minSeverity;
   if (groupByRaw !== null) input.groupBy = splitCsv(groupByRaw);
@@ -127,6 +164,8 @@ async function rulesAdd(args) {
   if (source) input.source = source;
   if (typeRaw !== null) input.eventTypes = splitCsv(typeRaw);
   if (classRaw !== null) input.classes = splitCsv(classRaw);
+  // Read the binding last, so a bad flag is refused before any request.
+  if (levelRaw === null) input.telegramBindingId = bindingId || await onlyTelegramBinding();
 
   walletAuthHeaders("/agent/v1/notifications/rules");
   try {

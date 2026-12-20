@@ -1149,6 +1149,9 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="NO_ACTIVE_RELEASE"></a>
 [`NO_ACTIVE_RELEASE`](/errors/gateway/#NO_ACTIVE_RELEASE)
 
+<a id="NO_ACTIVE_TELEGRAM_BINDING"></a>
+[`NO_ACTIVE_TELEGRAM_BINDING`](/errors/client/#NO_ACTIVE_TELEGRAM_BINDING)
+
 <a id="NO_ORGS"></a>
 [`NO_ORGS`](/errors/client/#NO_ORGS)
 
@@ -2114,6 +2117,9 @@ The catalog records owning source locations and pinned external contributions. A
 
 <a id="TABLE_NOT_LIVE"></a>
 [`TABLE_NOT_LIVE`](/errors/gateway/#TABLE_NOT_LIVE)
+
+<a id="TELEGRAM_BINDING_AMBIGUOUS"></a>
+[`TELEGRAM_BINDING_AMBIGUOUS`](/errors/client/#TELEGRAM_BINDING_AMBIGUOUS)
 
 <a id="TENANT_MPP_PAYMENT_INVALID"></a>
 [`TENANT_MPP_PAYMENT_INVALID`](/errors/gateway/#TENANT_MPP_PAYMENT_INVALID)

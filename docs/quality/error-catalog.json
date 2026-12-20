@@ -4299,6 +4299,16 @@
       "topic": "/errors/gateway/#NO_ACTIVE_RELEASE"
     },
     {
+      "code": "NO_ACTIVE_TELEGRAM_BINDING",
+      "owners": [
+        {
+          "owner": "public",
+          "source": "cli/lib/subscriptions.mjs"
+        }
+      ],
+      "topic": "/errors/client/#NO_ACTIVE_TELEGRAM_BINDING"
+    },
+    {
       "code": "NO_ORGS",
       "owners": [
         {
@@ -7837,6 +7847,16 @@
         }
       ],
       "topic": "/errors/gateway/#TABLE_NOT_LIVE"
+    },
+    {
+      "code": "TELEGRAM_BINDING_AMBIGUOUS",
+      "owners": [
+        {
+          "owner": "public",
+          "source": "cli/lib/subscriptions.mjs"
+        }
+      ],
+      "topic": "/errors/client/#TELEGRAM_BINDING_AMBIGUOUS"
     },
     {
       "code": "TENANT_MPP_PAYMENT_INVALID",
