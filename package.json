@@ -80,7 +80,7 @@
     "@typescript/native": "npm:typescript@7.0.2",
     "@x402/evm": "2.29.0",
     "@x402/fetch": "2.29.0",
-    "acorn": "8.19.0",
+    "acorn": "8.19.2",
     "mppx": "^0.17.0",
     "quickjs-emscripten": "0.32.0",
     "undici": "^7.29.0",

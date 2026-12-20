@@ -11,13 +11,12 @@
     "check": "astro check"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.4",
-    "@astrojs/starlight": "^0.42.5",
-    "@scalar/api-reference": "1.73.1",
+    "@astrojs/sitemap": "^3.7.8",
+    "@astrojs/starlight": "^0.43.3",
+    "@scalar/api-reference": "1.88.0",
     "astro": "^7.5.2"
   },
   "overrides": {
-    "@ai-sdk/provider-utils": "^4.0.33",
     "postcss-selector-parser": "^7.1.6",
     "@scalar/json-magic": {
       "undici": "7.30.1"
