@@ -101,6 +101,9 @@
   },
   "license": "MIT",
   "overrides": {
-    "minimatch": "^11.0.4"
+    "minimatch": "^11.0.4",
+    "@typescript-eslint/typescript-estree": {
+      "@typescript/native": "$@typescript/native"
+    }
   }
 }
