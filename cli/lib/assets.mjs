@@ -666,7 +666,7 @@ function parseIndexFlag(value) {
   return [...new Set(parts.map(Number))];
 }
 
-function guessContentType(key) {
+export function guessContentType(key) {
   const ext = key.slice(key.lastIndexOf(".") + 1).toLowerCase();
   const map = {
     png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
@@ -675,6 +675,8 @@ function guessContentType(key) {
     html: "text/html", css: "text/css", js: "text/javascript", json: "application/json",
     txt: "text/plain", md: "text/markdown", pdf: "application/pdf",
     mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+    ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", weba: "audio/webm",
+    m4a: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav", flac: "audio/flac", aac: "audio/aac",
     zip: "application/zip", tgz: "application/gzip", gz: "application/gzip",
   };
   return map[ext] ?? "application/octet-stream";

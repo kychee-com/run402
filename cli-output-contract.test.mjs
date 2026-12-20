@@ -813,6 +813,18 @@ describe("CLI dual-case output gate (canonical snake_case stdout)", () => {
     assertNoDualCaseKeys(stdoutJson());
   });
 
+  it("assets put infers audio types, so a voice note put by file name can be transcribed", async () => {
+    const { guessContentType } = await import("./cli/lib/assets.mjs");
+    for (const [key, type] of [
+      ["voice.ogg", "audio/ogg"], ["voice.OPUS", "audio/ogg"], ["voice.oga", "audio/ogg"],
+      ["voice.weba", "audio/webm"], ["voice.m4a", "audio/mp4"], ["voice.mp3", "audio/mpeg"],
+      ["voice.wav", "audio/wav"], ["voice.flac", "audio/flac"], ["voice.aac", "audio/aac"],
+      ["clip.webm", "video/webm"], ["raw.bin", "application/octet-stream"],
+    ]) {
+      assert.equal(guessContentType(key), type, key);
+    }
+  });
+
   it("toWireAssetRef strips every SDK camelCase alias and preserves unknown snake_case keys", async () => {
     const { toWireAssetRef } = await import("./cli/lib/asset-wire.mjs");
     const wire = toWireAssetRef({

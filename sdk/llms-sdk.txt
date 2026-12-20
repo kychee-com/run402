@@ -3101,7 +3101,8 @@ generateImage(opts: { prompt, aspect?, orgId? }): Promise<GenerateImageResult> /
 ```
 
 `transcribe` reads an audio asset already in the project (upload it with
-`r.assets.put`; up to 25 MB and 10 minutes) and returns `{ key, sha256, text,
+`r.assets.put`, which stores `.ogg`, `.opus`, `.oga`, `.weba`, `.m4a`, `.mp3`,
+`.wav`, `.flac` and `.aac` keys as `audio/*`; up to 25 MB and 10 minutes) and returns `{ key, sha256, text,
 transcript, reused, charged_usd_micros }`, where `transcript` is
 `{ language, language_detected, duration_seconds, segments: [{ start_seconds,
 end_seconds, text }] }`. `languages` (at most 5 two-letter codes, most likely

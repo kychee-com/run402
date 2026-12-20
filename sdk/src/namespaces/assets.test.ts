@@ -407,6 +407,36 @@ describe("assets.put (v2.1.0 — routes through apply hero)", () => {
     assert.equal(guessContentType("site/art.AVIF"), "image/avif");
   });
 
+  it("infers audio types, so a voice note put by key can be transcribed (audio/* only)", async () => {
+    const audio = [
+      ["notes/voice.ogg", "audio/ogg"],
+      ["notes/voice.OPUS", "audio/ogg"],
+      ["notes/voice.oga", "audio/ogg"],
+      ["notes/voice.weba", "audio/webm"],
+      ["notes/voice.m4a", "audio/mp4"],
+      ["notes/voice.mp3", "audio/mpeg"],
+      ["notes/voice.wav", "audio/wav"],
+      ["notes/voice.flac", "audio/flac"],
+      ["notes/voice.aac", "audio/aac"],
+    ] as const;
+    for (const [key, contentType] of audio) {
+      let outerCalls: FetchCall[] = [];
+      const shas = new Map<string, string>();
+      const entries: ApplyAssetEntry[] = [
+        { key, size_bytes: 5, content_type: contentType, visibility: "public", immutable: true, missing: true },
+      ];
+      const { fetch, calls } = mockFetch((call) => installApplyHandler({ calls: outerCalls }, entries, shas)(call));
+      outerCalls = calls;
+      const sdk = makeSdk(fetch);
+
+      await sdk.assets.put("prj_known", key, new Uint8Array([1, 2, 3, 4, 5]));
+      const planCall = calls.find((c) => c.url.endsWith("/apply/v1/plans"));
+      const planBody = JSON.parse(planCall!.body as string);
+      assert.equal(planBody.spec.assets.put[0].content_type, contentType, key);
+      assert.equal(guessContentType(key), contentType, `deploy: ${key}`);
+    }
+  });
+
   it("rejects a string source for an inferred binary MIME before any HTTP call (GH-520)", async () => {
     const { fetch, calls } = mockFetch(() => {
       throw new Error("unexpected fetch");

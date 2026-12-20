@@ -4788,6 +4788,15 @@ const CONTENT_TYPE_BY_EXT: Record<string, string> = {
   pdf: "application/pdf",
   wasm: "application/wasm",
   sql: "application/sql",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  weba: "audio/webm",
+  m4a: "audio/mp4",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  flac: "audio/flac",
+  aac: "audio/aac",
 };
 
 export function guessContentType(path: string): string {
