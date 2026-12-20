@@ -256,6 +256,10 @@ export function createRun402Adapter(options: CreateRun402AdapterOptions = {}): A
         //     pull the build into server shape.
         setAdapter({
           name: "@run402/astro",
+          // Deprecated only because "auto" becomes the sole behavior in a
+          // later major; every Astro the peer range admits still defaults to
+          // "explicit", so the adapter must keep asking for "auto".
+          // eslint-disable-next-line @typescript-eslint/no-deprecated
           entrypointResolution: "auto",
           serverEntrypoint: runtimeServerEntrypoint,
           supportedAstroFeatures: {
