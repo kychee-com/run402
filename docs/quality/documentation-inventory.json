@@ -4545,7 +4545,7 @@
       "purpose": "reference",
       "interface": "sdk",
       "exception": "Native typed scripting and SDK reference examples.",
-      "sha256": "6ad774d2d340246d13d4fd0bff00e0bc31f016faa201c680367c10f46efa8a97",
+      "sha256": "f4336dd75f48f0cc9e5ca2c9dd900646226a3ce1c737f1882a860bd49dc5805f",
       "outputs": [],
       "url": null,
       "checks": [
