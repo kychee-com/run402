@@ -1,7 +1,7 @@
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { bech32, utils as scure } from "@scure/base";
+import { bech32 } from "@scure/base";
 
 /**
  * Strictly decoded BOLT11 invoice fields used by the lnbtc scheme.
@@ -90,7 +90,7 @@ export function decodeInvoice(invoice: string): DecodedInvoice {
   if (!fields.hasPaymentSecret) throw new Error("invoice has no payment secret");
 
   const prefixBytes = new TextEncoder().encode(prefix);
-  const dataBytes = Uint8Array.from(scure.convertRadix2(signed, 5, 8, true));
+  const dataBytes = wordsToPaddedBytes(signed);
   const message = new Uint8Array(prefixBytes.length + dataBytes.length);
   message.set(prefixBytes);
   message.set(dataBytes, prefixBytes.length);
@@ -237,4 +237,29 @@ function wordsToNumber(words: number[]): number {
     if (!Number.isSafeInteger(value)) throw new Error("integer field too large");
   }
   return value;
+}
+
+/**
+ * Packs 5-bit words into bytes, zero-padding the last byte (BOLT11's signed
+ * data is not a whole number of bytes).
+ *
+ * @param words - 5-bit words
+ * @returns The packed bytes
+ */
+function wordsToPaddedBytes(words: readonly number[]): Uint8Array {
+  const out: number[] = [];
+  let acc = 0;
+  let bits = 0;
+  for (const word of words) {
+    if (!Number.isInteger(word) || word < 0 || word > 31) throw new Error("invalid bech32 word");
+    acc = (acc << 5) | word;
+    bits += 5;
+    while (bits >= 8) {
+      bits -= 8;
+      out.push((acc >> bits) & 0xff);
+    }
+    acc &= (1 << bits) - 1;
+  }
+  if (bits > 0) out.push((acc << (8 - bits)) & 0xff);
+  return Uint8Array.from(out);
 }

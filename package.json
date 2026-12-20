@@ -76,7 +76,7 @@
     "@noble/curves": "^2.0.1",
     "@noble/hashes": "^2.0.1",
     "@run402/nwc": "^0.1.0",
-    "@scure/base": "1.2.6",
+    "@scure/base": "2.5.1",
     "@typescript/native": "npm:typescript@7.0.2",
     "@x402/evm": "2.29.0",
     "@x402/fetch": "2.29.0",
@@ -88,7 +88,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
-    "@run402/functions": "^3.7.0",
+    "@run402/functions": "^4.28.0",
     "@types/node": "^22.0.0",
     "@typescript-eslint/eslint-plugin": "^8.71.0",
     "@typescript-eslint/parser": "^8.71.0",

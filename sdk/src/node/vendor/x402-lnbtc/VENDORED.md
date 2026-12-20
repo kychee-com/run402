@@ -20,6 +20,9 @@ Local modifications, and nothing else:
   `Signature.fromCompact(sig)`, `Point` for `ProjectivePoint`, and
   `prehash: false` on `verify`, because v2 hashes the message by default and
   the BOLT11 digest is already a hash.
+- `@scure/base` v2 has no `utils` export: the signed data is packed into bytes
+  by a local `wordsToPaddedBytes` in place of `utils.convertRadix2(words, 5, 8,
+  true)`.
 
 `shared-vectors.test.ts` runs the upstream binding and client vectors
 (`exact_lnbtc.vectors.json`, fixture version 1) against this copy.
