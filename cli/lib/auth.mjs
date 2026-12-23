@@ -103,7 +103,7 @@ Options:
   --redirect <url>    Required for link/both; optional for code
   --intent <intent>   signin (default), invite, claim, or recovery
   --state <value>     Optional client_state preserved through verification
-  --locale <tag>      Email language: en, he (right to left), ru; others get English
+  --locale <tag>      Email language: en, he (right to left), ru, de, es, fr, pt, it, nl, pl, uk; others get English
   --project <project_id>      Project ID (defaults to active project)
 
 Notes:

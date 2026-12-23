@@ -20,8 +20,8 @@ interface MagicLinkOptionsBase {
   clientState?: unknown;
   /**
    * Language of the email, as a BCP 47 tag (the page's language). The gateway
-   * renders its own translation for `en`, `he` (right to left) and `ru`, and
-   * English for anything else.
+   * renders its own translation for `en`, `he` (right to left), `ru`, `de`, `es`,
+   * `fr`, `pt`, `it`, `nl`, `pl` and `uk`, and English for anything else.
    */
   locale?: string;
 }

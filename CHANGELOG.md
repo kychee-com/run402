@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The sign-in email comes in eleven languages.** `locale` on `r.auth.requestMagicLink` and `run402 auth magic-link --locale` accepted `en`, `he` and `ru`; it accepts `en`, `he`, `ru`, `de`, `es`, `fr`, `pt`, `it`, `nl`, `pl` and `uk`, with or without a region (`pt-BR`). Anything else still gets English.
 - **`run402 email reply --help` lists its options.** It named none of them; `--footer-policy` now also stands in the `run402 email --help` overview for `send` and `reply`.
 - **One email can go without the footer.** `r.email.send` takes `footer_policy: "none" | "run402_transparency"`, and `run402 email send` and `email reply` take `--footer-policy`, for that message alone; omitted, the mailbox's own policy applies. `none` on the prototype tier is refused with `FOOTER_POLICY_TIER_REQUIRED`.
 - **A function you declare yourself is not a retired export.** The scan `run402 deploy`, `run402 up` and `run402 doctor` run before any upload refused a file that declares its own `getCurrentUser` (or `getSession`, `getUser` and the other retired `@run402/functions` names) and calls it, such as a browser helper that reads `/auth/v1/user`, with `R402_AUTH_UNKNOWN_EXPORT`. A file that declares the name (`function getCurrentUser`, `const getSession =`) and does not import it from `@run402/functions` now passes; an import of the retired name still fails at the import and at every call.

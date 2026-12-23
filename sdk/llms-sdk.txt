@@ -2908,7 +2908,7 @@ requestMagicLink(projectId, opts:
   | { email, delivery?: "link", redirectUrl, intent?, clientState?, locale? }
   | { email, delivery: "both", redirectUrl, intent?, clientState?, locale? }
   | { email, delivery: "code", redirectUrl?, intent?, clientState?, locale? }
-): Promise<MagicLinkRequestResult> // { message, warnings?, challengeId? }; locale: en | he (rtl) | ru, else English; a redirectUrl on a custom domain names the app by that domain
+): Promise<MagicLinkRequestResult> // { message, warnings?, challengeId? }; locale: en | he (rtl) | ru | de | es | fr | pt | it | nl | pl | uk, else English; a redirectUrl on a custom domain names the app by that domain
 verifyMagicLink(projectId, token): Promise<MagicLinkVerifyResult> // { access_token, refresh_token, ... }
 verifyEmailCode(projectId, { challengeId, code }): Promise<MagicLinkVerifyResult>
 refreshSession(projectId, refreshToken): Promise<AuthSessionResult> // a user's refresh token for the next access + refresh tokens; single-use, store the returned one
