@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`run402 email reply --help` lists its options.** It named none of them; `--footer-policy` now also stands in the `run402 email --help` overview for `send` and `reply`.
 - **One email can go without the footer.** `r.email.send` takes `footer_policy: "none" | "run402_transparency"`, and `run402 email send` and `email reply` take `--footer-policy`, for that message alone; omitted, the mailbox's own policy applies. `none` on the prototype tier is refused with `FOOTER_POLICY_TIER_REQUIRED`.
 - **A function you declare yourself is not a retired export.** The scan `run402 deploy`, `run402 up` and `run402 doctor` run before any upload refused a file that declares its own `getCurrentUser` (or `getSession`, `getUser` and the other retired `@run402/functions` names) and calls it, such as a browser helper that reads `/auth/v1/user`, with `R402_AUTH_UNKNOWN_EXPORT`. A file that declares the name (`function getCurrentUser`, `const getSession =`) and does not import it from `@run402/functions` now passes; an import of the retired name still fails at the import and at every call.
 - **Code that cannot wait commits without polling.** `r.project(id).apply.commit(planId, { wait: false })` answers once the gateway accepts the commit, with its `operation_id` and `status`, and reads no operation; follow it with `apply.status(operationId)`. A commit lost to a 502/503/504 or a dropped connection is still re-sent first. Without `wait: false`, `commit` waits for the release as before.

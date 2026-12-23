@@ -121,7 +121,8 @@ Subcommands:
                                       --output is required: bytes are written
                                       to the file; stdout receives a JSON
                                       envelope { message_id, bytes, output }.
-  reply  <message_id> (--html "..." | --text "..." | both) [--subject "..."] [--from-name "..."] [--from <address>] [--project <project_id>]
+  reply  <message_id> (--html "..." | --text "..." | both) [--subject "..."] [--from-name "..."] [--from <address>]
+         [--footer-policy <run402_transparency|none>] [--project <project_id>]
                                       Reply to an inbound message (threads via In-Reply-To)
   delete [<slug|mailbox_id>] --confirm [--project <project_id>]
                                       Delete the project's mailbox (irreversible)
@@ -145,7 +146,8 @@ Send modes:
   Raw:       --subject "..." with --html "..." and/or --text "..."
   Raw also supports: --attach <path>[:content-type] (repeatable; max 100, 15 MB total)
   and --inline <content_id>=<path>[:content-type] (an image shown in the body as cid:<content_id>)
-  Both modes support: --from-name "Display Name" --from <address> --project <project_id>
+  Both modes support: --from-name "Display Name" --from <address>
+                      --footer-policy <run402_transparency|none> --project <project_id>
   --from <address> sends as another local part of a custom domain; only that
   domain's catch-all mailbox may use it (see 'run402 domains connect --catch-all').
   Any mailbox may send as its own plus address, <slug>+<tag>@ its own domain.
@@ -253,6 +255,24 @@ Usage:
 
 Usage:
   run402 email reply <message_id> (--html "..." | --text "..." | both) [options]
+
+Arguments:
+  <message_id>        Inbound message ID; the reply goes to its sender
+
+Options:
+  --html "..."        HTML body (--html, --text or both)
+  --text "..."        Plain-text body (--html, --text or both)
+  --subject "..."     Subject line (defaults to "Re: " and the original's)
+  --from-name "..."   Display name for the From header
+  --from <address>    Send as this address, under the rules of
+                      'run402 email send --from'
+  --footer-policy <run402_transparency|none>
+                      The footer of this message alone; omit to use the
+                      mailbox's own. none is for a message a person wrote
+                      (hobby and team; prototype: FOOTER_POLICY_TIER_REQUIRED).
+  --mailbox <slug|id> The mailbox that holds the message, which also sends the
+                      reply. Omit only in a project with one mailbox.
+  --project <project_id>      Project ID (defaults to the active project)
 `,
   delete: `run402 email delete — Delete the project's mailbox (irreversible)
 

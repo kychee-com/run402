@@ -628,6 +628,21 @@ describe("CLI --help contract", () => {
     }
   });
 
+  describe("email reply help", () => {
+    it("lists every option the command takes", async () => {
+      const { stdout } = await runCli(["email", "reply", "--help"]);
+      const options = stdout.slice(stdout.indexOf("\nOptions:"));
+      for (const flag of ["--html", "--text", "--subject", "--from-name", "--from <", "--footer-policy", "--mailbox", "--project"]) {
+        assert.ok(options.includes(`\n  ${flag}`), `no ${flag} under Options:\n${stdout}`);
+      }
+    });
+    it("names --footer-policy for send and reply in the overview", async () => {
+      const { stdout } = await runCli(["email", "--help"]);
+      assert.match(stdout, /Both modes support:[^\n]*(\n[^\n]*)?--footer-policy/);
+      assert.match(stdout, /\n  reply  <message_id>[^\n]*(\n[^\n]*){0,2}--footer-policy/);
+    });
+  });
+
   describe("mailbox-scoped email help", () => {
     const cases = [
       ["email", "get"],
