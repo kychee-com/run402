@@ -264,8 +264,10 @@ export interface SendEmailResult {
   to: string;
   /** The blind copies the message went to (lower-cased, each `status: "sent"`); absent when it had none. */
   bcc?: EmailBccRecipient[];
+  /** The template sent; null for a raw send. */
   template: string | null;
-  subject: string | null;
+  /** The subject of a raw send; absent for a template, whose subject `get` and `list` give. */
+  subject?: string;
   sent_at: string;
   /** The actual mailbox used for the send, echoed by the gateway. */
   mailbox_id?: string;

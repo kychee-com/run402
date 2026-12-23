@@ -2835,7 +2835,8 @@ send(projectId, opts: SendEmailOptions): Promise<SendEmailResult>
   // invalid defaults throw typed ApiError envelopes such as
   // DEFAULT_MAILBOX_REQUIRED / DEFAULT_MAILBOX_INVALID with details.candidates
   // and next_actions. Successful sends echo mailbox_id/from_address when the
-  // gateway returns them.
+  // gateway returns them. subject comes back for a raw send only; a template
+  // send's subject is on get and list.
   // opts.attachments?: { filename, content_base64, content_type?, content_id? }[] — RAW MODE
   // ONLY (subject with html and/or text, not template). Max 100; each and all together ≤ 15 MB
   // decoded. Sent as one multipart/mixed MIME. Sent messages echo attachments_meta (names/types/sizes).
