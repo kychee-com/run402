@@ -3116,8 +3116,10 @@ generateImage(opts: { prompt, aspect?, orgId? }): Promise<GenerateImageResult> /
 transcript, reused, charged_usd_micros }`, where `transcript` is
 `{ language, language_detected, duration_seconds, segments: [{ start_seconds,
 end_seconds, text }] }`. `languages` (at most 5 two-letter codes, most likely
-first) names what the speaker may use; omitted, the language is detected. The
-transcript is kept for the recording's bytes: asking again answers
+first) names what the speaker may use; omitted, the language is detected.
+`language` always fits the words' script, and is `und` when many languages
+share it and nothing says which; between languages of one script it may be the
+first you named. The transcript is kept for the recording's bytes: asking again answers
 `reused: true` and charges nothing. `409 TRANSCRIPTION_IN_PROGRESS` means
 another call is transcribing the same bytes; retry after `Retry-After`. It
 authenticates as the caller's principal (developer, or a `deploy` grant or
