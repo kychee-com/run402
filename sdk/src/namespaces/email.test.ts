@@ -544,6 +544,16 @@ describe("email.send", () => {
     assert.equal(result.from_address, "tal@kinvestigator.com");
   });
 
+  it("passes a send's own footer_policy through, and none when unset", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({ message_id: "msg_1", to: "a@example.invalid", template: null, status: "sent", sent_at: "2026-12-23T10:00:00.000Z" }));
+    const sdk = makeSdk(makeCreds(), fetch);
+    const message = { to: "a@example.invalid", subject: "Hi", text: "From me", mailbox: "mbx_letters" };
+    await sdk.email.send("prj_known", { ...message, footer_policy: "none" });
+    await sdk.email.send("prj_known", message);
+    assert.equal(JSON.parse(calls[0]!.body as string).footer_policy, "none");
+    assert.equal("footer_policy" in JSON.parse(calls[1]!.body as string), false);
+  });
+
   it("preserves explicit empty optional fields in the send body", async () => {
     const { fetch, calls } = mockFetch(() =>
       jsonResponse({

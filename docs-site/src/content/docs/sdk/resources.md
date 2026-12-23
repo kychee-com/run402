@@ -1328,6 +1328,9 @@ send(projectId, opts: SendEmailOptions): Promise<SendEmailResult>
   // no header names them; each counts as one send. The result and EmailSummary /
   // EmailDetail carry bcc: { address, status, bounce_type }[]; a blind copy's
   // bounce never changes the message status. No cc (gateway 400).
+  // opts.footer_policy?: "run402_transparency" | "none" — this message's footer
+  // alone (none: a message a person wrote); omitted, the mailbox's own policy.
+  // none on prototype: 403 FOOTER_POLICY_TIER_REQUIRED.
   // opts.from_address?: string — send as another address on a custom domain.
   // Only the domain's effective catch-all mailbox may send as a local part no
   // mailbox owns; the mailbox's own address and its plus addresses

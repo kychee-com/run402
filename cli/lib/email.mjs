@@ -237,6 +237,10 @@ Options:
                       mailbox owns; any mailbox may send as its own plus
                       address (<slug>+<tag>@ its domain); refusals are FROM_ADDRESS_NOT_ALLOWED,
                       FROM_ADDRESS_NOT_EFFECTIVE, SENDER_SUSPENDED.
+  --footer-policy <run402_transparency|none>
+                      The footer of this message alone; omit to use the
+                      mailbox's own. none is for a message a person wrote
+                      (hobby and team; prototype: FOOTER_POLICY_TIER_REQUIRED).
   --mailbox <slug|id> Target mailbox. Omit to use default_outbound_mailbox_id.
   --project <project_id>      Project ID (defaults to the active project)
 `,
@@ -625,7 +629,7 @@ async function updateMailbox(args) {
 }
 
 async function send(args) {
-  const valueFlags = ["--template", "--to", "--bcc", "--subject", "--html", "--text", "--from-name", "--from", "--project", "--vars", "--var", "--mailbox", "--attach", "--inline"];
+  const valueFlags = ["--template", "--to", "--bcc", "--subject", "--html", "--text", "--from-name", "--from", "--footer-policy", "--project", "--vars", "--var", "--mailbox", "--attach", "--inline"];
   validateArgs(args, valueFlags);
   const template = strictFlagValue(args, "--template");
   const to = strictFlagValue(args, "--to");
@@ -634,6 +638,7 @@ async function send(args) {
   const text = strictFlagValue(args, "--text");
   const fromName = strictFlagValue(args, "--from-name");
   const fromAddress = strictFlagValue(args, "--from");
+  const footerPolicy = strictFlagValue(args, "--footer-policy");
   const mailbox = strictFlagValue(args, "--mailbox");
   const projectId = resolveProjectId(strictFlagValue(args, "--project"));
   const variables = parseVars(args);
@@ -655,6 +660,7 @@ async function send(args) {
       text: text ?? undefined,
       from_name: fromName ?? undefined,
       from_address: fromAddress ?? undefined,
+      footer_policy: footerPolicy ?? undefined,
       mailbox: mailbox ?? undefined,
       attachments: attachments.length ? attachments : undefined,
     });
@@ -753,7 +759,7 @@ async function getRaw(args) {
 }
 
 async function reply(args) {
-  const valueFlags = ["--project", "--html", "--text", "--subject", "--from-name", "--from", "--mailbox"];
+  const valueFlags = ["--project", "--html", "--text", "--subject", "--from-name", "--from", "--footer-policy", "--mailbox"];
   validateArgs(args, valueFlags);
   const messageId = positionalArgs(args, valueFlags)[0] ?? null;
   const html = strictFlagValue(args, "--html");
@@ -761,6 +767,7 @@ async function reply(args) {
   const subjectOverride = strictFlagValue(args, "--subject");
   const fromName = strictFlagValue(args, "--from-name");
   const fromAddress = strictFlagValue(args, "--from");
+  const footerPolicy = strictFlagValue(args, "--footer-policy");
   const mailbox = strictFlagValue(args, "--mailbox");
   const projectId = resolveProjectId(strictFlagValue(args, "--project"));
 
@@ -796,6 +803,7 @@ async function reply(args) {
       text: text ?? undefined,
       from_name: fromName ?? undefined,
       from_address: fromAddress ?? undefined,
+      footer_policy: footerPolicy ?? undefined,
       in_reply_to: messageId,
       mailbox: mailbox ?? undefined,
     });

@@ -225,6 +225,13 @@ export interface SendEmailOptions {
    */
   from_address?: string;
   /**
+   * The footer under this message alone: `none` leaves out "Sent by an AI
+   * agent via run402.com", for a message a person wrote; `run402_transparency`
+   * adds it. Omitted, the mailbox's own `footer_policy` applies. `none` on the
+   * prototype tier is refused with 403 `FOOTER_POLICY_TIER_REQUIRED`.
+   */
+  footer_policy?: MailboxFooterPolicy;
+  /**
    * Binary attachments — RAW MODE ONLY (with `subject` + `html`, not `template`).
    * At most 100; each ≤ 15 MB and ≤ 15 MB total (decoded): the byte cap is the
    * real bound. The platform sends one multipart/mixed MIME when present.
@@ -829,6 +836,7 @@ export class Email {
     if (opts.attachments !== undefined) body.attachments = opts.attachments;
     if (opts.from_name !== undefined) body.from_name = opts.from_name;
     if (opts.from_address !== undefined) body.from_address = opts.from_address;
+    if (opts.footer_policy !== undefined) body.footer_policy = opts.footer_policy;
     if (opts.in_reply_to !== undefined) body.in_reply_to = opts.in_reply_to;
 
     return this.client.request<SendEmailResult>(`/mailboxes/v1/${id}/messages`, {

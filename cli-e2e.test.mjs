@@ -5383,6 +5383,28 @@ describe("CLI e2e happy path", () => {
     assert.equal("from_address" in sends[1].body, false);
   });
 
+  it("email send and reply pass --footer-policy as footer_policy, and omit it otherwise", async () => {
+    await seedTestProject();
+    const { run } = await import("./cli/lib/email.mjs");
+    const calls = [];
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = buildEmailFetch(calls);
+    let threw = null;
+    captureStart();
+    try {
+      await run("send", ["--to", "user@example.com", "--subject", "Hi", "--text", "From me", "--footer-policy", "none"]);
+      await run("reply", ["msg_in_1", "--text", "Thanks", "--footer-policy", "run402_transparency"]);
+      await run("send", ["--to", "user@example.com", "--subject", "Hi", "--text", "hi"]);
+    } catch (e) { threw = e; } finally {
+      captureStop();
+      globalThis.fetch = prevFetch;
+    }
+    assert.equal(threw, null, `should succeed, got: ${threw?.message || "(no throw)"} / ${capturedStderr()}`);
+    const sends = calls.filter(c => c.method === "POST" && c.pathNoQuery.endsWith("/messages"));
+    assert.deepEqual(sends.map(c => c.body.footer_policy), ["none", "run402_transparency", undefined]);
+    assert.equal("footer_policy" in sends[2].body, false);
+  });
+
   it("email send --vars JSON populates template variables (GH-87)", async () => {
     await seedTestProject();
     const { run } = await import("./cli/lib/email.mjs");
