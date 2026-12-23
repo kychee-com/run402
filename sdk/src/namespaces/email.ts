@@ -282,17 +282,23 @@ export interface SendEmailResult {
   warnings?: Array<{ code: string; field: string; message: string }>;
 }
 
+/** A message of a mailbox, sent or received, as `email.list` gives it. */
 export interface EmailSummary {
+  /** The same value as `message_id`. */
   id: string;
-  /** Core gateways may expose this spelling on the wire; SDK normalizes `id`. */
-  message_id?: string;
+  message_id: string;
+  mailbox_id?: string;
   /** "inbound" (received) or "outbound" (sent). */
   direction: string;
   template: string | null;
-  to: string;
+  to_address: string | null;
+  from_address: string | null;
+  subject: string | null;
+  body_text: string | null;
+  /** `sent`, `delivered`, `bounced` or `complained` for a sent message; `received` for an inbound one. */
   status: string;
   created_at: string;
-  /** Present (non-null) when the send carried attachments; names/types/sizes only. */
+  /** Non-null when the message was sent with attachments; names/types/sizes only. */
   attachments_meta?: EmailAttachmentMeta[] | null;
   /** Each blind copy of an outbound message with its own outcome; absent when there were none. The message `status` is the `to` recipient's. */
   bcc?: EmailBccRecipient[];
@@ -300,39 +306,22 @@ export interface EmailSummary {
   delivered_to?: string[];
   /** The message this one answers (by its thread when received, as its send named it when sent); null when none is known. */
   in_reply_to_id?: string | null;
+  /** Run402 Core only. */
+  delivery_state?: string;
+  /** Run402 Core only. */
+  provider?: string | null;
+  /** Run402 Core only. */
+  provider_message_id?: string | null;
+  /** Run402 Core only. */
+  updated_at?: string;
+  /** Run402 Core only. */
+  sent_at?: string | null;
 }
 
-export interface EmailDetail {
-  id: string;
-  /** Core gateways may expose this spelling on the wire; SDK normalizes `id`. */
-  message_id?: string;
-  template: string | null;
-  to: string;
-  status: string;
-  variables?: Record<string, string>;
-  subject?: string | null;
-  mailbox_id?: string;
-  from_address?: string;
-  delivery_state?: string;
-  provider?: string | null;
-  provider_message_id?: string | null;
-  created_at: string;
-  updated_at?: string;
-  sent_at?: string | null;
-  /** Present (non-null) when the send carried attachments; names/types/sizes only. */
-  attachments_meta?: EmailAttachmentMeta[] | null;
-  /** Each blind copy of an outbound message with its own outcome; absent when there were none. The message `status` is the `to` recipient's. */
-  bcc?: EmailBccRecipient[];
-  /** Inbound only: every envelope recipient address the message was delivered to in this mailbox (a catch-all may list several). */
-  delivered_to?: string[];
-  /** The message this one answers (by its thread when received, as its send named it when sent); null when none is known. */
-  in_reply_to_id?: string | null;
-  replies?: Array<{
-    id: string;
-    from: string;
-    body: string;
-    received_at: string;
-  }>;
+/** One message, as `email.get` gives it. */
+export interface EmailDetail extends EmailSummary {
+  /** The messages that answer this one, oldest first. */
+  replies?: EmailSummary[];
 }
 
 export interface ListEmailsOptions {
@@ -865,7 +854,7 @@ export class Email {
     if (opts.after) qs.set("after", opts.after);
     if (opts.direction !== undefined) qs.set("direction", opts.direction);
     const path = `/mailboxes/v1/${id}/messages${qs.toString() ? "?" + qs.toString() : ""}`;
-    const raw = await this.client.request<EmailSummary[] | { messages?: EmailSummary[] }>(path, {
+    const raw = await this.client.request<WireEmail[] | { messages?: WireEmail[] }>(path, {
       headers: { Authorization: `Bearer ${serviceKey}` },
       context: "listing emails",
     });
@@ -881,7 +870,7 @@ export class Email {
   ): Promise<EmailDetail> {
     const { id, serviceKey } = await this.resolveMailbox(projectId, opts.mailbox);
     const encodedMessageId = encodePathSegment(messageId, "messageId", "getting email");
-    const raw = await this.client.request<EmailDetail>(`/mailboxes/v1/${id}/messages/${encodedMessageId}`, {
+    const raw = await this.client.request<WireEmail>(`/mailboxes/v1/${id}/messages/${encodedMessageId}`, {
       headers: { Authorization: `Bearer ${serviceKey}` },
       context: "getting email",
     });
@@ -1002,25 +991,28 @@ function normalizeCreateMailboxResult(
   return raw as CreateMailboxResult;
 }
 
-function normalizeEmailSummary(raw: EmailSummary): EmailSummary {
-  const id = raw.id ?? raw.message_id ?? "";
+/** What a gateway answers: Cloud says `to_address`, Core `to`; a field one of them leaves out is filled below. */
+type WireEmail = Partial<Omit<EmailDetail, "replies">> & Pick<EmailSummary, "status" | "created_at"> & { to?: string | null; replies?: WireEmail[] };
+
+function normalizeEmailSummary({ to, replies: _replies, ...raw }: WireEmail): EmailSummary {
+  const id = raw.message_id ?? raw.id ?? "";
   return {
     ...raw,
     id,
-    ...(raw.message_id === undefined && id ? { message_id: id } : {}),
+    message_id: id,
     direction: raw.direction ?? "outbound",
     template: raw.template ?? null,
+    to_address: raw.to_address ?? to ?? null,
+    from_address: raw.from_address ?? null,
+    subject: raw.subject ?? null,
+    body_text: raw.body_text ?? null,
   };
 }
 
-function normalizeEmailDetail(raw: EmailDetail): EmailDetail {
-  const id = raw.id ?? raw.message_id ?? "";
+function normalizeEmailDetail(raw: WireEmail): EmailDetail {
   return {
-    ...raw,
-    id,
-    ...(raw.message_id === undefined && id ? { message_id: id } : {}),
-    template: raw.template ?? null,
-    variables: raw.variables ?? {},
+    ...normalizeEmailSummary(raw),
+    ...(raw.replies ? { replies: raw.replies.map(normalizeEmailSummary) } : {}),
   };
 }
 

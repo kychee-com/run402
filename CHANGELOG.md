@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`r.email.get` and `r.email.list` are typed as they answer.** `EmailSummary`, `EmailDetail` and `replies[]` declared `to`, `variables`, and for a reply `from`, `body` and `received_at`, which the gateway never sent, so typed code read `undefined`. They now name `to_address`, `from_address`, `subject`, `body_text` and `created_at`, and a reply has every field of a message, its `id` among them. Against Run402 Core, whose field is `to`, the SDK gives `to_address` too.
 - **A reply is threaded.** `run402 email reply` and `in_reply_to` on `r.email.send` were accepted and then ignored, so a reply reached the recipient as a new conversation. The email now carries `In-Reply-To` and `References`. The result names the message answered (`in_reply_to_id`; `in_reply_to` in the CLI's output, now the gateway's word instead of the argument repeated), and `warnings` says when the headers could not be set.
 - **The sign-in email comes in eleven languages.** `locale` on `r.auth.requestMagicLink` and `run402 auth magic-link --locale` accepted `en`, `he` and `ru`; it accepts `en`, `he`, `ru`, `de`, `es`, `fr`, `pt`, `it`, `nl`, `pl` and `uk`, with or without a region (`pt-BR`). Anything else still gets English.
 - **`run402 email reply --help` lists its options.** It named none of them; `--footer-policy` now also stands in the `run402 email --help` overview for `send` and `reply`.

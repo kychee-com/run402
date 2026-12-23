@@ -2867,7 +2867,10 @@ list(projectId, opts?: { limit?, after?, direction? }): Promise<EmailSummary[]>
   // Inbound EmailSummary / EmailDetail carry delivered_to: string[] — every
   // address the message was delivered to (a catch-all may list several); the
   // reply_received webhook and email-trigger payloads carry it too.
+  // Every message: message_id (also as id), direction, to_address, from_address,
+  // subject, body_text, status, created_at, in_reply_to_id.
 get(projectId, messageId): Promise<EmailDetail>
+  // The same fields, and replies: EmailSummary[], the messages that answer it.
 getRaw(projectId, messageId): Promise<RawEmailResult> // bytes + content_type
 
 // Webhooks (sub-namespace):

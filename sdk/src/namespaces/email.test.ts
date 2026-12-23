@@ -819,8 +819,27 @@ describe("email message ids", () => {
     assert.equal(detail.id, "msg_core");
     assert.equal(detail.message_id, "msg_core");
     assert.equal(detail.template, null);
-    assert.equal(detail.variables && Object.keys(detail.variables).length, 0);
+    assert.equal(detail.to_address, "signer@example.invalid");
     assert.equal(detail.delivery_state, "accepted");
+  });
+
+  it("gives a message and its replies the fields the gateway returns", async () => {
+    const wire = (message_id: string, over: Record<string, unknown> = {}) => ({
+      message_id, mailbox_id: "mbx_known", direction: "inbound", template: null, to_address: "desk@prj-known.mail.run402.com",
+      from_address: "ann@elsewhere.io", subject: "Hours", body_text: "When do you open?", status: "received",
+      created_at: "2026-12-23T16:00:00.000Z", attachments_meta: null, delivered_to: ["desk@prj-known.mail.run402.com"], in_reply_to_id: null, ...over,
+    });
+    const answer = wire("msg_answer", { direction: "outbound", status: "sent", from_address: "desk@prj-known.mail.run402.com", to_address: "ann@elsewhere.io", body_text: "At 9.", in_reply_to_id: "msg_asked" });
+    const { fetch } = mockFetch((call) => jsonResponse(call.url.endsWith("/msg_asked") ? { ...wire("msg_asked"), replies: [answer] } : { messages: [wire("msg_asked")] }));
+    const sdk = makeSdk(makeCreds(), fetch);
+
+    const detail = await sdk.email.get("prj_known", "msg_asked", { mailbox: "mbx_known" });
+    const reply = detail.replies![0]!;
+    assert.deepEqual([reply.id, reply.message_id, reply.from_address, reply.to_address, reply.body_text, reply.created_at, reply.in_reply_to_id],
+      ["msg_answer", "msg_answer", "desk@prj-known.mail.run402.com", "ann@elsewhere.io", "At 9.", "2026-12-23T16:00:00.000Z", "msg_asked"]);
+    assert.deepEqual(detail, { ...wire("msg_asked"), id: "msg_asked", replies: [{ ...answer, id: "msg_answer" }] });
+    const [row] = await sdk.email.list("prj_known", { mailbox: "mbx_known" });
+    assert.deepEqual(row, { ...wire("msg_asked"), id: "msg_asked" });
   });
 });
 
