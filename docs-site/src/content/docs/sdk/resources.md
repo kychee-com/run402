@@ -1331,6 +1331,9 @@ send(projectId, opts: SendEmailOptions): Promise<SendEmailResult>
   // opts.footer_policy?: "run402_transparency" | "none" — this message's footer
   // alone (none: a message a person wrote); omitted, the mailbox's own policy.
   // none on prototype: 403 FOOTER_POLICY_TIER_REQUIRED.
+  // opts.in_reply_to?: string — the message_id this one answers, received or sent,
+  // in any mailbox of the project: sets In-Reply-To and References. Unknown: 400.
+  // Result: in_reply_to_id, and warnings when the headers could not be set.
   // opts.from_address?: string — send as another address on a custom domain.
   // Only the domain's effective catch-all mailbox may send as a local part no
   // mailbox owns; the mailbox's own address and its plus addresses

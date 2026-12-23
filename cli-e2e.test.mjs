@@ -5629,6 +5629,29 @@ describe("CLI e2e happy path", () => {
     assert.equal(send.body.in_reply_to, "msg_abc123", "must forward in_reply_to for server threading");
     assert.equal(send.body.html, "<p>Thanks!</p>");
   });
+
+  it("email reply prints the message the gateway says it answered, and its warnings", async () => {
+    await seedTestProject();
+    const { run } = await import("./cli/lib/email.mjs");
+    const prevFetch = globalThis.fetch;
+    const warnings = [{ code: "THREAD_HEADERS_UNAVAILABLE", field: "in_reply_to", message: "sent without them" }];
+    const printed = [];
+    for (const answer of [{ in_reply_to_id: "msg_abc123" }, { in_reply_to_id: "msg_abc123", warnings }, {}]) {
+      globalThis.fetch = buildEmailFetch([], {
+        "POST /mailboxes/v1/mbx_test_1/messages": () => json({ message_id: "msg_out", to: "sender@example.com", status: "sent", ...answer }, 201),
+      });
+      captureStart();
+      try {
+        await run("reply", ["msg_abc123", "--text", "Thanks"]);
+      } finally {
+        captureStop();
+        globalThis.fetch = prevFetch;
+      }
+      const { in_reply_to, warnings: said } = JSON.parse(capturedStdout());
+      printed.push([in_reply_to, said]);
+    }
+    assert.deepEqual(printed, [["msg_abc123", undefined], ["msg_abc123", warnings], [null, undefined]]);
+  });
 });
 
 // ── --confirm guard for destructive deletes (GH-212) ────────────────────────

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A reply is threaded.** `run402 email reply` and `in_reply_to` on `r.email.send` were accepted and then ignored, so a reply reached the recipient as a new conversation. The email now carries `In-Reply-To` and `References`. The result names the message answered (`in_reply_to_id`; `in_reply_to` in the CLI's output, now the gateway's word instead of the argument repeated), and `warnings` says when the headers could not be set.
 - **The sign-in email comes in eleven languages.** `locale` on `r.auth.requestMagicLink` and `run402 auth magic-link --locale` accepted `en`, `he` and `ru`; it accepts `en`, `he`, `ru`, `de`, `es`, `fr`, `pt`, `it`, `nl`, `pl` and `uk`, with or without a region (`pt-BR`). Anything else still gets English.
 - **`run402 email reply --help` lists its options.** It named none of them; `--footer-policy` now also stands in the `run402 email --help` overview for `send` and `reply`.
 - **One email can go without the footer.** `r.email.send` takes `footer_policy: "none" | "run402_transparency"`, and `run402 email send` and `email reply` take `--footer-policy`, for that message alone; omitted, the mailbox's own policy applies. `none` on the prototype tier is refused with `FOOTER_POLICY_TIER_REQUIRED`.

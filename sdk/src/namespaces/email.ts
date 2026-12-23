@@ -238,6 +238,12 @@ export interface SendEmailOptions {
    * An entry with `content_id` is an inline image shown in the html body.
    */
   attachments?: EmailAttachment[];
+  /**
+   * The `message_id` of the message this one answers, received or sent, in any
+   * mailbox of the project. The email carries `In-Reply-To` and `References`, so
+   * a mail app shows one conversation. An id that names no message of the
+   * project is a 400 `VALIDATION_FAILED`, and nothing is sent.
+   */
   in_reply_to?: string;
   /**
    * Target mailbox (slug or `mbx_…` id). Omit to use the configured
@@ -270,6 +276,10 @@ export interface SendEmailResult {
    * from the bytes and filename) and `content_id` for an inline image; absent when the send had no attachments.
    */
   attachments_meta?: EmailAttachmentMeta[];
+  /** The message this one answers; absent when the send named none. */
+  in_reply_to_id?: string;
+  /** What the send could not do though the message went, such as `THREAD_HEADERS_UNAVAILABLE`; absent when nothing. */
+  warnings?: Array<{ code: string; field: string; message: string }>;
 }
 
 export interface EmailSummary {
@@ -288,7 +298,7 @@ export interface EmailSummary {
   bcc?: EmailBccRecipient[];
   /** Inbound only: every envelope recipient address the message was delivered to in this mailbox (a catch-all may list several). */
   delivered_to?: string[];
-  /** Inbound only: the message of this mailbox it answers, by its thread; null when it is in no known thread. */
+  /** The message this one answers (by its thread when received, as its send named it when sent); null when none is known. */
   in_reply_to_id?: string | null;
 }
 
@@ -315,7 +325,7 @@ export interface EmailDetail {
   bcc?: EmailBccRecipient[];
   /** Inbound only: every envelope recipient address the message was delivered to in this mailbox (a catch-all may list several). */
   delivered_to?: string[];
-  /** Inbound only: the message of this mailbox it answers, by its thread; null when it is in no known thread. */
+  /** The message this one answers (by its thread when received, as its send named it when sent); null when none is known. */
   in_reply_to_id?: string | null;
   replies?: Array<{
     id: string;

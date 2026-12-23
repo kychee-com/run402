@@ -827,7 +827,7 @@ async function reply(args) {
       in_reply_to: messageId,
       mailbox: mailbox ?? undefined,
     });
-    console.log(JSON.stringify({ message_id: data.message_id, to: data.to, subject: replySubject, in_reply_to: messageId, sent: true }));
+    console.log(JSON.stringify({ message_id: data.message_id, to: data.to, subject: replySubject, in_reply_to: data.in_reply_to_id ?? null, ...(data.warnings ? { warnings: data.warnings } : {}), sent: true }));
   } catch (err) {
     reportSdkError(err);
   }
