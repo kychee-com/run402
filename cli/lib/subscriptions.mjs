@@ -21,6 +21,7 @@ import { walletAuthHeaders } from "./config.mjs";
 import { sessionProofs } from "./session-proofs.mjs";
 import { getSdk } from "./sdk.mjs";
 import { reportSdkError, fail } from "./sdk-errors.mjs";
+import { unverifiedContactEmail } from "./contact-email.mjs";
 import {
   assertKnownFlags,
   flagValue,
@@ -97,9 +98,10 @@ function integerFlag(raw, flag) {
 export { HELP as SUBSCRIPTIONS_HELP };
 
 /** The caller's one ACTIVE Telegram binding, read when `add` names no
- *  destination, so a person never copies an id out of `contacts list`. None,
- *  or more than one, is refused before any rule is made: a rule reaching a
- *  chat the caller did not name would be a guess. */
+ *  destination, so a person never copies an id out of `contacts list`. An
+ *  unverified contact email, no binding, or more than one, is refused before
+ *  any rule is made: a rule reaching a chat the caller did not name would be
+ *  a guess. */
 async function onlyTelegramBinding() {
   walletAuthHeaders("/agent/v1/notifications/channels");
   let channels;
@@ -114,6 +116,17 @@ async function onlyTelegramBinding() {
     const [b] = active;
     console.error(`  sending to your Telegram binding ${b.id}${b.label ? ` (${b.label})` : b.chat_title ? ` (${b.chat_title})` : ""}`);
     return b.id;
+  }
+  // The gateway lists chats by the wallet's verified contact email, so an
+  // empty list for an address nobody proved says nothing about a chat.
+  const unverified = unverifiedContactEmail(channels);
+  if (unverified) {
+    fail({
+      code: "CONTACT_EMAIL_NOT_VERIFIED",
+      message: `${unverified.reason}, so your Telegram bindings cannot be read. No rule was made.`,
+      details: { email: unverified.address, verified: false },
+      next_actions: unverified.next_actions,
+    });
   }
   if (active.length === 0) {
     fail({

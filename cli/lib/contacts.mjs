@@ -36,6 +36,7 @@ import {
   parseIntegerArg,
 } from "./argparse.mjs";
 import { resolveOrgId } from "./org-context.mjs";
+import { unverifiedContactEmail } from "./contact-email.mjs";
 
 const HELP = `run402 contacts — where a human is reachable
 
@@ -404,6 +405,10 @@ async function listContacts(args) {
     const res = await sdk.admin.channels.list();
     for (const ch of res.telegram ?? []) {
       rows.push({ kind: "telegram", id: ch.binding_id ?? ch.id, ...ch });
+    }
+    const unverified = unverifiedContactEmail(res);
+    if (unverified) {
+      warnings.push(`${unverified.reason}, so your Telegram bindings are not listed. Run \`${unverified.next_actions[0].command}\` and reply to the email.`);
     }
   } catch (err) {
     warnings.push(`telegram channels unavailable: ${err?.message ?? String(err)}`);

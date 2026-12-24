@@ -1594,6 +1594,10 @@
       "code": "CONTACT_EMAIL_NOT_VERIFIED",
       "owners": [
         {
+          "owner": "public",
+          "source": "cli/lib/subscriptions.mjs"
+        },
+        {
           "owner": "gateway",
           "source": "packages/gateway/src/utils/error-envelope.ts"
         }

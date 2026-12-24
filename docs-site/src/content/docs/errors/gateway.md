@@ -497,9 +497,12 @@ The gateway rejected or could not complete the request. Its response carries the
 
 <h2 id="CONTACT_EMAIL_NOT_VERIFIED">CONTACT_EMAIL_NOT_VERIFIED</h2>
 
-Owner: `gateway:packages/gateway/src/utils/error-envelope.ts`.
+Owner: `public:cli/lib/subscriptions.mjs`, `gateway:packages/gateway/src/utils/error-envelope.ts`.
 
-The gateway rejected or could not complete the request. Its response carries the operation-specific explanation and repair fields. Follow those next actions using the intended principal and project. Inspect mutation outcome before retrying; payment challenges and permission denials require different repairs.
+The wallet's contact email is missing or not verified, and what you asked for belongs to a verified email: a transfer addressed to it, a Telegram binding, or (from `run402 subscriptions add` with no `--binding`) the Telegram chats a rule could go to, which are not listed until then. Nothing was changed.
+
+**Suggested fix:** with no email on the wallet, run `run402 agent contact --name <name> --email <email>`; with one that is not verified, `run402 agent verify-email`. Reply to the email, check `run402 agent status`, then try again.
+
 
 <h2 id="CONTACT_PASSKEY_REQUIRED">CONTACT_PASSKEY_REQUIRED</h2>
 
