@@ -233,6 +233,12 @@ export type FunctionRunStatus =
   | "cancelled"
   | "expired";
 
+/**
+ * What orders a run against the other runs of its own project: a `"background"`
+ * run waits while the project has a `"normal"` run due.
+ */
+export type FunctionRunPriority = "normal" | "background";
+
 export interface FunctionRunErrorInfo {
   code: string;
   message: string;
@@ -245,6 +251,7 @@ export interface FunctionRunHandle {
   event_type: string;
   status: FunctionRunStatus;
   terminal: boolean;
+  priority: FunctionRunPriority;
   generation: number;
   run_at: string;
   expires_at?: string;
@@ -293,6 +300,12 @@ export interface FunctionRunCreateOptions {
   expiresAt?: string;
   expiresAfter?: string | number;
   retry?: FunctionRunRetryPolicy;
+  /**
+   * `"background"` for work nobody is waiting for (a nightly batch, a routine
+   * pass): it starts only while the project has no `"normal"` run due.
+   * `"normal"` when omitted.
+   */
+  priority?: FunctionRunPriority;
 }
 
 export interface FunctionRunListOptions {

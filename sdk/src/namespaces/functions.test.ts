@@ -976,6 +976,17 @@ describe("functions.runs", () => {
     assert.equal(calls.length, 0);
   });
 
+  it("sends a run's priority as given, and none when the call names none", async () => {
+    const { fetch, calls } = mockFetch(() => json({ ...queuedRun, priority: "background" }, 202));
+    const sdk = makeSdk(fetch);
+    const run = await sdk.functions.runs.create("prj_known", "worker", { eventType: "x", idempotencyKey: "x", priority: "background" });
+    await sdk.functions.runs.create("prj_known", "worker", { eventType: "x", idempotencyKey: "y" });
+    assert.equal(run.priority, "background");
+    const [background, unnamed] = calls.map((call) => JSON.parse(String(call.body)) as Record<string, unknown>);
+    assert.equal(background!.priority, "background");
+    assert.equal("priority" in unnamed!, false);
+  });
+
   it("sends runAt and delay together and surfaces the gateway's refusal", async () => {
     const { fetch, calls } = mockFetch(() =>
       gateway400("INVALID_FUNCTION_RUN_REQUEST", "run_at and delay_seconds are mutually exclusive"));

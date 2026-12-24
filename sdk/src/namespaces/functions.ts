@@ -832,6 +832,7 @@ function normalizeFunctionRunCreate(
     body.expires_at = new Date(Date.now() + seconds * 1000).toISOString();
   }
   if (opts.retry !== undefined) body.retry = normalizeRetry(opts.retry);
+  if (opts.priority !== undefined) body.priority = opts.priority;
   return body;
 }
 

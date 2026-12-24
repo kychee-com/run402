@@ -306,6 +306,7 @@ Create options:
   --expires-after <duration>
   --retry-preset standard   Retry preset (default standard when retry options are present)
   --max-attempts <n>        Retry max attempts
+  --priority <priority>     normal (default) or background: waits while the project has a normal run due
   --wait                    Wait until the run is terminal
   --timeout-ms <n>          Wait timeout (default SDK timeout)
   --poll-interval-ms <n>    Wait poll interval
@@ -756,12 +757,12 @@ async function runsCreate(projectId, name, args) {
   assertRequiredProjectAndName(projectId, name, "run402 functions runs create <project_id> <function_name> --event-type <type> --idempotency-key <key>");
   const valueFlags = [
     "--event-type", "--payload-json", "--idempotency-key", "--delay", "--run-at",
-    "--expires-at", "--expires-after", "--retry-preset", "--max-attempts",
+    "--expires-at", "--expires-after", "--retry-preset", "--max-attempts", "--priority",
     "--timeout-ms", "--poll-interval-ms",
   ];
   assertKnownFlags(args, [
     "--event-type", "--payload-json", "--idempotency-key", "--delay", "--run-at",
-    "--expires-at", "--expires-after", "--retry-preset", "--max-attempts",
+    "--expires-at", "--expires-after", "--retry-preset", "--max-attempts", "--priority",
     "--wait", "--timeout-ms", "--poll-interval-ms", "--help", "-h",
   ], valueFlags);
   assertNoUnexpectedPositionals(args, valueFlags, "run402 functions runs create <project_id> <function_name> --event-type <type> --idempotency-key <key>");
@@ -778,6 +779,7 @@ async function runsCreate(projectId, name, args) {
     if (args[i] === "--expires-after") opts.expiresAfter = args[++i];
     if (args[i] === "--retry-preset") opts.retry = { ...(opts.retry || {}), preset: args[++i] };
     if (args[i] === "--max-attempts") opts.retry = { ...(opts.retry || {}), maxAttempts: parseIntegerArg("--max-attempts", args[++i]) };
+    if (args[i] === "--priority") opts.priority = args[++i];
     if (args[i] === "--wait") wait = true;
     if (args[i] === "--timeout-ms") waitOpts.timeoutMs = parseIntegerFlag("--timeout-ms", args[++i], { min: 1 });
     if (args[i] === "--poll-interval-ms") waitOpts.intervalMs = parseIntegerFlag("--poll-interval-ms", args[++i], { min: 0 });

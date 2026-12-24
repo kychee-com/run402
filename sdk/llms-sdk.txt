@@ -2186,6 +2186,7 @@ r.functions.runs.create(projectId, name, {
   expiresAt?: string | Date,
   expiresAfter?: string | number,
   retry?: { preset?: "standard", maxAttempts?: number, minDelaySeconds?: number, maxDelaySeconds?: number },
+  priority?: "normal" | "background",   // omitted = "normal"; "background" waits while the project has a normal run due
 }): Promise<FunctionRunHandle>
 r.functions.runs.list(projectId, name, opts?: { status?, eventType?, since?, until?, limit?, cursor? }): Promise<{ runs, next_cursor? }>
 r.functions.runs.get(projectId, runId): Promise<FunctionRunHandle>
@@ -2197,6 +2198,8 @@ r.idempotency.fromParts(...parts: Array<string | number | boolean | null | undef
 ```
 
 Durable function runs are service-key authed function requests that survive process crashes and support delay/run_at scheduling, expiry, retry, cancellation, logs, and redrive. `idempotencyKey` is required on create; use `r.idempotency.fromParts("reminder", messageId)` or your own stable key so retries do not duplicate logical work. The scoped client exposes the same surface at `(await r.project(id)).functions.runs.*` without repeating `projectId`.
+
+A project's runs share its run concurrency (1 on prototype, 3 on hobby, 10 on team), so a batch queued at once would put everything created later behind it. Create the batch with `priority: "background"`: its runs start only while the project has no `"normal"` run due, whatever their due times. Priority orders runs within one project only, never stops a run under way, stays with the run through retries and redrives, and promises no start time; a background run that is useless late takes an `expiresAt`. Every handle carries `priority`.
 
 `FunctionLogEntry` includes `timestamp` and `message`, plus optional `event_id`, `log_stream_name`, `ingestion_time`, and `request_id` metadata when the gateway can provide it. Use `requestId` to follow a routed browser failure exposed as `X-Run402-Request-Id` / JSON `request_id`, or to filter by durable run/attempt ids (`fnrun_...`, `fnatt_...`); SDK calls reject invalid `since` timestamps, invalid request ids, and `tail` values outside 1..1000 locally instead of forwarding them.
 

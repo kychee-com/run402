@@ -1159,6 +1159,19 @@ describe("durable function runs CLI", () => {
     assert.equal(out.status, "queued");
   });
 
+  it("passes --priority through and sends none when it is not given", async () => {
+    const { run } = await import("./cli/lib/functions.mjs");
+    const bodyOf = async (key, ...flags) => {
+      captureStart();
+      await run("runs", ["create", "prj_test123", "hello", "--event-type=digest.write", `--idempotency-key=${key}`, ...flags]);
+      captureStop();
+      return requestJsonBody(calls.findLast((c) => c.path === "/functions/v1/hello/runs" && c.method === "POST").init);
+    };
+    assert.equal((await bodyOf("digest:1", "--priority", "background")).priority, "background");
+    assert.equal((await bodyOf("digest:2", "--priority=normal")).priority, "normal");
+    assert.equal("priority" in (await bodyOf("digest:3")), false);
+  });
+
   it("lists, fetches logs, cancels, and redrives runs", async () => {
     const { run } = await import("./cli/lib/functions.mjs");
 
