@@ -117,6 +117,31 @@ function applyFunctionLogOrigin(
   return { logs: kept, hidden };
 }
 
+// How many functions `logsByRequestId` reads at once (D-function-diagnostics-19).
+const LOGS_BY_REQUEST_ID_CONCURRENCY = 3;
+
+/** `Promise.allSettled` over `items`, with at most `limit` running at once; results keep the items' order. */
+async function settleWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next++;
+      try {
+        results[index] = { status: "fulfilled", value: await run(items[index]!) };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 function compareFunctionLogEntries(a: FunctionLogEntry, b: FunctionLogEntry): number {
   const ta = a.timestamp ? Date.parse(a.timestamp) : 0;
   const tb = b.timestamp ? Date.parse(b.timestamp) : 0;
@@ -327,7 +352,7 @@ export class Functions {
     if (origin !== "all") search.set("origin", origin);
     const path = `/projects/v1/admin/${projectId}/functions/${encodeURIComponent(name)}/logs?${search.toString()}`;
 
-    const wire = await this.client.request<{ logs?: FunctionLogEntry[]; hidden?: FunctionLogsHiddenCounts }>(path, {
+    const wire = await this.client.request<{ logs?: FunctionLogEntry[]; hidden?: FunctionLogsHiddenCounts; truncated?: boolean }>(path, {
       ...(project?.service_key ? { headers: { Authorization: `Bearer ${project.service_key}` }, withAuth: false } : { withAuth: true }),
       context: "fetching function logs",
     });
@@ -339,6 +364,7 @@ export class Functions {
       logs: filtered.logs,
       origin,
       ...(hidden ? { hidden } : {}),
+      ...(wire?.truncated === true ? { truncated: true as const } : {}),
     };
   }
 
@@ -371,20 +397,22 @@ export class Functions {
       names = (list?.functions ?? []).map((fn) => fn.name).filter((n): n is string => typeof n === "string" && n.length > 0);
     }
 
-    const results = await Promise.allSettled(
-      names.map((name) =>
-        this.logs(projectId, name, { tail, since: opts.since, until: opts.until, requestId, origin }).then((result) => ({ name, result })),
-      ),
+    // A few at a time: every read spends the same account-wide CloudWatch quota, so a project's whole fan-out at once
+    // throttles it for everyone.
+    const results = await settleWithConcurrency(names, LOGS_BY_REQUEST_ID_CONCURRENCY, (name) =>
+      this.logs(projectId, name, { tail, since: opts.since, until: opts.until, requestId, origin }).then((result) => ({ name, result })),
     );
 
     const scanned: string[] = [];
     const entries: FunctionLogSearchEntry[] = [];
     const errors: FunctionLogSearchError[] = [];
     const hidden: FunctionLogsHiddenCounts = { platform: 0, app: 0 };
+    const truncatedFunctions: string[] = [];
     results.forEach((settled, index) => {
       const name = names[index]!;
       if (settled.status === "fulfilled") {
         scanned.push(name);
+        if (settled.value.result.truncated) truncatedFunctions.push(name);
         for (const entry of settled.value.result.logs) entries.push({ function: name, ...entry });
         if (settled.value.result.hidden) {
           hidden.platform += settled.value.result.hidden.platform;
@@ -408,6 +436,7 @@ export class Functions {
       errors,
       origin,
       ...(origin !== "all" ? { hidden } : {}),
+      ...(truncatedFunctions.length > 0 ? { truncated_functions: truncatedFunctions } : {}),
     };
   }
 
@@ -683,14 +712,18 @@ export class FunctionRuns {
     const tail = opts.tail ?? 50;
     const search = new URLSearchParams({ tail: String(tail) });
     if (opts.since !== undefined) search.set("since", String(opts.since));
-    const wire = await this.client.request<{ logs?: FunctionLogEntry[] }>(
+    const wire = await this.client.request<{ logs?: FunctionLogEntry[]; truncated?: boolean }>(
       `/functions/v1/runs/${encodeURIComponent(runId)}/logs?${search.toString()}`,
       {
         headers: { Authorization: `Bearer ${project.service_key}` },
         context: "fetching function run logs",
       },
     );
-    return { logs: applyFunctionLogOrigin(wire?.logs, "all").logs, origin: "all" };
+    return {
+      logs: applyFunctionLogOrigin(wire?.logs, "all").logs,
+      origin: "all",
+      ...(wire?.truncated === true ? { truncated: true as const } : {}),
+    };
   }
 
   async cancel(projectId: string, runId: string): Promise<FunctionRunHandle> {

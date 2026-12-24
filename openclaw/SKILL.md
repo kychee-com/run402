@@ -793,7 +793,7 @@ Host ownership is server-validated; cross-project hosts throw `R402_CACHE_INVALI
 
 - `run402 doctor` — config/credential/network/tier/vault/source-scan health checks. Output is JSON by default (no flag needed); exit 1 on fail. `--only <check>` (repeatable) runs just the named check(s) and suppresses the rest, including the monorepo source scan — e.g. `run402 doctor --only vault` for a fast, uncluttered vault diagnosis; `run402 doctor --help` lists every check name. `--project <project_id>` scopes the vault check to a specific project instead of the repo-standing default.
 - `run402 dev` — runs `npx astro dev` with `.env.local` + Run402 credentials in scope.
-- `run402 logs --request-id req_XYZ` — fetch logs for a specific request id across every function in the project (parallel scan, timestamp-ascending merge).
+- `run402 logs --request-id req_XYZ` — fetch logs for a specific request id across every function in the project (three functions at a time, timestamp-ascending merge). `truncated: true` with a `hint` means a read stopped at its limit of CloudWatch calls: narrow it with `--since`, `--until` or `--request-id`.
 
 Reference: [`astro/README.md`](../astro/README.md) (top section), [`cli/llms-cli.txt`](../cli/llms-cli.txt) (R402_* SSR Runtime Error Codes section).
 

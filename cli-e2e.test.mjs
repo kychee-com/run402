@@ -405,6 +405,9 @@ async function mockFetch(input, init) {
   if (path.match(/\/functions\/[^/]+$/) && method === "DELETE") {
     return Promise.resolve(json({ status: "ok" }));
   }
+  if (pathNoQuery.match(/\/functions\/cut\/logs$/) && method === "GET") {
+    return Promise.resolve(json({ logs: [{ timestamp: "2026-03-15T12:00:00Z", message: "newest line" }], truncated: true, next_actions: [{ type: "edit_request", why: "narrow" }] }));
+  }
   if (pathNoQuery.match(/\/logs$/) && method === "GET") {
     return Promise.resolve(json({ logs: [{ timestamp: "2026-03-15T12:00:00Z", message: "hello world" }] }));
   }
@@ -3579,6 +3582,31 @@ describe("CLI e2e happy path", () => {
     await run("logs", ["prj_test123", "hello"]);
     captureStop();
     assert.ok(captured().includes("hello world"), "should show logs");
+  });
+
+  it("functions logs says when the gateway cut the read short", async () => {
+    const { run } = await import("./cli/lib/functions.mjs");
+    captureStart();
+    await run("logs", ["prj_test123", "cut"]);
+    captureStop();
+    const out = JSON.parse(captured());
+    assert.equal(out.truncated, true);
+    assert.match(out.hint, /--since|--until|--request-id/);
+  });
+
+  it("logs --function says when the gateway cut the read short, and says nothing when it did not", async () => {
+    const { run } = await import("./cli/lib/logs.mjs");
+    captureStart();
+    await run("--function", ["cut", "--project", "prj_test123"]);
+    captureStop();
+    const cut = JSON.parse(captured());
+    assert.equal(cut.truncated, true);
+    assert.match(cut.hint, /--since|--until|--request-id/);
+    captureStart();
+    await run("--function", ["hello", "--project", "prj_test123"]);
+    captureStop();
+    const whole = JSON.parse(captured());
+    assert.equal("truncated" in whole, false);
   });
 
   // ── Secrets ─────────────────────────────────────────────────────────────

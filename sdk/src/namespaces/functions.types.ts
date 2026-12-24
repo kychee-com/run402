@@ -173,6 +173,12 @@ export interface FunctionLogsResult {
   origin: FunctionLogOriginFilter;
   /** Entries the origin filter dropped. Absent when `origin` is `all`. */
   hidden?: FunctionLogsHiddenCounts;
+  /**
+   * The gateway stopped this read at its limit of CloudWatch calls and returned the newest lines it found; older
+   * lines may be missing. Read a shorter window (a later `since`, or an `until`), or pass `requestId`. Absent when the
+   * read finished.
+   */
+  truncated?: true;
 }
 
 export interface FunctionLogsByRequestIdOptions {
@@ -212,6 +218,8 @@ export interface FunctionLogsByRequestIdResult {
   origin: FunctionLogOriginFilter;
   /** Entries the origin filter dropped across every scanned function. Absent when `origin` is `all`. */
   hidden?: FunctionLogsHiddenCounts;
+  /** Functions whose read the gateway cut short (see `FunctionLogsResult.truncated`). Absent when none was. */
+  truncated_functions?: string[];
 }
 
 export type FunctionRunStatus =

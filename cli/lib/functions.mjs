@@ -58,6 +58,19 @@ export function platformHiddenHint(entries, hidden) {
   return `${hidden.platform} platform lines hidden (INIT_START/REPORT); pass --platform or --all to see them`;
 }
 
+/**
+ * The hint attached when the gateway stopped a log read at its limit of
+ * CloudWatch calls: the lines shown are the newest it found, and a narrower
+ * read reaches the rest.
+ */
+export const LOGS_TRUNCATED_HINT =
+  "The read stopped at its limit of CloudWatch calls and shows the newest lines it found; older lines may be missing. Narrow it with a later --since, an --until, or --request-id.";
+
+/** `hint` for a log read: the truncation hint first, else the hidden-platform hint. */
+export function logReadHint(entries, hidden, truncated) {
+  return truncated ? LOGS_TRUNCATED_HINT : platformHiddenHint(entries, hidden);
+}
+
 const HELP = `run402 functions — Manage serverless functions
 
 Usage:
@@ -590,7 +603,7 @@ async function logs(projectId, name, args) {
     }
     try {
       const result = await getSdk().functions.logsByRequestId(projectId, requestId, { tail, since: sinceIso, until: untilIso, origin });
-      const hint = platformHiddenHint(result.entries, result.hidden);
+      const hint = logReadHint(result.entries, result.hidden, result.truncated_functions?.length > 0);
       console.log(JSON.stringify({
         logs: result.entries,
         request_id: result.request_id,
@@ -598,6 +611,7 @@ async function logs(projectId, name, args) {
         ...(result.errors.length > 0 && { errors: result.errors }),
         origin: result.origin,
         ...(result.hidden && { hidden: result.hidden }),
+        ...(result.truncated_functions && { truncated_functions: result.truncated_functions }),
         ...(hint && { hint }),
       }, null, 2));
     } catch (err) {
@@ -624,11 +638,12 @@ async function logs(projectId, name, args) {
   if (!follow) {
     const result = await fetchLogs();
     const entries = result.logs || [];
-    const hint = platformHiddenHint(entries, result.hidden);
+    const hint = logReadHint(entries, result.hidden, result.truncated);
     console.log(JSON.stringify({
       logs: entries,
       origin: result.origin ?? origin,
       ...(result.hidden && { hidden: result.hidden }),
+      ...(result.truncated && { truncated: true }),
       ...(hint && { hint }),
     }, null, 2));
     return;
@@ -827,7 +842,7 @@ async function runsLogs(projectId, runId, args) {
   }
   try {
     const data = await getSdk().functions.runs.logs(projectId, runId, opts);
-    console.log(JSON.stringify(data, null, 2));
+    console.log(JSON.stringify(data.truncated ? { ...data, hint: LOGS_TRUNCATED_HINT } : data, null, 2));
   } catch (err) {
     reportSdkError(err);
   }

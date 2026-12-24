@@ -24,7 +24,7 @@ import { reportSdkError, fail } from "./sdk-errors.mjs";
 import { assertKnownFlags, flagValue, normalizeArgv, parseIntegerArg, positionalArgs } from "./argparse.mjs";
 import {
   parseLogSinceFlag,
-  platformHiddenHint,
+  logReadHint,
   resolveLogOriginFlag,
 } from "./functions.mjs";
 
@@ -162,6 +162,7 @@ export async function run(sub, args = []) {
         errors: result.errors,
         origin: result.origin,
         hidden: result.hidden,
+        truncatedFunctions: result.truncated_functions,
       });
       return;
     }
@@ -177,14 +178,16 @@ export async function run(sub, args = []) {
       errors: [],
       origin: result.origin ?? origin,
       hidden: result.hidden,
+      truncatedFunctions: result.truncated ? [fnName] : undefined,
     });
   } catch (err) {
     reportSdkError(err);
   }
 }
 
-function emit({ ok, request_id, project_id, scanned, entries, errors, origin, hidden }) {
-  const hint = platformHiddenHint(entries, hidden);
+function emit({ ok, request_id, project_id, scanned, entries, errors, origin, hidden, truncatedFunctions }) {
+  const truncated = truncatedFunctions?.length > 0;
+  const hint = logReadHint(entries, hidden, truncated);
   console.log(
     JSON.stringify(
       {
@@ -196,6 +199,7 @@ function emit({ ok, request_id, project_id, scanned, entries, errors, origin, hi
         ...(errors.length > 0 && { errors }),
         origin,
         ...(hidden && { hidden }),
+        ...(truncated && { truncated: true, truncated_functions: truncatedFunctions }),
         ...(hint && { hint }),
       },
       null,

@@ -483,6 +483,14 @@ describe("functions.invoke", () => {
 });
 
 describe("functions.logs", () => {
+  it("says when the gateway cut the read short, and says nothing when it did not", async () => {
+    const cut = await makeSdk(mockFetch(() => json({ logs: [], truncated: true, next_actions: [{ type: "edit_request", why: "narrow" }] })).fetch)
+      .functions.logs("prj_known", "api");
+    assert.equal(cut.truncated, true);
+    const whole = await makeSdk(mockFetch(() => json({ logs: [] })).fetch).functions.logs("prj_known", "api");
+    assert.equal("truncated" in whole, false);
+  });
+
   it("under CI session credentials, reads on the session's bearer, never an empty service key", async () => {
     // A CI session names its project with no keys: the read must not go out as "Bearer " and nothing else.
     const { fetch, calls } = mockFetch(() => json({ logs: [] }));
@@ -750,6 +758,42 @@ describe("classifyFunctionLogLine", () => {
 
 describe("functions.logsByRequestId", () => {
   const LIST = { functions: [{ name: "ssr" }, { name: "checkout" }, { name: "cron" }] };
+
+  it("reads at most 3 functions at a time", async () => {
+    const many = { functions: Array.from({ length: 8 }, (_, i) => ({ name: `fn${i}` })) };
+    let inFlight = 0;
+    let most = 0;
+    const { fetch } = mockFetch(async (call) => {
+      const u = new URL(call.url);
+      if (u.pathname === "/projects/v1/admin/prj_known/functions") return json(many);
+      inFlight++;
+      most = Math.max(most, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight--;
+      return json({ logs: [] });
+    });
+    const result = await makeSdk(fetch).functions.logsByRequestId("prj_known", "req_abc123");
+    assert.equal(most, 3);
+    assert.equal(result.scanned.length, 8);
+    assert.deepEqual(result.scanned, many.functions.map((f) => f.name), "scanned keeps the functions' order");
+  });
+
+  it("names each function whose read the gateway cut short", async () => {
+    const { fetch } = mockFetch((call) => {
+      const u = new URL(call.url);
+      if (u.pathname === "/projects/v1/admin/prj_known/functions") return json(LIST);
+      if (u.pathname.endsWith("/functions/ssr/logs")) return json({ logs: [], truncated: true, next_actions: [{ type: "edit_request", why: "narrow" }] });
+      return json({ logs: [] });
+    });
+    const result = await makeSdk(fetch).functions.logsByRequestId("prj_known", "req_abc123");
+    assert.deepEqual(result.truncated_functions, ["ssr"]);
+  });
+
+  it("leaves truncated_functions out when no read was cut short", async () => {
+    const { fetch } = mockFetch((call) => new URL(call.url).pathname.endsWith("/functions") ? json(LIST) : json({ logs: [] }));
+    const result = await makeSdk(fetch).functions.logsByRequestId("prj_known", "req_abc123");
+    assert.equal("truncated_functions" in result, false);
+  });
 
   it("lists the project's functions, fans the filtered read out to each, and merges oldest-first", async () => {
     const { fetch, calls } = mockFetch((call) => {
@@ -1310,6 +1354,11 @@ describe("functions.rebuildAll", () => {
 });
 
 describe("functions.runs.logs origin tagging", () => {
+  it("says when the gateway cut a run's log read short", async () => {
+    const result = await makeSdk(mockFetch(() => json({ logs: [], truncated: true })).fetch).functions.runs.logs("prj_known", "fnrun_abc123");
+    assert.equal(result.truncated, true);
+  });
+
   it("tags run log entries with origin and reports origin: all", async () => {
     const { fetch } = mockFetch(() => json({ logs: [
       { timestamp: "2026-04-01T00:00:00.000Z", message: "START RequestId: uuid Version: $LATEST" },
