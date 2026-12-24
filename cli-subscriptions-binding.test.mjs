@@ -217,3 +217,28 @@ describe("run402 contacts list and the wallet's own address", () => {
     assert.doesNotMatch((warnings ?? []).join("\n"), /verif|contact email/);
   });
 });
+
+describe("run402 subscriptions add --email", () => {
+  it("makes an email rule and reads no channel: the address is the caller's own", async () => {
+    const r = await runCaptured(["--email", "--project", "prj_1", "--source", "app", "--type", "circle_up,first_find", "--group-by", "lang", "--window", "86400"]);
+    assert.equal(r.threw, null, r.err);
+    assert.deepEqual(rulesPosted().map((c) => c.body), [{
+      channel: "email", project_id: "prj_1", source: "app", event_types: ["circle_up", "first_find"], group_by: ["lang"], window_seconds: 86400,
+    }]);
+    assert.equal(calls.some((c) => c.url.endsWith("/notifications/channels")), false);
+  });
+
+  it("is one destination: beside --binding or --escalate-to-level it is refused before any request", async () => {
+    for (const other of [["--binding", "bnd_1"], ["--escalate-to-level", "1", "--project", "prj_1"]]) {
+      const r = await runCaptured(["--email", "--window", "86400", ...other]);
+      assert.ok(r.threw);
+      assert.match(r.err, /BAD_USAGE/);
+      assert.equal(calls.length, 0);
+    }
+  });
+
+  it("leaves the window to the gateway, which says why an email rule needs one", async () => {
+    await runCaptured(["--email"]);
+    assert.deepEqual(rulesPosted().map((c) => c.body), [{ channel: "email" }]);
+  });
+});

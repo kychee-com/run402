@@ -37,6 +37,7 @@ const HELP = `run402 subscriptions — which events go where
 Usage:
   run402 subscriptions add [--binding <binding_id>] [--project <project_id>] [--source app|platform] [--type a,b] [--class a,b]
                            [--min-severity info|notice|warn|critical] [--group-by key[,key]] [--window <seconds>]
+  run402 subscriptions add --email --window <seconds> [...filters]
   run402 subscriptions add --escalate-to-level <n> --project <project_id> [--min-severity critical] [...filters]
   run402 subscriptions list
   run402 subscriptions rm <subscription_id>
@@ -53,6 +54,9 @@ Notes:
   - --window <seconds> (60-86400) sends ONE message per closed window instead of
     one per event: the total and a line per --group-by value with its count.
     --group-by needs --window. The feed still holds every event.
+  - --email sends each window's summary to your verified contact email instead
+    of a chat. It needs --window of an hour (3600) or more, up to a day
+    (86400): never one email per event.
   - --escalate-to-level <n> pages your escalation ladder instead of a chat
     (mandatory delivery, one-tap ack, climb); a repeat while it is open joins
     it. It needs --project and owner authority on that project's org.
@@ -65,7 +69,7 @@ Notes:
 `;
 
 // ---------------------------------------------------------------------------
-// Telegram routing rules — notification-channel-routing-telegram.
+// Routing rules — notification-channel-routing, event-attention-rules.
 // ---------------------------------------------------------------------------
 
 function splitCsv(value) {
@@ -75,15 +79,17 @@ function splitCsv(value) {
     .filter((s) => s.length > 0);
 }
 
-/** Value flags `subscriptions add` accepts. Exported so the help/parser
- *  consistency test can assert every flag HELP teaches is one the parser
- *  takes. */
-export const SUBSCRIPTIONS_ADD_VALUE_FLAGS = [
+/** Value flags `subscriptions add` accepts. */
+const SUBSCRIPTIONS_ADD_VALUE_FLAGS = [
   "--binding", "--project", "--source", "--type", "--class",
   "--min-severity", "--group-by", "--window", "--escalate-to-level",
 ];
+/** Every flag `subscriptions add` accepts. Exported so the help/parser
+ *  consistency test can assert every flag HELP teaches is one the parser
+ *  takes. */
+export const SUBSCRIPTIONS_ADD_FLAGS = [...SUBSCRIPTIONS_ADD_VALUE_FLAGS, "--email"];
 export const SUBSCRIPTIONS_ADD_USAGE =
-  "run402 subscriptions add ([--binding <binding_id>] | --escalate-to-level <n> --project <project_id>) [--project <project_id>] [--source app|platform] [--type a,b] [--class a,b] [--min-severity <level>] [--group-by a,b] [--window <seconds>]";
+  "run402 subscriptions add ([--binding <binding_id>] | --email | --escalate-to-level <n> --project <project_id>) [--project <project_id>] [--source app|platform] [--type a,b] [--class a,b] [--min-severity <level>] [--group-by a,b] [--window <seconds>]";
 
 const SEVERITY_LEVELS = ["info", "notice", "warn", "critical"];
 
@@ -146,7 +152,7 @@ async function onlyTelegramBinding() {
 async function rulesAdd(args) {
   const a = normalizeArgv(args);
   const valueFlags = SUBSCRIPTIONS_ADD_VALUE_FLAGS;
-  assertKnownFlags(a, [...valueFlags, "--help", "-h"], valueFlags);
+  assertKnownFlags(a, [...SUBSCRIPTIONS_ADD_FLAGS, "--help", "-h"], valueFlags);
   const positionals = positionalArgs(a, valueFlags);
   if (positionals.length > 0) {
     fail({ code: "BAD_USAGE", message: `Unexpected argument for subscriptions add: ${positionals[0]}` });
@@ -154,8 +160,9 @@ async function rulesAdd(args) {
 
   const bindingId = flagValue(a, "--binding");
   const levelRaw = flagValue(a, "--escalate-to-level");
-  if (bindingId && levelRaw !== null) {
-    // Exactly one destination: a chat binding, or the escalation ladder.
+  const toEmail = a.includes("--email");
+  if ([bindingId !== null, levelRaw !== null, toEmail].filter(Boolean).length > 1) {
+    // Exactly one destination: a chat binding, your email, or the escalation ladder.
     fail({ code: "BAD_USAGE", message: `Usage: ${SUBSCRIPTIONS_ADD_USAGE}` });
   }
   const projectId = flagValue(a, "--project");
@@ -167,9 +174,9 @@ async function rulesAdd(args) {
   const groupByRaw = flagValue(a, "--group-by");
   const windowRaw = flagValue(a, "--window");
 
-  const input = levelRaw === null
-    ? {}
-    : { channel: "escalation", escalationLevel: integerFlag(levelRaw, "--escalate-to-level") };
+  const input = {};
+  if (levelRaw !== null) Object.assign(input, { channel: "escalation", escalationLevel: integerFlag(levelRaw, "--escalate-to-level") });
+  if (toEmail) input.channel = "email";
   if (minSeverity !== null) input.minSeverity = minSeverity;
   if (groupByRaw !== null) input.groupBy = splitCsv(groupByRaw);
   if (windowRaw !== null) input.windowSeconds = integerFlag(windowRaw, "--window");
@@ -178,7 +185,7 @@ async function rulesAdd(args) {
   if (typeRaw !== null) input.eventTypes = splitCsv(typeRaw);
   if (classRaw !== null) input.classes = splitCsv(classRaw);
   // Read the binding last, so a bad flag is refused before any request.
-  if (levelRaw === null) input.telegramBindingId = bindingId || await onlyTelegramBinding();
+  if (!input.channel) input.telegramBindingId = bindingId || await onlyTelegramBinding();
 
   walletAuthHeaders("/agent/v1/notifications/rules");
   try {

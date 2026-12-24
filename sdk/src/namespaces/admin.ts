@@ -380,8 +380,12 @@ export interface RevokeTelegramResult {
  */
 export type RoutingRuleSource = "app" | "platform";
 
-/** `telegram` sends to a binding; `escalation` raises on the organization's escalation ladder. */
-export type RoutingRuleChannel = "telegram" | "escalation";
+/**
+ * `telegram` sends to a binding; `escalation` raises on the organization's
+ * escalation ladder; `email` sends each closed window's summary to the
+ * rule owner's verified contact email.
+ */
+export type RoutingRuleChannel = "telegram" | "escalation" | "email";
 
 /** Severity levels a rule filters on — the same vocabulary events carry. */
 export type RoutingRuleSeverity = "info" | "notice" | "warn" | "critical";
@@ -432,12 +436,12 @@ export interface RoutingRule {
 
 /**
  * `r.admin.rules.create(...)` input. Every match dimension is optional
- * (absent = wildcard); `telegramBindingId` is the only required field. An
- * all-wildcard rule (every event on every project routes to one chat) is
- * legal.
+ * (absent = wildcard); a Telegram rule needs `telegramBindingId`, an email
+ * rule `windowSeconds`. An all-wildcard rule (every event on every project
+ * routes to one chat) is legal.
  */
 export interface CreateRoutingRuleInput {
-  /** Required for a telegram rule (the default channel); refused for an escalation rule. */
+  /** Required for a telegram rule (the default channel); refused for any other. */
   telegramBindingId?: string;
   projectId?: string | null;
   source?: RoutingRuleSource | null;
@@ -447,9 +451,12 @@ export interface CreateRoutingRuleInput {
   minSeverity?: RoutingRuleSeverity | null;
   /** 1-3 top-level payload keys; needs windowSeconds. */
   groupBy?: string[] | null;
-  /** 60-86400: one message per closed window instead of one per event. */
+  /** 60-86400: one message per closed window instead of one per event. An email rule needs one, 3600 or more. */
   windowSeconds?: number | null;
-  /** Defaults to `telegram`. `escalation` needs projectId, escalationLevel, and owner authority on the project's organization. */
+  /**
+   * Defaults to `telegram`. `escalation` needs projectId, escalationLevel, and owner authority on the project's
+   * organization. `email` needs windowSeconds and takes no address: it goes to your verified contact email.
+   */
   channel?: RoutingRuleChannel;
   /** Escalation rules only (1-10). */
   escalationLevel?: number | null;
@@ -597,10 +604,11 @@ export class Channels {
 }
 
 /**
- * `r.admin.rules` — Telegram routing rules: one match (ANDed
- * dimensions; an omitted dimension is a wildcard) → one Telegram binding.
- * Rules govern the Telegram channel ONLY in v1 — email/webhook keep their
- * existing preference-toggle semantics untouched. Mutations require
+ * `r.admin.rules` — notification routing rules: one match (ANDed
+ * dimensions; an omitted dimension is a wildcard) → one destination: a
+ * Telegram binding, your own email (a window's summary), or the escalation
+ * ladder. The notices Run402 emails and posts to your webhook by itself keep
+ * their preference toggles; no rule changes them. Mutations require
  * `operator_passkey` assurance.
  */
 export class Rules {

@@ -14,8 +14,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  SUBSCRIPTIONS_ADD_FLAGS,
   SUBSCRIPTIONS_ADD_USAGE,
-  SUBSCRIPTIONS_ADD_VALUE_FLAGS,
   SUBSCRIPTIONS_HELP,
 } from "./cli/lib/subscriptions.mjs";
 
@@ -26,25 +26,25 @@ describe("run402 subscriptions add — help and parser agree", () => {
     const usageLine = SUBSCRIPTIONS_HELP.split("\n").find((l) => /subscriptions add/.test(l));
     assert.ok(usageLine, "HELP has a `subscriptions add` usage line");
     for (const flag of flagsIn(usageLine)) {
-      assert.ok(SUBSCRIPTIONS_ADD_VALUE_FLAGS.includes(flag), `HELP teaches ${flag} but the parser does not accept it`);
+      assert.ok(SUBSCRIPTIONS_ADD_FLAGS.includes(flag), `HELP teaches ${flag} but the parser does not accept it`);
     }
   });
 
   it("the BAD_USAGE fallback names the current noun and only accepted flags", () => {
     assert.match(SUBSCRIPTIONS_ADD_USAGE, /^run402 subscriptions add /, "no pre-split `notifications rules` spelling");
     for (const flag of flagsIn(SUBSCRIPTIONS_ADD_USAGE)) {
-      assert.ok(SUBSCRIPTIONS_ADD_VALUE_FLAGS.includes(flag), `usage names ${flag} but the parser does not accept it`);
+      assert.ok(SUBSCRIPTIONS_ADD_FLAGS.includes(flag), `usage names ${flag} but the parser does not accept it`);
     }
   });
 
-  it("every accepted value flag is documented somewhere in HELP", () => {
-    for (const flag of SUBSCRIPTIONS_ADD_VALUE_FLAGS) {
+  it("every accepted flag is documented somewhere in HELP", () => {
+    for (const flag of SUBSCRIPTIONS_ADD_FLAGS) {
       assert.ok(SUBSCRIPTIONS_HELP.includes(flag), `parser accepts ${flag} but HELP never mentions it`);
     }
   });
 
   it("--binding is the one spelling; --contact is not a flag", () => {
     assert.match(SUBSCRIPTIONS_ADD_USAGE, /--binding <binding_id>/);
-    assert.ok(!SUBSCRIPTIONS_ADD_VALUE_FLAGS.includes("--contact"));
+    assert.ok(!SUBSCRIPTIONS_ADD_FLAGS.includes("--contact"));
   });
 });

@@ -633,6 +633,15 @@ describe("admin.rules — attention dimensions (event-attention-rules)", () => {
     assert.equal(result.next_window_closes_at, "2026-10-12T13:00:00.000Z");
   });
 
+  it("an email rule sends channel and its window and no binding", async () => {
+    const { fetch, calls } = mockFetch(() =>
+      json(rule({ channel: "email", telegram_binding_id: null, window_seconds: 86400 }), 201),
+    );
+    const made = await sdk(fetch).admin.rules.create({ channel: "email", windowSeconds: 86400, groupBy: ["lang"] });
+    assert.deepEqual(JSON.parse(String(calls[0]!.body)), { channel: "email", window_seconds: 86400, group_by: ["lang"] });
+    assert.equal(made.channel, "email");
+  });
+
   it("an escalation rule sends channel and escalationLevel and no binding", async () => {
     const { fetch, calls } = mockFetch(() =>
       json(rule({ channel: "escalation", telegram_binding_id: null, escalation_level: 1, min_severity: "critical", group_by: null, window_seconds: null }), 201),
