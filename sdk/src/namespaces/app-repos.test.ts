@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { Run402, isApiError, isLocalError } from "../index.js";
+import { Run402, isApiError, isLocalError, isNotAuthorized } from "../index.js";
 import type { CredentialsProvider } from "../credentials.js";
 
 interface FetchCall {
@@ -203,6 +203,15 @@ describe("appRepos SDK", () => {
     await assert.rejects(() => r.appRepos.readFile("prj_kiwi", "nope", "a.txt"), (err: unknown) => {
       assert.ok(isApiError(err));
       assert.equal((err as { code?: string }).code, "APP_REPO_NOT_FOUND");
+      return true;
+    });
+  });
+
+  it("readFile refused for want of a role is NotAuthorizedError and names the role", async () => {
+    const { fetch } = mockFetch(() => jsonResponse({ code: "FORBIDDEN", message: "Not authorized for this project action", details: { action: "app_repo.read", required_role: "viewer", required_capability: "read" } }, 403));
+    await assert.rejects(() => makeSdk(fetch).appRepos.readFile("prj_kiwi", "default", "a.txt"), (err: unknown) => {
+      assert.ok(isNotAuthorized(err));
+      assert.equal(err.requiredRole, "viewer");
       return true;
     });
   });

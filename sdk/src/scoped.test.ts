@@ -179,7 +179,7 @@ describe("r.useProject() sugar", () => {
       },
     });
     const { fetch } = mockFetch(() =>
-      jsonResponse({ code: "NOT_AUTHORIZED", message: "no project access" }, 403),
+      jsonResponse({ code: "FORBIDDEN", message: "no project access", details: { action: "project.read", required_role: "viewer" } }, 403),
     );
     const sdk = makeSdk(creds, fetch);
     await assert.rejects(

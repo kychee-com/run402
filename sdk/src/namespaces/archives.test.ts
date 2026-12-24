@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Run402 } from "../index.js";
-import { ApiError } from "../errors.js";
+import { ApiError, NotAuthorizedError } from "../errors.js";
 import type { CredentialsProvider } from "../credentials.js";
 
 function creds(): CredentialsProvider {
@@ -40,5 +40,18 @@ describe("archives.download", () => {
       return true;
     });
     assert.equal(urls.at(-1), "https://api.test/projects/v1/prj_k/archives/arc_1/download");
+  });
+
+  it("refused for want of a role is NotAuthorizedError and names the role", async () => {
+    const fetch: typeof globalThis.fetch = async (input) =>
+      String(input).endsWith("/download")
+        ? json({ code: "FORBIDDEN", message: "Not authorized for this project action", details: { required_role: "developer", required_capability: "export" } }, 403)
+        : json({ archive_id: "arc_1", project_id: "prj_k", status: "completed" });
+    const r = new Run402({ apiBase: "https://api.test", credentials: creds(), fetch });
+    await assert.rejects(r.archives.download("prj_k", "arc_1"), (err: unknown) => {
+      assert.ok(err instanceof NotAuthorizedError);
+      assert.equal(err.requiredRole, "developer");
+      return true;
+    });
   });
 });

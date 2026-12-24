@@ -358,12 +358,12 @@ describe("formatApiError", () => {
     assert.ok(!text.includes("already in use or reserved"));
   });
 
-  it("maps 403 NOT_AUTHORIZED to org-authorization guidance, not the generic lease-expired text", () => {
+  it("maps a 403 FORBIDDEN that names the missing role to org-authorization guidance, not the SQL or lease text", () => {
     const result = formatApiError(
       {
         status: 403,
         body: {
-          code: "NOT_AUTHORIZED",
+          code: "FORBIDDEN",
           category: "auth",
           message: "Not authorized for this project action",
           details: {
@@ -378,11 +378,13 @@ describe("formatApiError", () => {
     );
     const text = result.content[0]!.text;
     assert.ok(text.includes("403"));
-    assert.ok(text.includes("Code: `NOT_AUTHORIZED`"));
+    assert.ok(text.includes("Code: `FORBIDDEN`"));
     // echoes the missing role and the reason from details
     assert.ok(text.includes("required role `owner`"));
     assert.ok(text.includes("reason `forbidden`"));
     assert.ok(/owner.*membership/i.test(text));
+    // a missing role has nothing to do with blocked SQL
+    assert.ok(!text.includes("CREATE ROLE"));
     // must NOT fall through to the generic 403 lease-expired guidance
     assert.ok(!text.includes("lease may have expired"));
     assert.ok(!text.includes("r.tier.set"));

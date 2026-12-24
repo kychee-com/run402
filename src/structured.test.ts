@@ -35,7 +35,7 @@ const MCP_TOOLS = ["up", "deploy", "status", "whoami", "doctor", "docs", "run", 
 describe("toolErrorFrom", () => {
   it("copies a gateway error's own code and fields", () => {
     const err = new ApiError("Forbidden", 403, {
-      code: "NOT_AUTHORIZED",
+      code: "FORBIDDEN",
       message: "Not a member of this org.",
       category: "authorization",
       retryable: false,
@@ -45,7 +45,7 @@ describe("toolErrorFrom", () => {
     }, "reading status");
     const e = toolErrorFrom(err, "reading status");
     toolErrorSchema.parse(e);
-    assert.equal(e.code, "NOT_AUTHORIZED");
+    assert.equal(e.code, "FORBIDDEN");
     assert.equal(e.message, "Not a member of this org.");
     assert.equal(e.http_status, 403);
     assert.equal(e.category, "authorization");
@@ -104,7 +104,7 @@ describe("toolErrorFrom", () => {
 describe("mapSdkError", () => {
   it("returns the structured error beside prose that names the same code and next actions", () => {
     const err = new ApiError("Forbidden", 403, {
-      code: "NOT_AUTHORIZED",
+      code: "FORBIDDEN",
       message: "Not a member of this org.",
       next_actions: [{ type: "request_membership", label: "Ask an owner" }],
     }, "reading status");

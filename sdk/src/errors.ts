@@ -225,8 +225,8 @@ export class ProjectNotFound extends Run402Error {
 /**
  * HTTP 401 or 403 — the generic denial bucket: authentication missing,
  * invalid, or insufficient for the operation. Also the fallback for any
- * other 403 that isn't one of the more specific subclasses below (e.g.
- * `NOT_AUTHORIZED`, `STEP_UP_REQUIRED`) — since 402 is reserved for
+ * other 403 that isn't one of the more specific subclasses below (e.g. a
+ * missing role, `STEP_UP_REQUIRED`) — since 402 is reserved for
  * genuine payment challenges, this now also covers non-payment 403 denials
  * such as quota (`QUOTA_EXCEEDED`), lifecycle (`PROJECT_FROZEN` /
  * `PROJECT_DORMANT`), and grant-key spend-cap denials. Check `body.code` (or
@@ -241,8 +241,22 @@ export class Unauthorized extends Run402Error {
 }
 
 /**
- * HTTP 403 `NOT_AUTHORIZED` — the org-owned control plane (gateway v1.77+)
- * denied a control-plane action. A wallet *authenticates* (SIWX resolves it to
+ * True for the one refusal {@link NotAuthorizedError} stands for: a 403
+ * `FORBIDDEN` whose details name the role, or the capability of a grant, that
+ * the caller lacks. The code alone is not enough: `FORBIDDEN` also answers
+ * refusals no role settles (blocked SQL, a revoked CI binding, the wrong kind
+ * of credential), and those stay {@link Unauthorized}.
+ */
+export function namesMissingAuthority(status: number | null, body: unknown): boolean {
+  if (status !== 403 || !body || typeof body !== "object") return false;
+  const { code, details } = body as { code?: unknown; details?: { required_role?: unknown; required_capability?: unknown } | null };
+  return code === "FORBIDDEN"
+    && (typeof details?.required_role === "string" || typeof details?.required_capability === "string");
+}
+
+/**
+ * HTTP 403 `FORBIDDEN` naming the role or capability the caller lacks — the
+ * org-owned control plane denied the action. A wallet *authenticates* (SIWX resolves it to
  * a principal); *authorization* is an org (organization) membership in the
  * role lattice `owner > admin > developer > billing > viewer`, or a per-project
  * grant for agent/CI principals — never `wallet_address == signer`. High-stakes
@@ -252,27 +266,25 @@ export class Unauthorized extends Run402Error {
  * Distinct from {@link Unauthorized} (authentication missing/invalid): here the
  * caller IS authenticated but lacks the required role/capability, so the fix is
  * to obtain access (a membership/grant), not to re-authenticate. The gateway
- * returns 403 — never 404 — even when the project does not exist, so existence
- * is not leaked to a non-authorized caller (surfaced as `reason:
- * "project_not_found"`). Branch on `kind === "not_authorized"` (or
+ * returns the same 403 — never 404 — when the project or organization does not
+ * exist, so existence is not leaked to a non-authorized caller. Branch on `kind === "not_authorized"` (or
  * {@link isNotAuthorized}).
  */
 export class NotAuthorizedError extends Run402Error {
-  static readonly DEFAULT_CODE = "NOT_AUTHORIZED";
+  static readonly DEFAULT_CODE = "FORBIDDEN";
   static readonly DEFAULT_CATEGORY = "auth";
   static readonly DEFAULT_RETRYABLE = false;
   readonly kind = "not_authorized" as const;
   /** The control-plane action that was denied, when the gateway named one. */
   readonly action: string | null;
-  /** Org role required for the action (e.g. `"owner"`), or null when the denial is capability-based. */
+  /** Least org role that may do this (e.g. `"owner"`), or null when the gateway named only a capability. */
   readonly requiredRole: string | null;
-  /** Per-project capability required (e.g. `"deploy"`), or null when the denial is role-based. */
+  /** Capability a per-project grant would need (e.g. `"deploy"`), or null when the gateway named only a role. */
   readonly requiredCapability: string | null;
   /**
-   * Why authorization failed. Known values: `"member"` (no active membership),
-   * `"grant"` (no per-project grant), `"forbidden"` (role/grant too low), and
-   * `"project_not_found"` (returned as 403 to avoid leaking existence). Future
-   * strings pass through unchanged.
+   * Why authorization failed. `"forbidden"` covers no membership, a role or
+   * grant too low, and a target that does not exist, on purpose: telling them
+   * apart would leak existence. Other strings pass through unchanged.
    */
   readonly reason: string | null;
 
@@ -1151,7 +1163,7 @@ export function isUnauthorized(e: unknown): e is Unauthorized {
   return isRun402Error(e) && e.kind === "unauthorized";
 }
 
-/** True if `e` is a {@link NotAuthorizedError} (org-owned control-plane denial, gateway v1.77+). */
+/** True if `e` is a {@link NotAuthorizedError}: the caller is authenticated but lacks the role or grant this needs. */
 export function isNotAuthorized(e: unknown): e is NotAuthorizedError {
   return isRun402Error(e) && e.kind === "not_authorized";
 }

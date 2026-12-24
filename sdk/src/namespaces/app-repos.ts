@@ -21,7 +21,7 @@
 
 import type { Client } from "../kernel.js";
 import { gateSecret } from "../secret-gate.js";
-import { ApiError, LocalError, NetworkError, NotAuthorizedError, PaymentRequired, ProjectCredentialNotFound, Unauthorized } from "../errors.js";
+import { ApiError, LocalError, NetworkError, NotAuthorizedError, PaymentRequired, ProjectCredentialNotFound, Unauthorized, namesMissingAuthority } from "../errors.js";
 import { isGrantKeyCredentials } from "../grant-key-credentials.js";
 import type {
   AppRepo,
@@ -138,7 +138,7 @@ async function readErrorBody(res: Response): Promise<unknown> {
 function throwFileError(status: number, body: unknown, context: string): never {
   const message = displayMessage(body, "Reading app repo file failed");
   if (status === 402) throw new PaymentRequired(`${message} while ${context}`, status, body, context);
-  if (status === 403 && envelopeCode(body) === "NOT_AUTHORIZED") {
+  if (namesMissingAuthority(status, body)) {
     throw new NotAuthorizedError(`${message} while ${context} (HTTP ${status})`, status, body, context);
   }
   if (status === 401 || status === 403) throw new Unauthorized(`${message} while ${context} (HTTP ${status})`, status, body, context);

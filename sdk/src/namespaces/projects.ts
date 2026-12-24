@@ -320,7 +320,7 @@ export class Projects {
    *
    * Authorization is org-membership based (`admin`+ on the owning org, or a
    * `project:write` grant) and authorize-before-reveal — an unauthorized caller
-   * (including a guessed id) gets the same `Unauthorized` as a real-but-
+   * (including a guessed id) gets the same `NotAuthorizedError` as a real-but-
    * unauthorized project, never a not-found oracle. The server validates the
    * name (non-empty, ≤ 200 chars, no control characters).
    *
@@ -328,7 +328,7 @@ export class Projects {
    * credential provider — not a project service key — so it works without the
    * project being in the local keystore.
    *
-   * @throws {Unauthorized} when the caller is not authorized for the project.
+   * @throws {NotAuthorizedError} when the caller lacks the role or grant.
    * @throws {ApiError} (HTTP 400) when the new name is invalid.
    */
   async rename(projectId: string, name: string): Promise<RenameProjectResult> {
@@ -687,7 +687,7 @@ export class Projects {
    * Uses the default credential (wallet SIWX or control-plane session) and does
    * NOT require the project to be in the local keystore — read a project you own
    * via org membership without provisioning it locally. Authorize-before-reveal:
-   * a forbidden or absent project both surface as `Unauthorized`, never a 404.
+   * a forbidden or absent project both surface as `NotAuthorizedError`, never a 404.
    * For the local anon/service keys use {@link Projects.keys} instead.
    */
   async get(id: string): Promise<ProjectDetail> {

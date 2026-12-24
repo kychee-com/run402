@@ -294,7 +294,7 @@ export interface ProjectUsageWithLimits {
  * `r.projects.keys(id)` (local) for the anon/service keys.
  *
  * Authorize-before-reveal: a caller without `project.read` authority sees the same
- * `Unauthorized` for a real-but-forbidden project as for an absent one — never a
+ * `NotAuthorizedError` for a real-but-forbidden project as for an absent one — never a
  * 404 that would confirm existence.
  */
 export interface ProjectDetail {

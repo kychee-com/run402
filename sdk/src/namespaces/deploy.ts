@@ -34,6 +34,7 @@ import {
   LocalError,
   PaymentRequired,
   Run402DeployError,
+  NotAuthorizedError,
   Unauthorized,
   isNoResponseError,
   isRun402Error,
@@ -4864,18 +4865,18 @@ function translateDeployError(
   if (isNoResponseError(err)) {
     return noResponseDeployError(err as Run402Error, phase, planId, operationId);
   }
-  // The kernel throws every 401/403 as `Unauthorized`. One the deploy state
-  // machine itself refused (a tier cap at plan, a CI route scope) names its
-  // phase, so it stays a deploy error, with its fix, next actions and status;
-  // an auth or lifecycle refusal names none and is re-thrown below.
+  // The kernel throws a 401/403 as `Unauthorized` (a missing role as
+  // `NotAuthorizedError`). One the deploy state machine itself refused (a tier
+  // cap at plan, a CI route scope) names its phase, so it stays a deploy error,
+  // with its fix, next actions and status; an auth or lifecycle refusal names
+  // none and is re-thrown below.
   const refusal = deployRefusalOf(err);
   if (refusal) {
     return translateGatewayError(refusal, phase, planId, operationId, (err as Run402Error).status);
   }
-  // Re-throw other Run402Error subclasses (PaymentRequired, Unauthorized, etc.)
-  // as-is — the consumer handles them at a different layer than
+  // Re-throw these as-is — the consumer handles them at a different layer than
   // deploy-state-machine errors.
-  if (err instanceof PaymentRequired || err instanceof Unauthorized) {
+  if (err instanceof PaymentRequired || err instanceof Unauthorized || err instanceof NotAuthorizedError) {
     throw err;
   }
   if (err instanceof Error) {

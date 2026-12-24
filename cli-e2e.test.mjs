@@ -1100,14 +1100,15 @@ describe("CLI SDK error reporting", () => {
     assert.equal(parsed.admin_required, true);
   });
 
-  it("adds an org-authorization hint for 403 NOT_AUTHORIZED", async () => {
+  it("adds an org-authorization hint when a role is missing", async () => {
     const parsed = await reportAndParse({
       name: "NotAuthorizedError",
+      kind: "not_authorized",
       message: "Not authorized for this project action while deleting project (HTTP 403)",
       status: 403,
-      code: "NOT_AUTHORIZED",
+      code: "FORBIDDEN",
       body: {
-        code: "NOT_AUTHORIZED",
+        code: "FORBIDDEN",
         category: "auth",
         message: "Not authorized for this project action",
         details: {
@@ -1121,7 +1122,7 @@ describe("CLI SDK error reporting", () => {
 
     assert.equal(parsed.status, "error");
     assert.equal(parsed.http, 403);
-    assert.equal(parsed.code, "NOT_AUTHORIZED");
+    assert.equal(parsed.code, "FORBIDDEN");
     assert.deepEqual(parsed.details, {
       action: "project.delete",
       required_role: "owner",
@@ -1132,6 +1133,19 @@ describe("CLI SDK error reporting", () => {
     assert.match(parsed.hint, /Authorization denied/);
     assert.match(parsed.hint, /role `owner`/);
     assert.match(parsed.hint, /`owner` membership/);
+  });
+
+  it("gives no org-authorization hint for a FORBIDDEN that no role settles", async () => {
+    const parsed = await reportAndParse({
+      name: "Unauthorized",
+      kind: "unauthorized",
+      message: "Blocked SQL pattern while running SQL (HTTP 403)",
+      status: 403,
+      code: "FORBIDDEN",
+      body: { code: "FORBIDDEN", message: "Blocked SQL pattern: CREATE ROLE" },
+    });
+    assert.equal(parsed.code, "FORBIDDEN");
+    assert.equal(parsed.hint, undefined);
   });
 
   it("emits structured JSON for status-null deploy errors", async () => {

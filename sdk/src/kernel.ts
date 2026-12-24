@@ -25,6 +25,7 @@ import {
   isRun402Error,
   type NextAction,
   type Run402Error,
+  namesMissingAuthority,
 } from "./errors.js";
 
 /** Gateway codes that mean "a passkey write approval is needed for this (capability, target)". */
@@ -529,10 +530,9 @@ async function sendRequest<T>(
       context,
     );
   }
-  if (res.status === 403 && envelopeCode(resBody) === "NOT_AUTHORIZED") {
-    // Org-owned control-plane denial (gateway v1.77+): authenticated but lacks
-    // the required org membership/role or per-project grant. Distinct from a
-    // generic 401/403 so callers can prompt for access, not re-authentication.
+  if (namesMissingAuthority(res.status, resBody)) {
+    // Authenticated, but lacks the org role or per-project grant. Distinct from
+    // a generic 401/403 so callers prompt for access, not re-authentication.
     throw new NotAuthorizedError(
       `${displayMessage(resBody, "Not authorized")} while ${context} (HTTP ${res.status})`,
       res.status,

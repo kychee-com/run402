@@ -212,31 +212,30 @@ function addCodeGuidance(
     case "UNAUTHORIZED":
       lines.push(`\nNext step: Authenticate again or check the project key used for this request.`);
       return true;
-    case "NOT_AUTHORIZED": {
-      // Org-owned control plane: the wallet authenticated, but the resolved
-      // principal lacks the org membership/role or per-project grant the
-      // action needs. This is NOT a payment, lease, or re-authentication
-      // problem — surface it distinctly from the generic 403.
+    case "FORBIDDEN": {
       const details =
         body && typeof body.details === "object" && body.details !== null && !Array.isArray(body.details)
           ? (body.details as Record<string, unknown>)
           : null;
       const requiredRole = stringField(details, "required_role");
       const requiredCapability = stringField(details, "required_capability");
+      if (!requiredRole && !requiredCapability) {
+        lines.push(`\nNext step: This operation is not permitted. Some SQL — CREATE ROLE, CREATE SCHEMA, CREATE EXTENSION, GRANT — needs cluster privileges that run402 projects don't grant; rework it within your project's schema. Otherwise verify the key is authorized for this action.`);
+        return true;
+      }
+      // The gateway named what is missing: the wallet authenticated, but its
+      // principal lacks the org role or per-project grant. This is NOT a
+      // payment, lease, or re-authentication problem.
       const reason = stringField(details, "reason");
       const req: string[] = [];
       if (requiredRole) req.push(`required role \`${requiredRole}\``);
       if (requiredCapability) req.push(`required capability \`${requiredCapability}\``);
       if (reason) req.push(`reason \`${reason}\``);
-      const reqStr = req.length > 0 ? ` (${req.join(", ")})` : "";
       lines.push(
-        `\nNext step: Authorization denied${reqStr} — not a payment or lease issue. A wallet authenticates; ownership is the org (organization), and what you may do is decided by your org membership role (\`owner > admin > developer > billing > viewer\`) or a per-project grant. Obtain a covering membership/role or grant; high-stakes actions (delete, transfer, membership changes) require an active \`owner\` membership. Note: control-plane denials return 403 even when the project does not exist, so this can also mean the project id is wrong.`,
+        `\nNext step: Authorization denied (${req.join(", ")}) — not a payment or lease issue. A wallet authenticates; ownership is the org (organization), and what you may do is decided by your org membership role (\`owner > admin > developer > billing > viewer\`) or a per-project grant. Obtain a covering membership/role or grant; high-stakes actions (delete, transfer, membership changes) require an active \`owner\` membership. Note: control-plane denials return 403 even when the project does not exist, so this can also mean the project id is wrong.`,
       );
       return true;
     }
-    case "FORBIDDEN":
-      lines.push(`\nNext step: This operation is not permitted. Some SQL — CREATE ROLE, CREATE SCHEMA, CREATE EXTENSION, GRANT — needs cluster privileges that run402 projects don't grant; rework it within your project's schema. Otherwise verify the key is authorized for this action.`);
-      return true;
     case "ADMIN_REQUIRED":
       lines.push(`\nNext step: Use the admin path for this operation — the project's service REST endpoint (\`/projects/v1/:project_id/rest/*\` with the service key) or a \`run\` snippet \`await r.project(id).sql(query)\` for SQL.`);
       return true;

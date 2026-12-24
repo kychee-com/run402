@@ -18,8 +18,8 @@ single-copy single-realm callers as a back-compat path.
 |---|---|---|---|
 | `PaymentRequired` | `"payment_required"` | HTTP 402 | x402 payment requirements in `body` |
 | `ProjectNotFound` | `"project_not_found"` | Project ID not in the credential provider | `projectId` |
-| `Unauthorized` | `"unauthorized"` | HTTP 401 / 403 — authentication missing or invalid | — |
-| `NotAuthorizedError` | `"not_authorized"` | HTTP 403 with `code: "NOT_AUTHORIZED"` — org-owned control-plane denial: authenticated, but the principal lacks the required org membership/role or per-project grant | `requiredRole`, `requiredCapability`, `reason`, `action` |
+| `Unauthorized` | `"unauthorized"` | HTTP 401, and any 403 without a class of its own (branch on `code`) | — |
+| `NotAuthorizedError` | `"not_authorized"` | HTTP 403 `FORBIDDEN` whose `details` name a `required_role` or `required_capability` — authenticated, but the principal lacks that org role or per-project grant. Any other 403 `FORBIDDEN` (blocked SQL, a revoked CI binding, the wrong kind of credential) stays `Unauthorized` | `requiredRole`, `requiredCapability`, `reason`, `action` |
 | `ApiError` | `"api_error"` | Other non-2xx responses | `status`, `body` |
 | `NetworkError` | `"network_error"` | Fetch rejected with no HTTP response | `cause` |
 | `PaymentAttemptError` | `"payment_attempt_error"` | Automatic x402 setup/signing/submission failed | `code`, `phase`, `paymentAttemptId`, `providerStarted`, `safeToRetry`, `mutationState`, `nextActions` |

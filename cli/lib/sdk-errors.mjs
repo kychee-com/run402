@@ -156,12 +156,12 @@ export function reportSdkError(err) {
     payload.upstream_body = err.body;
   }
 
-  // Org-owned control plane (gateway v1.77+): a NOT_AUTHORIZED denial means the
-  // wallet authenticated but the resolved principal lacks the org role/grant for
-  // this control-plane action — distinct from a missing-auth or payment error.
+  // The SDK's `not_authorized` means the wallet authenticated but the resolved
+  // principal lacks the org role/grant for this control-plane action — distinct
+  // from a missing-auth or payment error, and from any other FORBIDDEN.
   // The structured `code` + `details` already pass through; add an actionable
   // hint so the JSON envelope explains the fix without re-reading docs.
-  if (payload.code === "NOT_AUTHORIZED" && payload.hint === undefined) {
+  if (err?.kind === "not_authorized" && payload.hint === undefined) {
     const d = payload.details && typeof payload.details === "object" ? payload.details : null;
     const need = [];
     if (d?.required_role) need.push(`role \`${d.required_role}\``);

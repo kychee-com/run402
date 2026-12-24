@@ -948,7 +948,8 @@ All failures throw subclasses of `Run402Error`. Every subclass carries a stable
 | `PaymentRequired` | `"payment_required"` | HTTP 402 | x402 payment requirements in `body` |
 | `ProjectNotFound` | `"project_not_found"` | Server-authoritative project lookup/authorization reports not found or hidden | `projectId` |
 | `ProjectCredentialNotFound` | `"local_error"` | A local project-key cache entry is required but missing for the selected profile | `projectId`, `details.source="local_cache"`, `nextActions` |
-| `Unauthorized` | `"unauthorized"` | HTTP 401 / 403 | — |
+| `Unauthorized` | `"unauthorized"` | HTTP 401, and any 403 without a class of its own | — |
+| `NotAuthorizedError` | `"not_authorized"` | HTTP 403 `FORBIDDEN` whose `details` name a `required_role` or `required_capability` — authenticated, but the principal lacks that org role or per-project grant. Any other 403 `FORBIDDEN` (blocked SQL, a revoked CI binding, the wrong kind of credential) stays `Unauthorized` | `requiredRole`, `requiredCapability`, `reason`, `action` |
 | `ApiError` | `"api_error"` | Other non-2xx responses | `status`, `body` |
 | `NetworkError` | `"network_error"` | Fetch rejected with no HTTP response | `cause` |
 | `PaymentAttemptError` | `"payment_attempt_error"` | Automatic x402 setup/signing/submission failed | `code`, `phase`, `paymentAttemptId`, `safeToRetry`, `mutationState`, `nextActions` |

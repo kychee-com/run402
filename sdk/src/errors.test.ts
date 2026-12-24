@@ -339,7 +339,7 @@ function paymentAttemptError(providerStarted: boolean): PaymentAttemptError {
 
 describe("NotAuthorizedError lifts org control-plane details", () => {
   const body = {
-    code: "NOT_AUTHORIZED",
+    code: "FORBIDDEN",
     category: "auth",
     message: "Not authorized for this project action",
     details: {
@@ -356,22 +356,22 @@ describe("NotAuthorizedError lifts org control-plane details", () => {
     assert.equal(e.requiredRole, "owner");
     assert.equal(e.requiredCapability, null);
     assert.equal(e.reason, "forbidden");
-    assert.equal(e.code, "NOT_AUTHORIZED");
+    assert.equal(e.code, "FORBIDDEN");
     assert.equal(e.category, "auth");
   });
 
   it("lifts a capability-based denial", () => {
     const e = new NotAuthorizedError("denied", 403, {
-      code: "NOT_AUTHORIZED",
-      details: { action: "deploy", required_role: null, required_capability: "deploy", reason: "grant" },
+      code: "FORBIDDEN",
+      details: { action: "deploy", required_role: null, required_capability: "deploy", reason: "no_grant" },
     }, "deploying");
     assert.equal(e.requiredRole, null);
     assert.equal(e.requiredCapability, "deploy");
-    assert.equal(e.reason, "grant");
+    assert.equal(e.reason, "no_grant");
   });
 
   it("defaults every field to null when details are absent or malformed", () => {
-    const e = new NotAuthorizedError("denied", 403, { code: "NOT_AUTHORIZED" }, "ctx");
+    const e = new NotAuthorizedError("denied", 403, { code: "FORBIDDEN" }, "ctx");
     assert.equal(e.action, null);
     assert.equal(e.requiredRole, null);
     assert.equal(e.requiredCapability, null);

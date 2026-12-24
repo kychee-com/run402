@@ -311,15 +311,16 @@ describe("projects.get", () => {
     );
   });
 
-  it("maps a 403 NOT_AUTHORIZED to NotAuthorizedError (org denial), never ProjectNotFound", async () => {
+  it("maps the gateway's role refusal to NotAuthorizedError, never ProjectNotFound", async () => {
     const { fetch } = mockFetch(() =>
-      jsonResponse({ code: "NOT_AUTHORIZED", message: "no membership" }, 403),
+      jsonResponse({ code: "FORBIDDEN", message: "Not authorized for this project action", details: { action: "project.read", required_role: "viewer", required_capability: "read", reason: "forbidden" } }, 403),
     );
     const sdk = makeSdk(makeCreds(), fetch);
     await assert.rejects(
       () => sdk.projects.get("prj_x"),
       (err: unknown) => {
         assert.ok(err instanceof NotAuthorizedError, "expected NotAuthorizedError");
+        assert.equal(err.requiredRole, "viewer");
         assert.ok(!(err instanceof ProjectNotFound), "must not be ProjectNotFound");
         return true;
       },
@@ -1132,7 +1133,7 @@ describe("projects database reads without a cached key (run402-private#827)", ()
     const { fetch } = mockFetch(() => jsonResponse(denial, 403));
     const sdk = makeSdk(makeCreds(), fetch);
     await assert.rejects(sdk.projects.sql("prj_unknown", "SELECT 1"), (err: unknown) => {
-      assert.ok(err instanceof Run402Error);
+      assert.ok(err instanceof NotAuthorizedError);
       assert.ok(!(err instanceof ProjectCredentialNotFound), "never a local cache miss");
       assert.equal((err as Run402Error).code, "FORBIDDEN");
       assert.equal((err as Run402Error).nextActions?.[0]?.type, "request_access");

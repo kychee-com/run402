@@ -1,5 +1,5 @@
 import type { Client } from "../kernel.js";
-import { ApiError, LocalError, NetworkError, NotAuthorizedError, PaymentRequired, Unauthorized } from "../errors.js";
+import { ApiError, LocalError, NetworkError, NotAuthorizedError, PaymentRequired, Unauthorized, namesMissingAuthority } from "../errors.js";
 import type {
   ProjectArchiveCreateOptions,
   ProjectArchiveDownload,
@@ -208,7 +208,7 @@ async function throwDownloadError(res: Response): Promise<never> {
     : await res.text().catch(() => "");
   const message = displayMessage(body, "Archive download failed");
   if (res.status === 402) throw new PaymentRequired(`${message} while ${context}`, res.status, body, context);
-  if (res.status === 403 && envelopeCode(body) === "NOT_AUTHORIZED") {
+  if (namesMissingAuthority(res.status, body)) {
     throw new NotAuthorizedError(`${message} while ${context} (HTTP ${res.status})`, res.status, body, context);
   }
   if (res.status === 401 || res.status === 403) {
@@ -224,12 +224,6 @@ function displayMessage(body: unknown, fallback: string): string {
     if (typeof obj.error === "string" && obj.error.length > 0) return obj.error;
   }
   return fallback;
-}
-
-function envelopeCode(body: unknown): string | null {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const code = (body as Record<string, unknown>).code;
-  return typeof code === "string" ? code : null;
 }
 
 function contentDispositionFilename(value: string | null): string | null {

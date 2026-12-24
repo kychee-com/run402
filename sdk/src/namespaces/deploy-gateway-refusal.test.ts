@@ -10,7 +10,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Run402 } from "../index.js";
-import { isDeployError, isUnauthorized, Run402DeployError } from "../errors.js";
+import { isDeployError, isNotAuthorized, isUnauthorized, Run402DeployError } from "../errors.js";
 import type { CredentialsProvider } from "../credentials.js";
 
 const creds: CredentialsProvider = {
@@ -102,6 +102,22 @@ describe("a deploy the gateway's plan refuses", () => {
     });
     await assert.rejects(() => r.project("prj_known").apply(spec), (err: unknown) => {
       assert.equal(isUnauthorized(err), true);
+      assert.equal(isDeployError(err), false);
+      return true;
+    });
+  });
+
+  it("a refusal for want of a role stays NotAuthorizedError and names the role", async () => {
+    const { r } = sdkAnswering(403, {
+      message: "Not authorized for this project action",
+      code: "FORBIDDEN",
+      category: "auth",
+      details: { action: "project.deploy", caller_role: "viewer", required_role: "developer", required_capability: "deploy", reason: "forbidden" },
+      next_actions: [{ type: "request_access", why: "Ask an owner or admin for the developer role." }],
+    });
+    await assert.rejects(() => r.project("prj_known").apply(spec), (err: unknown) => {
+      assert.ok(isNotAuthorized(err), `got ${(err as Error).name}`);
+      assert.equal(err.requiredRole, "developer");
       assert.equal(isDeployError(err), false);
       return true;
     });

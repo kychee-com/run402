@@ -284,9 +284,9 @@ describe("kernel request", () => {
     exitSpy.restore();
   });
 
-  it("throws NotAuthorizedError on 403 NOT_AUTHORIZED, lifting role/capability/reason", async () => {
+  it("throws NotAuthorizedError on a 403 FORBIDDEN that names the missing role, lifting role/capability/reason", async () => {
     const body = {
-      code: "NOT_AUTHORIZED",
+      code: "FORBIDDEN",
       category: "auth",
       message: "Not authorized for this project action",
       details: {
@@ -303,9 +303,9 @@ describe("kernel request", () => {
         assert.ok(err instanceof NotAuthorizedError);
         const e = err as NotAuthorizedError;
         assert.equal(e.kind, "not_authorized");
-        assert.ok(!(err instanceof Unauthorized), "NOT_AUTHORIZED must not be a generic Unauthorized");
+        assert.ok(!(err instanceof Unauthorized), "a missing role must not be a generic Unauthorized");
         assert.equal(e.status, 403);
-        assert.equal(e.code, "NOT_AUTHORIZED");
+        assert.equal(e.code, "FORBIDDEN");
         assert.equal(e.category, "auth");
         assert.equal(e.action, "project.delete");
         assert.equal(e.requiredRole, "owner");
@@ -352,22 +352,41 @@ describe("kernel request", () => {
     exitSpy.restore();
   });
 
-  it("keeps non-NOT_AUTHORIZED 403s as generic Unauthorized", async () => {
-    // A 403 carrying a different canonical code (e.g. admin-only) must NOT
-    // become NotAuthorizedError — only the org control-plane code diverts.
+  it("throws NotAuthorizedError when only the capability a grant needs is named", async () => {
     const kernel = makeKernel(async () =>
-      makeRes({ code: "ADMIN_REQUIRED", error: "admin only" }, { status: 403 }),
+      makeRes({ code: "FORBIDDEN", message: "no", details: { required_role: null, required_capability: "deploy" } }, { status: 403 }),
     );
     await assert.rejects(
-      request(kernel, "/admin/thing", { context: "admin op" }),
-      (err: unknown) => {
-        assert.ok(err instanceof Unauthorized);
-        assert.ok(!(err instanceof NotAuthorizedError));
-        return true;
-      },
+      request(kernel, "/projects/v1/prj_1", { context: "deploying" }),
+      (err: unknown) => err instanceof NotAuthorizedError && err.requiredCapability === "deploy",
     );
     exitSpy.restore();
   });
+
+  // FORBIDDEN also answers refusals no role settles (blocked SQL, a revoked CI
+  // binding, a wrong credential class), and other codes name a role in passing.
+  // None of them is fixed by a membership, so none is a NotAuthorizedError.
+  const notARole: Array<[string, unknown, number]> = [
+    ["another code", { code: "ADMIN_REQUIRED", error: "admin only" }, 403],
+    ["a FORBIDDEN that names no role", { code: "FORBIDDEN", error: "Blocked SQL pattern: CREATE ROLE" }, 403],
+    ["a FORBIDDEN whose details name something else", { code: "FORBIDDEN", details: { credential_kind: "project_service_key" } }, 403],
+    ["another code whose details name a role", { code: "WRITE_BLOCKED", details: { required_role: "developer" } }, 403],
+    ["a 401 whose details name a role", { code: "FORBIDDEN", details: { required_role: "viewer" } }, 401],
+  ];
+  for (const [what, body, status] of notARole) {
+    it(`keeps ${what} a generic Unauthorized`, async () => {
+      const kernel = makeKernel(async () => makeRes(body, { status }));
+      await assert.rejects(
+        request(kernel, "/admin/thing", { context: "admin op" }),
+        (err: unknown) => {
+          assert.ok(err instanceof Unauthorized);
+          assert.ok(!(err instanceof NotAuthorizedError));
+          return true;
+        },
+      );
+      exitSpy.restore();
+    });
+  }
 
   it("throws ApiError on 404 with body", async () => {
     const kernel = makeKernel(async () => makeRes({ error: "not found" }, { status: 404 }));
