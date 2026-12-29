@@ -439,7 +439,9 @@ export class Projects {
    *  principal, or when the client was built with `projectAuth: "service_key"`
    *  (the CLI's `--use-service-key`); a refused credential is surfaced, never
    *  retried as another. `{ readOnly: true }` runs the call read-only for any caller (one
-   *  statement, a write answers `DATABASE_READ_ONLY`). Returns the gateway envelope
+   *  statement, a write answers `DATABASE_READ_ONLY`). A statement stopped at its
+   *  time limit (300 s, 15 s read-only) throws `SQL_STATEMENT_TIME_LIMIT` with
+   *  `details.limit_ms`. Returns the gateway envelope
    *  verbatim: `{ status, schema, rows, row_count, fields, statements,
    *  warnings }`. `rows` and `fields` come from the last statement and
    *  `row_count` is that statement's count; `statements[]` carries each
