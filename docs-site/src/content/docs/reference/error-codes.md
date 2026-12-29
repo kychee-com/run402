@@ -117,6 +117,14 @@ See [error contracts and recovery](/errors/). Fields are surface-specific.
 <a id="APP_REPO_PATH_NOT_FOUND"></a>
 [`APP_REPO_PATH_NOT_FOUND`](/errors/gateway/#APP_REPO_PATH_NOT_FOUND)
 
+<a id="app_repo_push_check_unavailable"></a>
+<a id="APP_REPO_PUSH_CHECK_UNAVAILABLE"></a>
+[`APP_REPO_PUSH_CHECK_UNAVAILABLE`](/errors/gateway/#APP_REPO_PUSH_CHECK_UNAVAILABLE)
+
+<a id="app_repo_push_refused"></a>
+<a id="APP_REPO_PUSH_REFUSED"></a>
+[`APP_REPO_PUSH_REFUSED`](/errors/gateway/#APP_REPO_PUSH_REFUSED)
+
 <a id="app_repo_token_not_found"></a>
 <a id="APP_REPO_TOKEN_NOT_FOUND"></a>
 [`APP_REPO_TOKEN_NOT_FOUND`](/errors/gateway/#APP_REPO_TOKEN_NOT_FOUND)

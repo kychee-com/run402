@@ -105,6 +105,12 @@ The catalog records owning source locations and pinned external contributions. A
 <a id="APP_REPO_PATH_NOT_FOUND"></a>
 [`APP_REPO_PATH_NOT_FOUND`](/errors/gateway/#APP_REPO_PATH_NOT_FOUND)
 
+<a id="APP_REPO_PUSH_CHECK_UNAVAILABLE"></a>
+[`APP_REPO_PUSH_CHECK_UNAVAILABLE`](/errors/gateway/#APP_REPO_PUSH_CHECK_UNAVAILABLE)
+
+<a id="APP_REPO_PUSH_REFUSED"></a>
+[`APP_REPO_PUSH_REFUSED`](/errors/gateway/#APP_REPO_PUSH_REFUSED)
+
 <a id="APP_REPO_TOKEN_NOT_FOUND"></a>
 [`APP_REPO_TOKEN_NOT_FOUND`](/errors/gateway/#APP_REPO_TOKEN_NOT_FOUND)
 

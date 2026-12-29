@@ -537,7 +537,26 @@ export interface FunctionAppRepoTriggerSpec {
   run: FunctionTriggerRunSpec;
 }
 
-export type FunctionTriggerSpec = FunctionScheduleTriggerSpec | FunctionEmailTriggerSpec | FunctionAppRepoTriggerSpec;
+/**
+ * Makes the function the push check of app repo `repo`: Run402 calls it
+ * before `main` moves, for every `git push` and every commit not made with
+ * the project's own service key, with
+ * `{ event: "app_repo_push", repo_name, ref, parent, commit, commits, paths, paths_total, writer }`.
+ * It reads the proposal with `repos.open(repo_name).at(commit)` and answers
+ * `{ accept: true }` or `{ accept: false, message }`. It takes no `run`.
+ */
+export interface FunctionAppRepoPushTriggerSpec {
+  id: string;
+  type: "app_repo_push";
+  /** An app repo's name, or `"*"` for every repo of the project, those created later included. */
+  repo: string;
+}
+
+export type FunctionTriggerSpec =
+  | FunctionScheduleTriggerSpec
+  | FunctionEmailTriggerSpec
+  | FunctionAppRepoTriggerSpec
+  | FunctionAppRepoPushTriggerSpec;
 
 /**
  * v1.51+: declarative role-gate descriptor for `FunctionSpec.requireRole`.

@@ -188,6 +188,24 @@ No file exists at that path in the commit read (404); a directory read as a file
 **Suggested fix:** list the directory (`run402 app-repos ls [<name>] [<dir>]`) or read at another commit with `--at`.
 
 
+<h2 id="APP_REPO_PUSH_CHECK_UNAVAILABLE">APP_REPO_PUSH_CHECK_UNAVAILABLE</h2>
+
+Owner: `compatibility:reference/error-codes`.
+
+The project's push check could not answer (503): its function threw, took more than 30 seconds, or answered something other than `{ accept: true | false }`. The write was refused because it could not be checked, not because anything is wrong with it, and `main` did not move.
+
+**Suggested fix:** send the same write again. If it keeps failing, the project's owner reads the function's logs (`run402 functions logs <function_name>`); `details.function_name` names it.
+
+
+<h2 id="APP_REPO_PUSH_REFUSED">APP_REPO_PUSH_REFUSED</h2>
+
+Owner: `compatibility:reference/error-codes`.
+
+The project's own push check refused a write to an app repo (422). The project gave a function the trigger `app_repo_push`, and that function answered `{ accept: false, message }`; the error's message is the function's, and `details` carries `repo_name`, `function_name`, `commit` and `parent`. `main` did not move. Over git the same refusal is `remote:` lines and `! [remote rejected] main -> main (refused by the project's check: ...)`.
+
+**Suggested fix:** change what the message names, then commit or push again. The rules are the project's, not Run402's: its owner can say what they are.
+
+
 <h2 id="APP_REPO_TOKEN_NOT_FOUND">APP_REPO_TOKEN_NOT_FOUND</h2>
 
 Owner: `gateway:packages/gateway/src/utils/error-envelope.ts`.

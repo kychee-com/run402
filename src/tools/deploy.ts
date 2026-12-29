@@ -225,7 +225,7 @@ const functionSpec = z
       .array(
         z
           .object({
-            type: z.enum(["schedule", "email", "app_repo"]),
+            type: z.enum(["schedule", "email", "app_repo", "app_repo_push"]),
             id: z.string().optional(),
             cron: z.string().optional(),
             timezone: z.string().optional(),

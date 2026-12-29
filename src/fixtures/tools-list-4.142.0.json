@@ -462,7 +462,8 @@
                           "enum": [
                             "schedule",
                             "email",
-                            "app_repo"
+                            "app_repo",
+                            "app_repo_push"
                           ]
                         },
                         "id": {

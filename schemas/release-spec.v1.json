@@ -389,7 +389,7 @@
     "functionTrigger": {
       "type": "object",
       "additionalProperties": true,
-      "description": "A function trigger. A schedule trigger's minimal form is { \"type\": \"schedule\", \"cron\": \"0 9 * * *\" }: id defaults to sched_ + 12 hex derived from the cron and timezone, timezone to UTC, misfire_policy to skip, overlap_policy to allow, and run to { event_type: \"<function_name>.schedule\", payload: {} }. Email and app_repo triggers require id.",
+      "description": "A function trigger. A schedule trigger's minimal form is { \"type\": \"schedule\", \"cron\": \"0 9 * * *\" }: id defaults to sched_ + 12 hex derived from the cron and timezone, timezone to UTC, misfire_policy to skip, overlap_policy to allow, and run to { event_type: \"<function_name>.schedule\", payload: {} }. Email, app_repo and app_repo_push triggers require id. An app_repo_push trigger is { id, type: \"app_repo_push\", repo } and nothing else: the function is asked before a push to that app repo (or to every repo, with \"*\") lands, and answers { accept: true } or { accept: false, message }.",
       "required": [
         "type"
       ],
@@ -397,13 +397,14 @@
         "id": {
           "type": "string",
           "minLength": 1,
-          "description": "Stable trigger id. Optional for schedule triggers (derived from the cron and timezone when omitted); required for email and app_repo triggers."
+          "description": "Stable trigger id. Optional for schedule triggers (derived from the cron and timezone when omitted); required for email, app_repo and app_repo_push triggers."
         },
         "type": {
           "enum": [
             "schedule",
             "email",
-            "app_repo"
+            "app_repo",
+            "app_repo_push"
           ]
         },
         "cron": {
@@ -426,7 +427,8 @@
               "type": {
                 "enum": [
                   "email",
-                  "app_repo"
+                  "app_repo",
+                  "app_repo_push"
                 ]
               }
             }

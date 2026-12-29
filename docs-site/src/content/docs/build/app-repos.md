@@ -177,6 +177,54 @@ A function's triggers are what its latest deploy declares: send the function aga
 
 A push that adds several commits queues one run per matching commit, and a commit touching only `stories/` starts none. Use it to rebuild a derived file (an index, a bundle) from the commit in `payload.event.commit`. Every advance of `main` also emits the project event `app_repo_committed` (`{ repo_name, ref, commit, parent, seq, author, actor_user_id, paths, paths_total }`), which `run402 events list` shows.
 
+## Check a push before it lands
+
+When people or agents push to a repo with git, a function of yours can look at each push first and refuse it. Declare it with a trigger `{ id, type: "app_repo_push", repo }` (`"repo": "*"` for every repo of the project, those created later included):
+
+```json
+{
+  "functions": {
+    "replace": {
+      "check-push": {
+        "runtime": "node22",
+        "source": { "path": "functions/check-push.ts" },
+        "triggers": [{ "id": "check", "type": "app_repo_push", "repo": "*" }]
+      }
+    }
+  }
+}
+```
+
+Before `main` moves, Run402 calls the function with a `POST` whose JSON body is `{ event: "app_repo_push", repo_name, ref, parent, commit, commits, paths, paths_total, writer }`: `commit` is the head the push proposes, `parent` the head it builds on (`null` for the first), `paths` what differs between them (at most 1,000, `paths_total` counts all), and `writer` is `{ kind: "app_repo_token" | "grant_key" | "principal", id }`. The proposed files are readable at `commit` although `main` has not moved:
+
+```ts
+import { repos } from "@run402/functions";
+
+export default async (req: Request) => {
+  const push = await req.json();
+  const proposed = repos.open(push.repo_name).at(push.commit);
+  const people = (await proposed.readJson<Array<{ id: string; parent?: string }>>("people.json")) ?? [];
+  const ids = new Set(people.map((person) => person.id));
+  const problems = people
+    .filter((person) => person.parent && !ids.has(person.parent))
+    .map((person) => `people.json: ${person.id} names a parent who is not in the file`);
+  return Response.json(problems.length ? { accept: false, message: problems.join("\n") } : { accept: true });
+};
+```
+
+Answer `200` with `{ "accept": true }` or `{ "accept": false, "message": "..." }`. On a refusal `main` does not move and git prints each line of `message` (up to 8,000 characters) to the person pushing:
+
+```text
+remote: people.json: p-9 names a parent who is not in the file
+ ! [remote rejected] main -> main (refused by the project's check: people.json: p-9 names a parent who is not in the file)
+```
+
+- **What is checked.** Every `git push`, and every commit or revert made over HTTP with an app repo token, a grant key or a member's sign-in. A push that adds several commits is checked once, on the commit it ends in. Compare with `parent` (`proposed` against `repos.open(name).at(push.parent)`) to refuse only what a push adds.
+- **What is not.** Writes made with the project's own service key, which is how your functions commit (`repo.commit`): they are your app's, so check them in your own code before you commit. A check may therefore commit to a repo without calling itself.
+- **A check that cannot answer refuses.** If the function throws, takes more than 30 seconds, or answers anything but `{ accept: true | false }`, the write is refused with `503 APP_REPO_PUSH_CHECK_UNAVAILABLE` and words that say the push is not at fault: push again. Run402 calls the check once per write and never retries it.
+- **Over HTTP** a refused commit is `422 APP_REPO_PUSH_REFUSED` with the check's message and `details: { field: "body", repo_name, function_name, commit, parent }`.
+- Several functions may check one repo; all must accept. Only the service key can read a commit that is not on `main`, so a refused push stays unread by everyone else. Its objects stay stored and still count toward storage, and the corrected push sends only what changed.
+
 ## What app repos leave out
 
 - A fork of a published app does not copy its app repos, and says so in `fork_warnings` with `FORK_APP_REPOS_NOT_COPIED`.

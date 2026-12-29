@@ -136,7 +136,7 @@ Use `run402 up --check` for local validation and `run402 up --plan` for gateway 
 
 | Property | Shape | Required | Description |
 |---|---|---|---|
-| `id` | `string` | no | Stable trigger id. Optional for schedule triggers (derived from the cron and timezone when omitted); required for email and app_repo triggers. |
+| `id` | `string` | no | Stable trigger id. Optional for schedule triggers (derived from the cron and timezone when omitted); required for email, app_repo and app_repo_push triggers. |
 | `type` | `schema` | yes | See the downloadable schema for constraints. |
 | `cron` | `string` | no | Schedule triggers: a 5-field cron expression. |
 | `timezone` | `string` | no | Schedule triggers: the IANA time zone the cron is read in. Default UTC. |
