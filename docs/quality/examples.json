@@ -88,6 +88,30 @@
     "validation": "first-deploy-manifest-or-owning-schema"
   },
   {
+    "file": "docs-site/src/content/docs//build/app-repos.md",
+    "line": 184,
+    "language": "json",
+    "kind": "configuration",
+    "sha256": "c11643de8eea7969e9cf2c1f45c7ef9d1951687ca2be123a60ce17e2fef021aa",
+    "validation": "first-deploy-manifest-or-owning-schema"
+  },
+  {
+    "file": "docs-site/src/content/docs//build/app-repos.md",
+    "line": 200,
+    "language": "ts",
+    "kind": "application-or-sdk",
+    "sha256": "990d6d4cf297094b58709a6961c545b836d0d612e837327b7b6800cd1dad51b1",
+    "validation": "runtime-package-or-complete-fixture"
+  },
+  {
+    "file": "docs-site/src/content/docs//build/app-repos.md",
+    "line": 217,
+    "language": "text",
+    "kind": "output-or-pseudocode",
+    "sha256": "ec5e407743e72f4a98b1d8cdfbba00e2bc3f4dc2b50670cbf9c0dd46bb07f468",
+    "validation": "editorial"
+  },
+  {
     "file": "docs-site/src/content/docs//build/astro/index.md",
     "line": 8,
     "language": "bash",
