@@ -210,7 +210,7 @@
       "purpose": "runtime",
       "interface": "application",
       "exception": "Native runtime/Astro code remains; infrastructure operating examples use CLI.",
-      "sha256": "da3c257661ea070371b21fa348733765d16c5bf4b8704555e24920db3ee451cb",
+      "sha256": "cde04974799a9c9757e4f5f846345c6ac07bb3e956ffe1b4ba672c9e89eb12d8",
       "outputs": [],
       "url": null,
       "checks": [
