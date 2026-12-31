@@ -276,7 +276,7 @@ function parseAuthUsersActions(): string[] {
   return [...new Set(actions)].sort();
 }
 
-// `auth apple-key set|status|rm` dispatch on `appleKeyAction` (native-apple-sign-in).
+// `auth apple-key set|web|status|rm` dispatch on `appleKeyAction` (native-apple-sign-in, web-apple-sign-in).
 function parseAuthAppleKeyActions(): string[] {
   const filePath = join(__dirname, "cli/lib/auth.mjs");
   if (!existsSync(filePath)) return [];
@@ -858,6 +858,7 @@ const SURFACE: Capability[] = [
   { id: "auth_settings",      endpoint: "PATCH /auth/v1/settings",            cli: "auth:settings",      openclaw: "auth:settings" },
   // native-apple-sign-in: the project's Sign in with Apple key (set is secret-gated in the sandbox).
   { id: "auth_apple_key_set",    endpoint: "POST /projects/v1/:project_id/auth/providers/apple",   cli: "auth:apple-key:set",    openclaw: "auth:apple-key:set" },
+  { id: "auth_apple_key_web",    endpoint: "PATCH /projects/v1/:project_id/auth/providers/apple",  cli: "auth:apple-key:web",    openclaw: "auth:apple-key:web" },
   { id: "auth_apple_key_status", endpoint: "GET /projects/v1/:project_id/auth/providers/apple",    cli: "auth:apple-key:status", openclaw: "auth:apple-key:status" },
   { id: "auth_apple_key_remove", endpoint: "DELETE /projects/v1/:project_id/auth/providers/apple", cli: "auth:apple-key:rm",     openclaw: "auth:apple-key:rm" },
   { id: "auth_google_client_set",    endpoint: "POST /projects/v1/:project_id/auth/providers/google",   cli: "auth:google-client:set",    openclaw: "auth:google-client:set" },
@@ -1461,6 +1462,7 @@ const SDK_BY_CAPABILITY: Record<string, string | null> = {
   set_user_password: "auth.setUserPassword",
   auth_settings: "auth.settings",
   auth_apple_key_set: "auth.setAppleKey",
+  auth_apple_key_web: "auth.setAppleWebClient",
   auth_apple_key_status: "auth.appleKeyStatus",
   auth_apple_key_remove: "auth.removeAppleKey",
   auth_google_client_set: "auth.setGoogleClient",

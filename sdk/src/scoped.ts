@@ -74,6 +74,8 @@ import type {
   AppleSignInKey,
   AppleSignInKeyInput,
   AppleSignInStatus,
+  AppleWebClientInput,
+  AppleWebClientSet,
   GoogleClient,
   GoogleClientInput,
   GoogleClientStatus,
@@ -783,6 +785,10 @@ class ScopedAuth {
     return this.parent.auth.appleKeyStatus(this.projectId);
   }
   /** Remove the project's Sign in with Apple key. */
+  setAppleWebClient(client: AppleWebClientInput): Promise<AppleWebClientSet> {
+    return this.parent.auth.setAppleWebClient(this.projectId, client);
+  }
+
   removeAppleKey(): Promise<{ removed: boolean }> {
     return this.parent.auth.removeAppleKey(this.projectId);
   }

@@ -107,10 +107,11 @@ export interface AuthSettings {
   google_client_ids?: string[];
   /**
    * The Apple client IDs this project's native Sign in with Apple accepts:
-   * each iPhone app's bundle ID (and, for web sign-in, a Services ID), as
-   * registered in the owner's Apple Developer account. At most 10; `[]` turns
-   * native Apple sign-in off. Native Apple sign-in also needs the app's Sign in
-   * with Apple key: `r.auth.setAppleKey` (CLI: `run402 auth apple-key set`).
+   * each iPhone app's bundle ID, as registered in the owner's Apple Developer
+   * account. At most 10; `[]` turns native Apple sign-in off. Native Apple
+   * sign-in also needs the app's Sign in with Apple key: `r.auth.setAppleKey`
+   * (CLI: `run402 auth apple-key set`). A website's Services ID is set with
+   * `r.auth.setAppleWebClient`, not here.
    */
   apple_client_ids?: string[];
   /**
@@ -381,7 +382,7 @@ export interface AppleSignInKey {
   next_actions?: unknown[];
 }
 
-/** Native Apple sign-in on a project: the key's public fields (each null when no key is set), the apps, the notification URL, what is missing. */
+/** Sign in with Apple on a project: the key's public fields (each null when no key is set), the phone apps, the notification URL, what the phone apps still lack, and the web. */
 export interface AppleSignInStatus {
   configured: boolean;
   team_id: string | null;
@@ -392,6 +393,33 @@ export interface AppleSignInStatus {
   client_ids: string[];
   notification_url: string;
   missing: AppleSignInMissing[];
+  /** Sign in with Apple on the project's websites. */
+  web: AppleWebClient;
+  next_actions?: unknown[];
+}
+
+/** What a website signs people in with Apple with. A field left out keeps its value. */
+export interface AppleWebClientInput {
+  /** The identifier of a Services ID in the owner's Apple Developer account, such as `com.example.web`; `null` turns Sign in with Apple on the web off. */
+  servicesId?: string | null;
+  /** A host serving a project of the same organization that Apple returns every sign-in to; `null`, or never set: each sign-in's own host. */
+  callbackHost?: string | null;
+}
+
+/** Sign in with Apple on the project's websites. */
+export interface AppleWebClient {
+  /** `true` while a person can sign in with Apple on the web. */
+  configured: boolean;
+  services_id: string | null;
+  callback_host: string | null;
+  /** `false` when `callback_host` no longer serves a project of the organization (nobody can then sign in with Apple on the web); `null` when none is set. */
+  callback_host_ok: boolean | null;
+  /** The exact URLs to register as Return URLs on the Services ID in Apple's developer portal. */
+  return_urls: string[];
+}
+
+export interface AppleWebClientSet {
+  web: AppleWebClient;
   next_actions?: unknown[];
 }
 
@@ -1013,7 +1041,7 @@ export class Auth {
     });
   }
 
-  /** Native Apple sign-in on a project: the key's public fields, the apps, the notification URL, what is missing. */
+  /** Sign in with Apple on a project: the key's public fields, the phone apps, the notification URL, what is missing, and the web. */
   async appleKeyStatus(projectId: string): Promise<AppleSignInStatus> {
     // local-check: argument — appleKeyStatus needs the projectId for its URL
     if (!projectId) throw new LocalError("auth.appleKeyStatus requires a projectId", "reading Sign in with Apple");
@@ -1023,7 +1051,33 @@ export class Auth {
     });
   }
 
-  /** Remove the project's Sign in with Apple key. `{ removed: false }` when none was set. */
+  /**
+   * Sign people in with Apple on the project's websites: the Services ID, and
+   * the host Apple returns to (`PATCH /projects/v1/:project_id/auth/providers/apple`).
+   * The project must hold its Sign in with Apple key first
+   * (`run402 auth apple-key set`), which signs for the Services ID too. A
+   * website then links to `/auth/sign-in/oauth/apple/start?returnTo=…` on its
+   * own host. `servicesId: null` turns it off.
+   */
+  async setAppleWebClient(projectId: string, client: AppleWebClientInput): Promise<AppleWebClientSet> {
+    // local-check: argument — setAppleWebClient needs the projectId for its URL
+    if (!projectId) throw new LocalError("auth.setAppleWebClient requires a projectId", "setting the Apple web client");
+    if (client?.servicesId === undefined && client?.callbackHost === undefined) {
+      // local-check: argument — setAppleWebClient needs something to change
+      throw new LocalError("auth.setAppleWebClient requires { servicesId } or { callbackHost } (servicesId: null turns it off)", "setting the Apple web client");
+    }
+    const body: Record<string, string | null> = {};
+    if (client.servicesId !== undefined) body.services_id = client.servicesId;
+    if (client.callbackHost !== undefined) body.callback_host = client.callbackHost;
+    return this.client.request<AppleWebClientSet>(appleKeyPath(projectId), {
+      method: "PATCH",
+      body,
+      projectKeyFallback: projectId,
+      context: "setting the Apple web client",
+    });
+  }
+
+  /** Remove the project's Sign in with Apple key, and with it the web's Services ID. `{ removed: false }` when none was set. */
   async removeAppleKey(projectId: string): Promise<{ removed: boolean }> {
     // local-check: argument — removeAppleKey needs the projectId for its URL
     if (!projectId) throw new LocalError("auth.removeAppleKey requires a projectId", "removing the Sign in with Apple key");

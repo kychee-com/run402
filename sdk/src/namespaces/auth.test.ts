@@ -304,6 +304,28 @@ describe("auth.settings", () => {
   });
 });
 
+describe("auth.setAppleWebClient", () => {
+  const web = { configured: true, services_id: "com.example.web", callback_host: "example.com", callback_host_ok: true, return_urls: ["https://example.com/auth/sign-in/oauth/apple/callback"] };
+
+  it("PATCHes only what is given, null included, and returns the URLs to register", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({ web, next_actions: [] }));
+    const sdk = makeSdk(makeCreds(), fetch);
+    const set = await sdk.auth.setAppleWebClient("prj_known", { servicesId: "com.example.web", callbackHost: "example.com" });
+    assert.deepEqual(set.web.return_urls, web.return_urls);
+    await sdk.auth.setAppleWebClient("prj_known", { servicesId: null });
+    assert.deepEqual(calls.map((c) => [c.method, new URL(c.url).pathname, JSON.parse(String(c.body))]), [
+      ["PATCH", "/projects/v1/prj_known/auth/providers/apple", { services_id: "com.example.web", callback_host: "example.com" }],
+      ["PATCH", "/projects/v1/prj_known/auth/providers/apple", { services_id: null }],
+    ]);
+  });
+
+  it("refuses a call that names nothing to change before requesting", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({}));
+    await assert.rejects(makeSdk(makeCreds(), fetch).auth.setAppleWebClient("prj_known", {}), LocalError);
+    assert.equal(calls.length, 0);
+  });
+});
+
 describe("auth.providers", () => {
   it("lists configured auth providers with the project anon key (GH-181)", async () => {
     const { fetch, calls } = mockFetch(() =>

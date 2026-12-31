@@ -34,8 +34,11 @@ Subcommands:
   apple-key set --team-id <team_id> --key-id <key_id> --p8 <file> [--project <project_id>]
     Give Run402 the project's Sign in with Apple key (the .p8 file); it is never returned.
 
+  apple-key web [--services-id <id|none>] [--callback-host <host|none>] [--project <project_id>]
+    Sign people in with Apple on the project's websites, with a Services ID of your Apple Developer account; 'none' turns it off.
+
   apple-key status [--project <project_id>]
-    Show native Apple sign-in: the key's public fields, the apps, the notification URL to give Apple, what is missing.
+    Show Sign in with Apple: the key's public fields, the phone apps, the notification URL to give Apple, what is missing, and the web's return URLs.
 
   apple-key rm [--project <project_id>]
     Remove the project's Sign in with Apple key.
@@ -137,6 +140,7 @@ Examples:
 
 Usage:
   run402 auth apple-key set --team-id <team_id> --key-id <key_id> --p8 <file> [--project <project_id>]
+  run402 auth apple-key web [--services-id <id|none>] [--callback-host <host|none>] [--project <project_id>]
   run402 auth apple-key status [--project <project_id>]
   run402 auth apple-key rm [--project <project_id>]
 
@@ -149,8 +153,16 @@ client secret from it for each call to Apple. "status" also prints the
 notification URL to set as the app's server-to-server notification endpoint,
 so Run402 hears when a person stops using their Apple ID with the app.
 
+A website needs the same key, and a Services ID created beside the App ID and
+grouped with it. "web" sets it and prints the return URLs to add to the
+Services ID in Apple's developer portal; --callback-host names the one host
+Apple returns every sign-in to ("none", the default: each sign-in's own host),
+and a flag left out keeps what is set. The website then links to
+/auth/sign-in/oauth/apple/start?returnTo=/ on its own host.
+
 Examples:
   run402 auth apple-key set --team-id ABCDE12345 --key-id KEY1234567 --p8 ./AuthKey_KEY1234567.p8
+  run402 auth apple-key web --services-id com.example.web --callback-host example.com
   run402 auth apple-key status
 `,
   "google-client": `run402 auth google-client — The project's own Google web client
@@ -582,6 +594,7 @@ async function createUser(args) {
 async function appleKey(args) {
   const [appleKeyAction, ...rest] = Array.isArray(args) ? args : [];
   if (appleKeyAction === "set") return await appleKeySet(rest);
+  if (appleKeyAction === "web") return await appleWebClient(rest);
   if (appleKeyAction === "status") return await appleKeyStatus(rest);
   if (appleKeyAction === "rm") return await appleKeyRemove(rest);
   failUnknownSubcommand("auth apple-key", appleKeyAction);
@@ -604,6 +617,26 @@ async function appleKeySet(args) {
   }
   try {
     const data = await getSdk().auth.setAppleKey(projectId, { teamId, keyId, p8 });
+    console.log(JSON.stringify({ project_id: projectId, ...data }));
+  } catch (err) {
+    reportSdkError(err);
+  }
+}
+
+/** A flag's value, with "none" for "clear it". */
+const orNone = (value) => (value.trim().toLowerCase() === "none" ? null : value);
+
+async function appleWebClient(args) {
+  assertKnownFlags(args, ["--services-id", "--callback-host", "--project", "--help", "-h"], ["--services-id", "--callback-host", "--project"]);
+  const servicesId = parseFlag(args, "--services-id");
+  const callbackHost = parseFlag(args, "--callback-host");
+  if (!servicesId && !callbackHost) fail({ code: "BAD_USAGE", message: "Missing --services-id <id|none>", hint: "The identifier of the Services ID in your Apple Developer account, such as com.example.web; 'none' turns Sign in with Apple on the web off." });
+  const projectId = resolveProjectId(parseFlag(args, "--project"));
+  try {
+    const data = await getSdk().auth.setAppleWebClient(projectId, {
+      ...(servicesId ? { servicesId: orNone(servicesId) } : {}),
+      ...(callbackHost ? { callbackHost: orNone(callbackHost) } : {}),
+    });
     console.log(JSON.stringify({ project_id: projectId, ...data }));
   } catch (err) {
     reportSdkError(err);
