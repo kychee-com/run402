@@ -313,6 +313,7 @@ The everyday server-side read for a custom account UI (the `<AccountSecurity>` c
 
 | Field | Meaning |
 |---|---|
+| `user` | The `auth.user()` actor, with `displayName` and `avatarUrl`: the name and picture the account's identity provider gave with a sign-in (Google's profile, or the name Apple gives at an app's first sign-in), `null` when none did. It is what the provider holds, so offer the name to be corrected. |
 | `has_run402_password` | The user has a Run402-owned password set. Drives "Set password" vs "Change password". A app-vouched user with no Run402 password reads `false`. |
 | `run402_passkey_count` | Number of Run402-registered passkeys across all this user's rpIds. Drives "Add a passkey" / "you have N passkeys". |
 | `has_run402_passkey_for_current_rp` | `true` / `false` / `null` — whether the user has a passkey registered for THIS exact host's rpId (passkeys are per-host; see below). `null` when not determinable. |
